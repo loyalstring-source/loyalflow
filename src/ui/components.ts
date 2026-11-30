@@ -62,8 +62,20 @@ export function dot(tone: Rag | 'accent'): Raw { return html`<span class="dot do
 const AVATAR_TONES = 6;
 function toneFor(id: string): number { let h = 0; for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h % AVATAR_TONES; }
 
+// Who has a profile photo: employee id -> a version stamp for the picture's address, and name -> id for places that only have a name (report tables).
+const PHOTOS = new Map<string, string>(); const PHOTO_NAMES = new Map<string, string>();
+/** Replaced as a whole whenever a photo is added or removed (modules/people/photo.ts). */
+export function setPhotoIndex(rows: { id: string; full_name: string; photo_at: string }[]): void {
+  PHOTOS.clear(); PHOTO_NAMES.clear();
+  for (const r of rows) { PHOTOS.set(r.id, String(new Date(r.photo_at).getTime().toString(36))); PHOTO_NAMES.set(r.full_name, r.id); }
+}
+export const photoIdByName = (name: string): string | undefined => PHOTO_NAMES.get(name);
+export const hasPhoto = (id: string): boolean => PHOTOS.has(id);
+
 export function avatar(name: string | null | undefined, id = '', size: 'sm' | 'lg' = 'sm'): Raw {
   if (!name) return html`<span class="avatar ${size === 'lg' ? 'avatar-lg' : ''}" title="Unassigned">–</span>`;
+  // The picture sits over the initials, so if it ever fails to load the initials are what shows.
+  if (id && PHOTOS.has(id)) return html`<span class="avatar avatar-${toneFor(id || name)} avatar-photo ${size === 'lg' ? 'avatar-lg' : ''}" title="${name}">${initials(name)}<img src="/people/${id}/photo?v=${PHOTOS.get(id)!}" alt="" loading="lazy" decoding="async" onerror="this.remove()"></span>`;
   return html`<span class="avatar avatar-${toneFor(id || name)} ${size === 'lg' ? 'avatar-lg' : ''}" title="${name}">${initials(name)}</span>`;
 }
 

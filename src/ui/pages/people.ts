@@ -1,6 +1,6 @@
 import { html, when, type Raw } from '../../lib/html.ts';
 import { page, modal, type View } from '../layout.ts';
-import { icon, pill, avatar, empty, field, input, select, button, table, tileCard, statCard, bar, notice } from '../components.ts';
+import { icon, pill, avatar, empty, field, input, select, button, table, tileCard, statCard, bar, notice, hasPhoto } from '../components.ts';
 import type { Employee, Department, Site } from '../../modules/people/model.ts';
 import type { Tile } from '../../modules/kpi/engine.ts';
 import { fmtDate, fmtTime, fmtDateFull } from '../../lib/time.ts';
@@ -32,6 +32,7 @@ export function peoplePage(v: View, d: PeopleData): Raw {
 }
 
 export interface ProfileData {
+  canPhoto?: boolean;
   e: Employee; manager: Employee | null; reports: Employee[]; dept: Department | null; site: Site | null; tiles: Tile[]; sop: { pct: number | null; done: number; total: number };
   attendance: { date: string; check_in: string | null; check_out: string | null }[]; leave: { type: string; from_date: string; to_date: string; days: number; status: string }[];
   canAdmin: boolean; inScope: boolean; self: boolean; openWork: { tickets: number; deals: number; orders: number; tasks: number };
@@ -49,6 +50,12 @@ export function profilePage(v: View, d: ProfileData): Raw {
         ${when(d.inScope, () => html`<section class="card"><div class="card-head"><h2>SOP compliance, 30 days</h2><b class="num">${d.sop.pct === null ? '—' : `${d.sop.pct}%`}</b></div><div style="margin-top:10px">${bar(d.sop.pct, d.sop.pct === null ? 'neutral' : d.sop.pct >= 90 ? 'good' : d.sop.pct >= 80 ? 'warn' : 'crit')}</div><p class="small muted" style="margin-top:6px">${d.sop.done} of ${d.sop.total} due steps done on time.</p></section>`)}
         ${when(d.reports.length, () => html`<section class="card"><h2>Direct reports (${d.reports.length})</h2><ul class="list" style="margin-top:6px">${d.reports.map((r) => html`<li>${avatar(r.full_name, r.id)}<a href="/people/${r.id}" style="flex:1;text-decoration:none;color:inherit"><b style="font-size:13px">${r.full_name}</b><br><span class="xs muted">${r.designation}</span></a>${icon('arrow', 16, 'faint')}</li>`)}</ul></section>`)}
       </div><div class="col-side">
+        <section class="card photo-card">
+          <div class="photo-big">${avatar(e.full_name, e.id, 'lg')}</div>
+          <div><h2>${hasPhoto(e.id) ? 'Profile photo' : 'No photo yet'}</h2><p class="xs muted">${d.canPhoto ? 'Shown beside this name across LoyalFlow, including reports. A clear face photo works best; it is cropped to a square.' : 'Shown beside this name across LoyalFlow.'}</p>
+            ${when(d.canPhoto, () => html`<div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><label class="btn btn-sm btn-primary" style="cursor:pointer">${hasPhoto(e.id) ? 'Change photo' : 'Add photo'}<input type="file" accept="image/jpeg,image/png,image/webp" data-photo-upload="/people/${e.id}/photo" hidden></label>
+              ${when(hasPhoto(e.id), () => button('Remove', { post: `/people/${e.id}/photo/remove`, size: 'sm', kind: 'ghost', confirm: 'Remove this photo? The initials will show instead.' }))}</div>`)}</div>
+        </section>
         <section class="card"><h2>Details</h2><ul class="list" style="margin-top:6px;font-size:13px">
           <li><span class="muted" style="width:110px">Employee id</span><b class="mono">${e.id}</b></li><li><span class="muted" style="width:110px">Email</span><span>${e.email}</span></li><li><span class="muted" style="width:110px">Mobile</span><span>${e.mobile || '—'}</span></li>
           <li><span class="muted" style="width:110px">Reports to</span><span>${d.manager ? html`<a href="/people/${d.manager.id}">${d.manager.full_name}</a>` : '—'}</span></li><li><span class="muted" style="width:110px">Role</span><span>${e.functional_role.replace('_', ' ')}${when(e.is_admin, ' · admin')}</span></li>

@@ -9,6 +9,7 @@ import { listDeals } from '../modules/sales/service.ts';
 import { listTasks } from '../modules/tasks/service.ts';
 import { requestPasswordReset, logoutEverywhere, setTemporaryPassword } from '../lib/auth.ts';
 import { randomInt } from 'node:crypto';
+import { savePhoto, removePhoto, photoFile, canChangePhoto } from '../modules/people/photo.ts';
 import { audit } from '../lib/audit.ts';
 import { can, requireCan, scopeFor } from '../lib/scope.ts';
 import { getSetting } from '../lib/settings.ts';
@@ -58,7 +59,7 @@ export function register(r: Router<Employee>, app: App): void {
       sop: inScope ? (() => { const c = compliance(app, { assigneeIds: [e.id], from: localDateString(addDays(now, -30)), to: localDateString(now) }); return { pct: c.pct, done: c.onTime, total: c.total }; })() : { pct: null, done: 0, total: 0 },
       attendance: inScope ? app.db.all('SELECT date, check_in, check_out FROM attendance WHERE employee_id = ? ORDER BY date DESC LIMIT 10', [e.id]) : [],
       leave: inScope ? app.db.all('SELECT type, from_date, to_date, days, status FROM leave_requests WHERE employee_id = ? ORDER BY from_date DESC LIMIT 10', [e.id]) : [],
-      canAdmin: can(app.db, v.user, 'people.admin'), inScope, self: e.id === v.user.id,
+      canAdmin: can(app.db, v.user, 'people.admin'), inScope, self: e.id === v.user.id, canPhoto: canChangePhoto(app, v.user, e.id),
       openWork: { tickets: listTickets(app, { status: 'open', assigneeId: e.id, limit: 500 }).length, deals: listDeals(app, { ownerIds: [e.id], open: true, limit: 500 }).length, orders: app.db.get<{ n: number }>("SELECT count(*) AS n FROM work_orders WHERE assignee_id = ? AND stage NOT IN ('dispatched','delivered')", [e.id])?.n || 0, tasks: listTasks(app, { assigneeId: e.id, kind: 'task', status: ['open', 'in_progress'] }).length }
     };
     return htmlResponse(profilePage(v, d));
@@ -104,6 +105,21 @@ export function register(r: Router<Employee>, app: App): void {
     // With no mail service nothing can be emailed: say so, and hand the link to the administrator instead of claiming it was sent.
     if (!sent.emailed) return json({ ok: true, link: { url: sent.link, name: e.full_name, mobile: e.mobile || '', valid: '60 minutes', note: 'Email is not set up on this server, so the link was not emailed. Pass it on yourself.' } });
     return done(ctx, { toast: { title: 'Reset link emailed', body: `${e.email} has 60 minutes to use it. If it does not arrive, use “Sign-in link”.`, kind: 'success' } });
+  });
+  // ---- Profile photo ----
+  r.get('/people/:id/photo', (ctx) => {
+    user(ctx); const f = photoFile(app, ctx.params.id); if (!f) throw new HttpError(404, 'No photo');
+    // The address carries a version stamp, so the browser may keep the picture until it changes. Private: never stored by shared caches.
+    return { status: 200, headers: { 'content-type': f.type, 'cache-control': 'private, max-age=31536000, immutable' }, body: f.body };
+  });
+  r.post('/people/:id/photo', async (ctx) => {
+    const me = user(ctx); const b = await ctx.body() as Record<string, unknown>;
+    try { savePhoto(app, me, ctx.params.id, Buffer.from(String(b.photo || '').replace(/^data:[^,]*,/, ''), 'base64')); } catch (e) { if (e instanceof HttpError) return fail(ctx, e.status, e.message); throw e; }
+    return done(ctx, { reload: true, toast: { title: 'Photo updated', body: 'It now shows wherever this name appears.', kind: 'success' } });
+  });
+  r.post('/people/:id/photo/remove', (ctx) => {
+    try { removePhoto(app, user(ctx), ctx.params.id); } catch (e) { if (e instanceof HttpError) return fail(ctx, e.status, e.message); throw e; }
+    return done(ctx, { reload: true, toast: { title: 'Photo removed', kind: 'info' } });
   });
   // A temporary password set by an administrator, for people who cannot receive email. They must change it at first sign-in.
   const canSetFor = (me: Employee, e: Employee): string | null => e.id === me.id ? 'Use “Change password” for your own account.' : e.is_admin ? 'An administrator’s password cannot be set by someone else. Use “Sign-in link” instead.' : e.status !== 'active' ? `${e.full_name} is not active, so cannot sign in.` : null;

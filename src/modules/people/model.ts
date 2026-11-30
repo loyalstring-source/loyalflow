@@ -4,6 +4,8 @@ export type FunctionalRole = 'executive' | 'hod' | 'team_lead' | 'ic';
 
 export interface Employee {
   id: string;
+  photo_path?: string | null;
+  photo_at?: string | null;
   full_name: string;
   email: string;
   password_hash: string | null;

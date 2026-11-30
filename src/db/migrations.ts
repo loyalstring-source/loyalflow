@@ -1390,5 +1390,13 @@ DELETE FROM password_resets WHERE employee_id IN ('LS003', 'LS004', 'LS005', 'LS
 -- HR requests went to Amruta. Until a new HR owner is chosen in Settings they go to the COO, who heads HR.
 UPDATE settings SET value = json_set(value, '$.hrOwnerId', 'LS002') WHERE key = 'company' AND json_extract(value, '$.hrOwnerId') = 'LS003';
 `
+  },
+  {
+    id: '0026_employee_photo',
+    sql: `
+-- A profile photo for each employee: the file's name in the data folder's vault, and when it was set (used to refresh browsers).
+ALTER TABLE employees ADD COLUMN photo_path TEXT;
+ALTER TABLE employees ADD COLUMN photo_at TEXT;
+`
   }
 ];

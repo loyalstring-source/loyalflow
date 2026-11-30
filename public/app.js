@@ -613,3 +613,22 @@
   document.addEventListener('focusin', function (e) { if (e.target.classList && e.target.classList.contains('rx-pt')) show(e.target); });
   document.addEventListener('focusout', function (e) { if (e.target.classList && e.target.classList.contains('rx-pt')) hide(); });
 })();
+
+/* ---------- Profile photo: shrink to a small square in the browser, then send ---------- */
+(function () {
+  document.addEventListener('change', function (e) {
+    var inp = e.target; if (!inp.matches || !inp.matches('input[data-photo-upload]')) return;
+    var f = inp.files && inp.files[0]; if (!f) return; var url = inp.getAttribute('data-photo-upload');
+    if (!/^image\/(jpeg|png|webp)$/.test(f.type)) { window.LF.toast({ kind: 'critical', title: 'That is not a photo', body: 'Choose a JPG, PNG or WebP picture.' }); inp.value = ''; return; }
+    var img = new Image(); var src = URL.createObjectURL(f);
+    img.onload = function () {
+      // Crop the middle square and bring it down to 320 px: sharp at every size LoyalFlow shows, and only a few tens of KB.
+      var side = Math.min(img.naturalWidth, img.naturalHeight), S = 320; var c = document.createElement('canvas'); c.width = S; c.height = S;
+      var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, S, S);
+      g.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, S, S); URL.revokeObjectURL(src);
+      window.LF.post(url, { photo: c.toDataURL('image/jpeg', 0.86) }).then(function (r) { if (!r || r.ok === false) window.LF.toast({ kind: 'critical', title: 'The photo was not saved', body: (r && r.error) || '' }); else location.reload(); });
+    };
+    img.onerror = function () { URL.revokeObjectURL(src); window.LF.toast({ kind: 'critical', title: 'That picture could not be opened', body: 'Try another photo.' }); };
+    img.src = src; inp.value = '';
+  });
+})();

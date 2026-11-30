@@ -1,8 +1,8 @@
 // Reports: one hub and one report screen for every module.
-import { html, when, type Raw } from '../../lib/html.ts';
+import { html, raw, when, type Raw } from '../../lib/html.ts';
 import { page, type View } from '../layout.ts';
 import { reportsTheme } from './workspace.ts';
-import { button, notice, empty, icon } from '../components.ts';
+import { button, notice, empty, icon, avatar, hasPhoto, photoIdByName } from '../components.ts';
 import { MODULE_NAME, MENU_OF, type ReportDef, type ReportResult, type RunCtx, type Cell, type Column, type ModuleId } from '../../modules/reports/engine.ts';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -15,7 +15,9 @@ export function cellText(c: Cell, col: Column): string {
   return col.fmt === 'date' ? day(c) : c;
 }
 const isNum = (col: Column): boolean => ['int', 'money', 'pct', 'num'].includes(col.fmt || '');
-const cellHtml = (c: Cell, col: Column): Raw => (c && typeof c === 'object' ? html`<a href="${c.href}">${c.text}</a>` : html`${cellText(c, col)}`);
+/** A person in a report comes with their photo, when they have one: by the link to their profile, or by their name. */
+const faceFor = (text: string, href = ''): Raw => { const m = /^\/people\/([\w-]+)$/.exec(href); const id = m ? m[1] : photoIdByName(text); return id && (m || hasPhoto(id)) ? html`<span class="cell-face">${avatar(text, id)}</span>` : raw(''); };   // a linked person always gets an avatar (initials if no photo), so names line up
+const cellHtml = (c: Cell, col: Column): Raw => (c && typeof c === 'object' ? html`${faceFor(c.text, c.href)}<a href="${c.href}">${c.text}</a>` : typeof c === 'string' ? html`${faceFor(c)}${cellText(c, col)}` : html`${cellText(c, col)}`);
 
 const TONE: Record<string, string> = { sales: 'orange', support: 'blue', dev: 'violet', production: 'grey', company: 'navy', people: 'green', admin: 'grey' };
 const ICON: Record<ModuleId, string> = { sales: 'star', support: 'ticket', dev: 'code', production: 'factory', finance: 'rupee', attendance: 'calendar', hiring: 'user', appraisals: 'star', sops: 'checklist', approvals: 'approval', dsr: 'checklist', admin: 'settings' };

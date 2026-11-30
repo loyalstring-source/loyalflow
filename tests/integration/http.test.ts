@@ -237,3 +237,31 @@ describe('people who have left (30 Nov 2026)', () => {
     } finally { await s2.close(); }
   });
 });
+
+describe('profile photos', () => {
+  test('a person sets their own photo; it shows on avatars and in reports; others cannot change it', async () => {
+    const s2 = await startServer();
+    try {
+      const ic = new Client(s2.base); await ic.login(SUPPORT_IC); const coo = new Client(s2.base); await coo.login(COO); const lead = new Client(s2.base); await lead.login(SUPPORT_LEAD);
+      const me = s2.app.db.get<{ id: string; full_name: string }>('SELECT id, full_name FROM employees WHERE email = ?', [SUPPORT_IC])!;
+      const jpg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(400, 7)]).toString('base64');
+      assert.equal((await ic.get(`/people/${me.id}/photo`)).status, 404); assert.match(await (await ic.get(`/people/${me.id}`)).text(), /Add photo/);
+      assert.equal((await ic.postJson(`/people/${me.id}/photo`, { photo: Buffer.from('<script>alert(1)</script>').toString('base64') })).status, 400, 'only real pictures');
+      assert.equal((await ic.postJson(`/people/${me.id}/photo`, { photo: Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(1_600_000)]).toString('base64') })).status, 400, 'not too large');
+      assert.equal((await lead.postJson(`/people/${me.id}/photo`, { photo: jpg })).status, 403, 'a team lead cannot change someone else’s photo');
+      assert.equal((await ic.postJson(`/people/${me.id}/photo`, { photo: `data:image/jpeg;base64,${jpg}` })).status, 200);
+      const pic = await lead.get(`/people/${me.id}/photo`); assert.equal(pic.status, 200); assert.equal(pic.headers.get('content-type'), 'image/jpeg'); assert.match(pic.headers.get('cache-control') || '', /private/); assert.equal((await pic.arrayBuffer()).byteLength, 404);
+      assert.equal((await new Client(s2.base).get(`/people/${me.id}/photo`)).status !== 200, true, 'not without signing in');
+      // It now shows beside the name: on the profile, in the people list, the top bar, and in a report that names the person.
+      const tag = new RegExp(`<img src="/people/${me.id}/photo\\?v=[0-9a-z]+"`);
+      assert.match(await (await ic.get(`/people/${me.id}`)).text(), tag); assert.match(await (await coo.get('/people')).text(), tag); assert.match(await (await ic.get('/today')).text(), tag);
+      const rep = await (await coo.get('/reports/support-by-person?range=this_year')).text(); assert.ok(rep.includes(me.full_name)); assert.match(rep, new RegExp(`class="cell-face">[^]*?/people/${me.id}/photo`));
+      // An administrator can replace it; the person can remove it; the file is cleaned up.
+      assert.equal((await coo.postJson(`/people/${me.id}/photo`, { photo: Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(50)]).toString('base64') })).status, 200);
+      assert.equal((await ic.get(`/people/${me.id}/photo`)).headers.get('content-type'), 'image/png');
+      assert.equal((await ic.postJson(`/people/${me.id}/photo/remove`, {})).status, 200); assert.equal((await ic.get(`/people/${me.id}/photo`)).status, 404);
+      assert.ok(!tag.test(await (await coo.get('/people')).text()), 'back to initials');
+      const { readdirSync, existsSync } = await import('node:fs'); const { join } = await import('node:path'); const d = join(s2.app.cfg.dataDir, 'vault', 'photos'); assert.equal(existsSync(d) ? readdirSync(d).length : 0, 0);
+    } finally { await s2.close(); }
+  });
+});

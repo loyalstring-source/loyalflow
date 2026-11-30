@@ -4,6 +4,7 @@ import { readFileSync, existsSync, statSync } from 'node:fs';
 import { join, extname, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
+import { refreshPhotoIndex } from './modules/people/photo.ts';
 import { createApp, type App } from './app.ts';
 import { Router, makeCtx, send, redirect, json, htmlResponse, HttpError, type Response, type Ctx } from './lib/http.ts';
 import { userForToken, csrfToken, csrfValid } from './lib/auth.ts';
@@ -93,6 +94,7 @@ export function buildView(app: App, user: Employee, csrf: string, path: string):
 export interface ServerHandle { server: Server; app: App; close(): Promise<void>; scheduler: ReturnType<typeof createScheduler> }
 
 export function createServer(app: App, opts: { log?: (line: string) => void } = {}): ServerHandle {
+  refreshPhotoIndex(app);   // which people have a profile photo, for avatars everywhere
   const log = opts.log || ((line: string) => console.log(`[${new Date().toISOString()}] ${line}`));
   const pub = new Router<Employee>();
   registerPublic(pub, app);

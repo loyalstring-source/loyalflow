@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.33.0 — 30 November 2026
+
+- **Profile photos.** Each person can add a photo from their own profile page (People → their name → Add photo); a People administrator can add or change anyone's. The photo is cropped to a square and shrunk in the browser before it is sent, so any phone picture works.
+- The photo then shows **wherever that person appears**: the top bar, the people list, boards and task lists, team views, the hiring calendar, and **in reports** beside the person's name, including the new department reports. Someone with no photo keeps their initials.
+- Photos are kept in the data folder with the other private files, are only served to people who are signed in, and are included in the normal backup of the data folder. Only JPG, PNG and WebP pictures are accepted. Changing or removing a photo is written to the audit log.
+- Excel exports are unchanged (names only).
+
 ## 1.32.2 — 30 November 2026
 
 Four people have left the company: Amruta Junnarkar, Tirupati Jadhav, Rahul Pund and Sanpreet Singh.

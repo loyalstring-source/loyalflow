@@ -566,3 +566,7 @@ button.path-step.done:not(:disabled):hover{background:var(--good-ink);color:#FFF
 .careers-head{margin:6px 0 18px}.careers-head h1{font-size:34px;margin:10px 0 6px}.careers-list{display:grid;gap:14px}.careers-role h2{font-size:20px;margin:0 0 8px}
 .careers-top{display:flex;justify-content:space-between;gap:14px;align-items:flex-start}.careers-role details{margin-top:12px;border-top:1px solid var(--line2);padding-top:10px}.careers-role summary{cursor:pointer;font-weight:600;font-size:14px;color:var(--accent-ink)}
 .careers-embed{padding:4px}@media (max-width:560px){.careers-top{flex-direction:column}.careers-top .btn{width:100%;justify-content:center}}
+/* Profile photos */
+.avatar-photo{position:relative;overflow:hidden;padding:0}.avatar-photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
+.photo-card{display:flex;gap:14px;align-items:center}.photo-big .avatar{width:84px;height:84px;font-size:26px}.cell-face{display:inline-flex;vertical-align:middle;margin-right:8px}.cell-face .avatar{width:24px;height:24px;font-size:10px}
+.rx-person{display:flex;align-items:center;gap:8px;min-width:0}

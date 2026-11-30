@@ -2,6 +2,7 @@
 // which opens as a floating panel over the overview and also stands as a page of its own.
 import { html, raw, when, type Raw } from '../../lib/html.ts';
 import { page, type View } from '../layout.ts';
+import { avatar, hasPhoto } from '../components.ts';
 import { ASSET_V } from '../layout.ts';
 import type { Overview, DeptReport, DeptLine, Status } from '../../modules/reports/workspace.ts';
 import type { ChartCard, Attention } from '../../modules/brief/service.ts';
@@ -114,7 +115,7 @@ export function deptBody(r: DeptReport, panel: boolean): Raw {
     ${r.charts.map((c) => html`<section class="rx-card rx-gap"><div class="rx-head"><h2>${c.title}</h2>${when(c.report, () => html`<a class="rx-mut" href="${c.report}">Open the report</a>`)}</div>${trend(c)}</section>`)}
     <div class="rx-two rx-gap">
       <section class="rx-card"><div class="rx-head"><h2>${r.breakdown ? r.breakdown.title : 'Breakdown'}</h2>${when(r.breakdown, () => html`<a class="rx-mut" href="${r.breakdown!.href}">${r.breakdown!.period} · all rows</a>`)}</div>
-        ${r.breakdown ? html`<div class="rx-rows">${r.breakdown.rows.map((x) => html`<div class="rx-hrow"><span>${x.href ? html`<a href="${x.href}">${x.label}</a>` : x.label}</span><span class="rx-bar"><b style="width:${Math.round((Math.abs(x.n) / max) * 100)}%"></b></span><b class="rx-num">${x.value}</b></div>`)}</div>`
+        ${r.breakdown ? html`<div class="rx-rows">${r.breakdown.rows.map((x) => html`<div class="rx-hrow"><span class="rx-person">${(() => { const m = /^\/people\/([\w-]+)$/.exec(x.href || ''); return m && hasPhoto(m[1]) ? avatar(x.label, m[1]) : raw(''); })()}${x.href ? html`<a href="${x.href}">${x.label}</a>` : x.label}</span><span class="rx-bar"><b style="width:${Math.round((Math.abs(x.n) / max) * 100)}%"></b></span><b class="rx-num">${x.value}</b></div>`)}</div>`
           : r.detail ? html`<p class="rx-empty">Nothing recorded for this month yet.</p>` : html`<div class="rx-nodata"><b>Team totals only</b><span>The breakdown behind these figures is for ${r.head || 'the team lead'} and the leadership team.</span></div>`}</section>
       <div class="rx-stack">
         <section class="rx-card"><div class="rx-head"><h2>Needs attention</h2></div>${r.attention.length ? r.attention.slice(0, 4).map(alertRow) : html`<p class="rx-empty">Nothing needs attention in this department right now.</p>`}</section>
