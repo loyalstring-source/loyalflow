@@ -97,14 +97,28 @@ describe('the overview', () => {
 
 describe('over HTTP', () => {
   test('executives land on the overview; managers get their team; everyone else keeps their own day', async () => {
-    const coo = await login(COO); const home = await (await coo.get('/')).text();
+    const coo = await login(COO); const front = await (await coo.get('/')).text();
+    // Home is the reporting overview: each department against its own target, opening as a floating panel.
+    assert.match(front, /Company overview/); assert.match(front, /departments on track/); assert.match(front, /Departments against their own targets/); assert.match(front, /href="\/reports\/dept\/SAL" data-rx-pop/);
+    assert.match(front, /Needs attention/); assert.match(front, /static\/reports\.css/); assert.match(front, /id="rx-pop"/); assert.ok(!front.includes('bf-cards'));
+    assert.match(front, /No data yet/); assert.ok(!/departments on track[^<]*score/i.test(front));
+    // The older rotating view is kept as the wall display.
+    const home = await (await coo.get('/?view=wall')).text();
     assert.match(home, /Company overview/); assert.match(home, /What needs your attention/); assert.match(home, /class="card bf-card"/); assert.match(home, /Won and collected by month/); assert.ok(home.indexOf('bf-cards') < home.indexOf('What needs your attention'), 'graphs come first'); assert.match(home, /data-bf-view="week"/); assert.match(home, /data-bf-view="month"/); assert.match(home, /data-seconds="60"/);
     assert.match(home, /href="\/my-day"/); assert.match(await (await coo.get('/my-day')).text(), /Good (morning|afternoon|evening)/);
-    assert.match(await (await coo.get('/?view=month')).text(), /data-start="month"/);
+    assert.match(await (await coo.get('/overview?view=wall')).text(), /data-bf-view="month"/);
     const karan = await login(KARAN); const kHome = await (await karan.get('/')).text();
     assert.ok(!kHome.includes('What needs your attention'), 'a manager still lands on his own day'); assert.match(kHome, /href="\/overview"/);
-    const team = await (await karan.get('/overview')).text(); assert.match(team, /Team overview/); assert.match(team, /Software Development/); assert.ok(!team.includes('Money this month'));
-    const ic = await login(DEV_IC); assert.equal((await ic.get('/overview')).status, 403); assert.equal((await ic.get('/targets')).status, 403); assert.equal((await ic.get('/admins')).status, 403);
+    // A head of department sees every department's summary (agreed 30 Nov 2026), and can open another department's report.
+    const team = await (await karan.get('/overview')).text(); assert.match(team, /Company overview/); assert.match(team, /Software Development/); assert.match(team, /Accounts &amp; Finance/); assert.ok(!team.includes('Waiting for your approval'));
+    const acc = await karan.get('/reports/dept/ACC?panel=1'); assert.equal(acc.status, 200); const accHtml = await acc.text(); assert.ok(!accHtml.includes('<html') && accHtml.includes('Accounts &amp; Finance') && accHtml.includes('data-rx-close'));
+    for (const m of [...accHtml.matchAll(/href="(\/reports\/[a-z-]+)["?]/g)].map((x) => x[1]).filter((v, i, l) => l.indexOf(v) === i)) assert.equal((await karan.get(m)).status, 200, `${m} is offered, so it must open`);
+    const sal = await (await coo.get('/reports/dept/sal')).text(); assert.ok(sal.includes('<html') && sal.includes('Sales won') && sal.includes('Won, by salesperson') && sal.includes('Not collected yet') && sal.includes('/reports/sales-by-person'));
+    assert.match(await (await coo.get('/reports/dept/DM')).text(), /No data yet/); assert.match(await (await coo.get('/reports/dept/DEV')).text(), /does not rank developers/);
+    assert.equal((await coo.get('/reports/dept/NOPE')).status, 404);
+    const ic = await login(DEV_IC); assert.equal((await ic.get('/overview')).status, 403);
+    // An individual sees their own department's totals, not what lies behind them, and not other departments.
+    const own = await ic.get('/reports/dept/DEV'); assert.equal(own.status, 200); assert.match(await own.text(), /Team totals only/); assert.equal((await ic.get('/reports/dept/ACC')).status, 403); assert.equal((await ic.get('/reports/dept/SAL?panel=1')).status, 403); assert.equal((await ic.get('/targets')).status, 403); assert.equal((await ic.get('/admins')).status, 403);
     assert.ok(!(await (await ic.get('/')).text()).includes('href="/targets"'));
   });
   test('targets, access and administrators are managed on their pages', async () => {
@@ -117,7 +131,7 @@ describe('over HTTP', () => {
     const all = await (await coo.get('/targets')).text(); assert.match(all, /Who else can set targets/); assert.match(all, /name="sales_won"/); assert.match(all, /Set by Karan/);
     assert.equal((await coo.postJson('/targets/access/grant', { employeeId: devId, team: 'DEV' })).json.ok, true);
     const ic = await login(DEV_IC); assert.equal((await ic.get('/targets')).status, 200); assert.equal((await ic.postJson('/targets/save', { month, 'tasks_done:DEV': 80 })).json.ok, true);
-    assert.equal((await coo.postJson('/targets/display', { seconds: 30, rotate: 'on' })).json.ok, true); assert.match(await (await coo.get('/')).text(), /data-seconds="30"/);
+    assert.equal((await coo.postJson('/targets/display', { seconds: 30, rotate: 'on' })).json.ok, true); assert.match(await (await coo.get('/?view=wall')).text(), /data-seconds="30"/);
     assert.equal((await karan.postJson('/admins/set', { employeeId: devId, on: true })).status, 403);
     assert.equal((await coo.postJson('/admins/set', { employeeId: devId, on: true })).json.ok, true);
     assert.match(await (await coo.get('/admins')).text(), /Akash Panbhare/);

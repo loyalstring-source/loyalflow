@@ -2,6 +2,7 @@
 // which holds its figures, a three-dimensional bar chart and its reports.
 import { html, when, type Raw } from '../../lib/html.ts';
 import { page, type View } from '../layout.ts';
+import { reportsTheme } from './workspace.ts';
 import { button, pill, icon } from '../components.ts';
 import { MENU_OF, type ReportDef, type ModuleId } from '../../modules/reports/engine.ts';
 import { fmt, monthName, type Brief, type Row, type ChartCard, type Attention, type Tone } from '../../modules/brief/service.ts';
@@ -22,7 +23,7 @@ function box(p: (x: number, y: number, z?: number) => Pt, x: number, y: number, 
   return html`<g class="${cls}"><polygon points="${pts([p(x, y + d, z1), p(x + w, y + d, z1), p(x + w, y + d, z0), p(x, y + d, z0)])}" fill="${shade(color, 0.82)}"></polygon><polygon points="${pts([p(x + w, y, z1), p(x + w, y + d, z1), p(x + w, y + d, z0), p(x + w, y, z0)])}" fill="${shade(color, 0.64)}"></polygon><polygon points="${pts([p(x, y, z1), p(x + w, y, z1), p(x + w, y + d, z1), p(x, y + d, z1)])}" fill="${color}"></polygon></g>`;
 }
 
-const COLORS: Record<string, string> = { SAL: '#B8651B', SUP: '#0B5CAB', DEV: '#5B4B9E', PRD: '#6B6B6B', HR: '#2E6B4A', ACC: '#8A5A00', QA: '#0B3E78', PRE: '#9A4D7A', DM: '#2B7A8C', LEAD: '#444444' };
+const COLORS: Record<string, string> = { SAL: '#4B3FD6', SUP: '#5B4FE0', DEV: '#6C5CE7', PRD: '#7C6CF2', HR: '#3A2FB8', ACC: '#8E82F5', QA: '#2F2690', PRE: '#9D93F7', DM: '#5548D8', LEAD: '#262060' };   // one indigo family, to match the reporting pages
 const MODULES: Record<string, ModuleId[]> = { SAL: ['sales'], SUP: ['support'], DEV: ['dev'], PRD: ['production'], HR: ['attendance', 'hiring', 'appraisals'], ACC: ['finance', 'approvals'] };
 const TONE_COLOR: Record<Tone, string> = { good: '#2E6B4A', warn: '#8A5A00', crit: '#B3261E', ink: '#747474' };
 const TONE_WORD: Record<Tone, string> = { good: 'On course', warn: 'Watch', crit: 'Behind', ink: 'No data yet' };
@@ -66,7 +67,7 @@ function floor(teams: Team[]): Raw {
   return html`<svg class="floor" viewBox="0 0 ${W} ${H}" role="group" aria-label="Teams seen from above. Each has a status marker that opens its figures.">
     <g class="floor-grid" aria-hidden="true">${grid}</g>
     ${teams.map((t, n) => {
-      const p = iso(spots[n][0], spots[n][1], U); const color = COLORS[t.code] || '#0B3E78'; const hs = weekHeights(t.rows[0]);
+      const p = iso(spots[n][0], spots[n][1], U); const color = COLORS[t.code] || '#4B3FD6'; const hs = weekHeights(t.rows[0]);
       const tallest = Math.max(0.3, ...hs.map((h) => (h || 0) * 1.6));
       const top = p(1.5, 1.5, tallest + 1.75); const stem = p(1.5, 1.5, tallest + 0.5); const lab = p(3, 3, 0);
       const first = t.rows[0]; const figure = `${fmt(first.m.unit, first.mtd)}${first.pctOfTarget == null ? '' : ` · ${Math.round(first.pctOfTarget)}% of target`}`;
@@ -91,7 +92,7 @@ function niceTop(max: number): number { if (max <= 0) return 1; const step = Mat
 function bars3d(c: ChartCard): Raw {
   const labels = c.labels.slice(-8); const series = c.series.slice(0, 2).map((s) => s.slice(-8)); const n = labels.length; const k = series.length;
   if (!n) return html``;
-  const colors = ['#0B5CAB', '#8FC1F2']; const W = 388, Hh = 232, PW = 300, PH = 120, D = 16; const top = c.top || niceTop(Math.max(1, ...series.flat()));
+  const colors = ['#4B3FD6', '#B5ADF9']; const W = 388, Hh = 232, PW = 300, PH = 120, D = 16; const top = c.top || niceTop(Math.max(1, ...series.flat()));
   const P = (x: number, d: number, z: number): Pt => [58 + x + d * 0.55, Hh - 44 - z - d * 0.32];
   const span = PW / n; const bw = Math.min(26, (span * 0.66 - (k - 1) * 3) / k); const group = bw * k + (k - 1) * 3;
   // Money is shown in one unit for the whole chart (lakh or crore), named in the legend, so the figures on the bars stay short.
@@ -112,7 +113,7 @@ function bars3d(c: ChartCard): Raw {
 function panel(t: Team): Raw {
   const main = t.charts[0]; const tone = t.tone === 'ink' ? 'ink' : t.tone;
   return html`<aside class="card floor-panel" id="team-${t.code}" tabindex="-1" aria-label="${t.name}">
-    <div class="card-head"><h2 style="gap:10px"><span class="sq sq-sm" style="background:${COLORS[t.code] || '#0B3E78'}">${icon('chart', 16)}</span><span>${t.name}${when(t.head, () => html`<br><span class="small muted" style="font-weight:400">${t.head}</span>`)}</span></h2><span style="display:flex;align-items:center;gap:8px">${pill(TONE_WORD[t.tone], tone)}<a class="btn btn-ghost btn-sm" href="#floor" aria-label="Close">${icon('x', 14)}</a></span></div>
+    <div class="card-head"><h2 style="gap:10px"><span class="sq sq-sm" style="background:${COLORS[t.code] || '#4B3FD6'}">${icon('chart', 16)}</span><span>${t.name}${when(t.head, () => html`<br><span class="small muted" style="font-weight:400">${t.head}</span>`)}</span></h2><span style="display:flex;align-items:center;gap:8px">${pill(TONE_WORD[t.tone], tone)}<a class="btn btn-ghost btn-sm" href="#floor" aria-label="Close">${icon('x', 14)}</a></span></div>
     <div class="fp-figs">${t.rows.map((r) => html`<div><span class="kpi-label">${r.m.name}</span><b class="kpi-value num">${fmt(r.m.unit, r.mtd)}</b><span class="small fp-${r.tone}">${r.pctOfTarget == null ? r.outlook : `${Math.round(r.pctOfTarget)}% of target · ${r.outlook}`}</span></div>`)}</div>
     ${t.charts.map((c) => html`<div class="fp-chart"><h3>${c.title}</h3>${bars3d(c)}</div>`)}
     ${when(!t.charts.length, () => html`<p class="small muted" style="padding:0 16px">Nothing to draw for this team yet.</p>`)}
@@ -128,7 +129,7 @@ export function reportsFloorPage(v: View, d: { brief: Brief; reports: ReportDef[
     title: 'Reports', navTab: 'reports:company',
     subtitle: `${monthName(d.brief.month, true)} · the company seen from above. Click a marker to open that team.`,
     actions: button(`Show as a list (${d.reports.length})`, { href: '/reports?view=list' }),
-    body: html`<div class="floor-wrap" id="floor">
+    body: html`${reportsTheme()}<div class="floor-wrap" id="floor">
       <section class="card floor-stage"><div class="floor-key"><span class="small muted">Each block is one of the last four weeks against target · the number on a marker is how many items need attention</span><span class="b3-legend">${(['good', 'warn', 'crit'] as Tone[]).map((k) => html`<span><i style="background:${TONE_COLOR[k]};border-radius:50%"></i>${TONE_WORD[k]}</span>`)}</span></div>${floor(teams)}</section>
       <div class="floor-side">
         <aside class="card floor-hint"><div class="card-head"><h2>Where to look first</h2></div>

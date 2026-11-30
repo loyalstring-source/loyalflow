@@ -70,6 +70,8 @@ export interface PageOpts {
   navTab?: string;
   /** Reload the page every N seconds while nothing is open or focused (boards). */
   autoRefresh?: number;
+  /** Leave out the standard title card: the page draws its own heading (the reporting pages). */
+  bare?: boolean;
 }
 
 const HEAD = (title: string) => html`<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>${title}</title>
@@ -78,7 +80,7 @@ const HEAD = (title: string) => html`<meta charset="utf-8"><meta name="viewport"
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600&family=Inter:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="/static/theme.css?v=${ASSET_V}">`;
 
-export const ASSET_V = '37';
+export const ASSET_V = '38';
 
 /** The modules of the app, each with its own tabs. A person sees a module when their role lets them into at least one of its tabs. */
 interface ModuleDef { key: string; name: string; icon: string; tone: string; tabs: string[] }
@@ -169,10 +171,10 @@ export function page(v: View, o: PageOpts): Raw {
   </header>
   <div class="main">
     <main class="content ${o.wide ? 'content-wide' : ''}">
-      <section class="card page-head">
+${when(!o.bare, () => html`      <section class="card page-head">
         <div class="page-head-id">${when(current, () => html`<span class="sq sq-${current!.tone}">${icon(current!.icon, 20)}</span>`)}<div class="title"><h1>${o.title}</h1>${when(o.subtitle, () => html`<div class="sub">${o.subtitle}</div>`)}</div></div>
         ${when(o.actions, () => html`<div class="row page-head-actions">${o.actions}</div>`)}
-      </section>
+      </section>`)}
       ${o.body}
     </main>
     <nav class="mobile-nav" aria-label="Mobile">${mobile.map((n) => html`<a href="${n.href}" class="${n.key === active ? 'active' : ''}">${icon(n.icon)}<span>${n.label}</span>${when(n.badge, () => html`<span class="badge" style="position:absolute;margin-left:28px;margin-top:-2px">${n.badge}</span>`)}</a>`)}</nav>

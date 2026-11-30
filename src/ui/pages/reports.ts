@@ -1,6 +1,7 @@
 // Reports: one hub and one report screen for every module.
 import { html, when, type Raw } from '../../lib/html.ts';
 import { page, type View } from '../layout.ts';
+import { reportsTheme } from './workspace.ts';
 import { button, notice, empty, icon } from '../components.ts';
 import { MODULE_NAME, MENU_OF, type ReportDef, type ReportResult, type RunCtx, type Cell, type Column, type ModuleId } from '../../modules/reports/engine.ts';
 
@@ -25,7 +26,7 @@ export function reportsHubPage(v: View, d: { reports: ReportDef[]; menu: string;
     title: 'Reports', navTab: `reports:${d.menu || 'company'}`,
     subtitle: `${d.reports.length} report${d.reports.length === 1 ? '' : 's'} you can run. Each takes a date range and exports to Excel.`,
     actions: d.floor ? button('View from above', { href: '/reports' }) : when(d.menu && d.menu !== 'company', () => button('All reports', { href: '/reports' })),
-    body: d.reports.length ? html`${groups.map((g) => html`<section class="card"><div class="card-head"><h2 style="gap:10px"><span class="sq sq-sm sq-${TONE[MENU_OF[g]] || 'blue'}">${icon(ICON[g], 16)}</span>${MODULE_NAME[g]}</h2><span class="small muted">${d.reports.filter((r) => r.module === g).length}</span></div>
+    body: d.reports.length ? html`${reportsTheme()}${groups.map((g) => html`<section class="card"><div class="card-head"><h2 style="gap:10px"><span class="sq sq-sm sq-${TONE[MENU_OF[g]] || 'blue'}">${icon(ICON[g], 16)}</span>${MODULE_NAME[g]}</h2><span class="small muted">${d.reports.filter((r) => r.module === g).length}</span></div>
         <div class="report-grid">${d.reports.filter((r) => r.module === g).map((r) => html`<a class="report-link" href="/reports/${r.key}"><b>${r.title}</b><span class="small muted">${r.about}</span></a>`)}</div></section>`)}`
       : empty('There are no reports for your role here. Ask an administrator if you need one.', '📊')
   });
@@ -82,7 +83,7 @@ export function reportPage(v: View, d: ReportPageData): Raw {
   return page(v, {
     title: def.title, navTab: `reports:${menu}`, subtitle: def.about,
     actions: html`${button('Export to Excel', { href: `/reports/${def.key}.xlsx${d.query}`, icon: 'download' })}${button('Print', { cls: 'js-print' })}`,
-    body: html`<div class="report-layout">
+    body: html`${reportsTheme()}<div class="report-layout">
       <nav class="card report-side" aria-label="${MODULE_NAME[def.module]} reports"><h3>${MODULE_NAME[def.module]}</h3>${d.siblings.map((s) => html`<a href="/reports/${s.key}${d.query}" class="${s.key === def.key ? 'active' : ''}">${s.title}</a>`)}<a href="${menu === 'company' ? '/reports' : `/reports?module=${menu}`}" class="report-back">All ${menu === 'company' ? '' : MODULE_NAME[def.module].toLowerCase() + ' '}reports</a></nav>
       <div class="report-main">
         <form class="card report-filters" method="get" action="/reports/${def.key}">

@@ -50,7 +50,14 @@ test('COO: approvals from Today, targets, Excel and PowerPoint downloads', async
   await login(page, COO);
   // The COO lands on the company overview; approvals with an Approve button are on My day.
   await expect(page.locator('h1')).toHaveText('Company overview');
-  await expect(page.locator('.bf-card').first()).toBeVisible();
+  await expect(page.locator('.rx-lrow').first()).toBeVisible();
+  // Clicking a department floats its report over the page; Esc closes it and the overview is still there.
+  await page.locator('a.rx-lrow', { hasText: 'Sales' }).first().click();
+  await expect(page.locator('#rx-pop #rx-dept-title')).toHaveText('Sales');
+  await expect(page.locator('#rx-pop')).toContainText('Next actions');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#rx-pop')).toBeHidden();
+  await expect(page.locator('h1')).toHaveText('Company overview');
   await page.goto('/my-day');
   const approve = page.locator('section', { hasText: 'Waiting for your approval' }).getByRole('button', { name: 'Approve' }).first();
   await expect(approve).toBeVisible();

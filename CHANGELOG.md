@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.32.0 — 30 November 2026
+
+Reporting redesign, step 1: the new home page and department reports.
+
+- **New home page for the leadership team: Company overview.** How many departments are meeting their own targets (a count, not a blended score), four company figures, every department's lead measure against its own target, what changed since last week, what needs attention, and approvals waiting. Status is always a colour, a symbol and a word; a department with nothing recorded shows "No data yet", never zero.
+- **Click a department and its report floats up over the page.** The panel grows out of the place you clicked, with the charts drawing in. It shows the department's main result, supporting measures, trend, a breakdown, items needing attention, next actions that open the work itself, and all of that department's detailed reports. Esc or the cross closes it; "Open as a page" gives it its own address (`/reports/dept/SAL` and so on).
+- **Ten department reports**: Sales, Pre-sales, Design & Marketing, Technical Support, Software Development, QA, Production, HR, Accounts & Finance, Leadership. Each is built only from figures LoyalFlow already works out. What it does not record is listed in a "Not collected yet" box.
+- **Heads of department now see the company overview** and every department's summary. What lies behind a figure still follows each report's own rule; individuals see their own department's totals only.
+- **Indigo accent on reporting pages only** (overview, department reports, the reports list, each report, and the 3D view, whose blocks are now one indigo family). The rest of LoyalFlow keeps its blue.
+- Charts can be reached by keyboard, show a small card on hover or focus, and have a "Show as a table" switch. Motion is switched off for people who ask their device to reduce it.
+- The earlier rotating view (today, this week, this month) is kept as "Wall display" for a screen on the wall, and remains the overview for team leads.
+
+Not in this step (see the specification): period and comparison filters, site filter, saved views, the measure dictionary page, and report settings for administrators.
+
 ## 1.31.0 — 30 November 2026
 
 - **CVs from the Apply link are now read properly.** Before, a CV sent through the public link was only read by simple rules, which cannot read most designed or scanned PDFs, so the summary stayed empty. Now it is read in the background straight after the person applies, with AI (Gemini) when that is switched on in Hiring → Settings. The applicant does not wait for it.

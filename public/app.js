@@ -564,3 +564,52 @@
     a.href = 'mailto:' + encodeURIComponent(a.getAttribute('data-to')) + '?subject=' + encodeURIComponent(form.querySelector('[name=subject]').value) + '&body=' + encodeURIComponent(form.querySelector('[name=body]').value);
   });
 })();
+
+/* ---------- Reporting: the floating department panel and chart tooltips ---------- */
+(function () {
+  var pop = document.getElementById('rx-pop'); var body = document.getElementById('rx-pop-body'); var opener = null;
+  function close() {
+    if (!pop || !pop.open) return; pop.classList.add('rx-closing');
+    setTimeout(function () { pop.classList.remove('rx-closing'); pop.close(); body.innerHTML = ''; if (opener && opener.focus) opener.focus(); if (location.hash.indexOf('#dept-') === 0) history.replaceState(null, '', location.pathname + location.search); }, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 190);
+  }
+  function open(href, from, ev) {
+    if (!pop) { location.href = href; return; }
+    opener = from || null;
+    // The panel grows out of the place that was clicked.
+    var x = ev && ev.clientX ? ev.clientX : window.innerWidth / 2, y = ev && ev.clientY ? ev.clientY : window.innerHeight * 0.4;
+    pop.style.setProperty('--rx-ox', Math.round((x / window.innerWidth) * 100) + '%'); pop.style.setProperty('--rx-oy', Math.round((y / window.innerHeight) * 100) + '%');
+    body.innerHTML = '<div class="rx rx-loading" aria-busy="true"><div class="rx-sk" style="width:38%;height:34px"></div><div class="rx-sk" style="height:150px"></div><div class="rx-sk" style="width:72%"></div><div class="rx-sk" style="height:220px"></div></div>';
+    if (!pop.open) pop.showModal();
+    fetch(href + (href.indexOf('?') < 0 ? '?' : '&') + 'panel=1', { credentials: 'same-origin', headers: { Accept: 'text/html' } }).then(function (r) { return r.text().then(function (t) { return { ok: r.ok, t: t }; }); }).then(function (r) {
+      if (!r.ok) { body.innerHTML = '<div class="rx"><div class="rx-nodata"><b>This report could not be opened</b><span>You may not have access to it, or it could not be worked out. Nothing has been lost.</span></div><div class="rx-acts"><button class="rx-btn" type="button" data-rx-close>Close</button><a class="rx-btn rx-quiet" href="' + href + '">Open as a page</a></div></div>'; return; }
+      body.innerHTML = '<div class="rx">' + r.t + '</div>'; body.scrollTop = 0;
+      var code = href.split('/').pop().split('?')[0]; history.replaceState(null, '', '#dept-' + code);
+      var x2 = body.querySelector('[data-rx-close]'); if (x2) x2.focus();
+    }).catch(function () { location.href = href; });
+  }
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[data-rx-pop]');
+    if (a && pop && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.button === 0) { e.preventDefault(); open(a.getAttribute('href'), a, e); return; }
+    if (e.target.closest && e.target.closest('[data-rx-close]')) { close(); return; }
+    if (pop && e.target === pop) close();   // a click on the dimmed area
+  });
+  if (pop) {
+    pop.addEventListener('cancel', function (e) { e.preventDefault(); close(); });
+    var m = /^#dept-([A-Za-z]+)$/.exec(location.hash); if (m) open('/reports/dept/' + m[1].toUpperCase(), null, null);
+  }
+  // Chart points: a small card on hover and on keyboard focus.
+  var tip = null;
+  function show(pt) {
+    var chart = pt.closest('.rx-chart'); if (!chart) return; var parts = (pt.getAttribute('data-tip') || '').split('|');
+    if (!tip) { tip = document.createElement('div'); tip.className = 'rx-tip'; tip.setAttribute('role', 'status'); }
+    tip.textContent = ''; var a = document.createElement('span'); a.textContent = parts[0]; var b = document.createElement('b'); b.textContent = parts[1] || ''; tip.appendChild(a); tip.appendChild(b);
+    if (parts[2]) { var c = document.createElement('span'); c.textContent = parts[2]; tip.appendChild(c); }
+    chart.appendChild(tip); var cr = chart.getBoundingClientRect(), pr = pt.getBoundingClientRect();
+    tip.style.left = Math.max(70, Math.min(cr.width - 70, pr.left - cr.left + pr.width / 2)) + 'px'; tip.style.top = (pr.top - cr.top) + 'px';
+  }
+  function hide() { if (tip && tip.parentNode) tip.parentNode.removeChild(tip); }
+  document.addEventListener('mouseover', function (e) { if (e.target.classList && e.target.classList.contains('rx-pt')) show(e.target); });
+  document.addEventListener('mouseout', function (e) { if (e.target.classList && e.target.classList.contains('rx-pt')) hide(); });
+  document.addEventListener('focusin', function (e) { if (e.target.classList && e.target.classList.contains('rx-pt')) show(e.target); });
+  document.addEventListener('focusout', function (e) { if (e.target.classList && e.target.classList.contains('rx-pt')) hide(); });
+})();
