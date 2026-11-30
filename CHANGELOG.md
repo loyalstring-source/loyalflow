@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.32.1 — 30 November 2026
+
+- The new company overview and department reports now fit a phone screen without sliding sideways.
+
 ## 1.32.0 — 30 November 2026
 
 Reporting redesign, step 1: the new home page and department reports.
