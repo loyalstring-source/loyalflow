@@ -137,7 +137,8 @@ const uploadScript = (cfg: unknown): Raw => html`<script id="cv-config" type="ap
 export function cvCard(d: { candidateId: string; cv: { name: string; summary: string; source: string; uploadedAt: string | null; data: CvData } | undefined; canEdit: boolean; ai: AiSettings }): Raw {
   const cv = d.cv;
   return html`<section class="card">
-    <div class="card-head"><h2>CV and summary</h2>${when(cv?.name, () => html`<a class="btn btn-sm" href="/hire/candidates/${d.candidateId}/cv" target="_blank" rel="noopener">Open CV</a>`)}</div>
+    <div class="card-head"><h2>CV and summary</h2><span class="row" style="gap:6px">${when(cv?.name && d.canEdit, () => button('Read again', { post: `/hire/candidates/${d.candidateId}/cv/read`, size: 'sm', kind: 'ghost', confirm: 'Read the CV again and replace the summary?' }))}${when(cv?.name, () => html`<a class="btn btn-sm" href="/hire/candidates/${d.candidateId}/cv" target="_blank" rel="noopener">Open CV</a>`)}</span></div>
+    ${when(cv?.name && cv.source === 'none', () => notice('warn', d.ai.enabled ? 'This CV could not be read. Open it and write the summary by hand, or press “Read again”.' : 'This CV could not be read by simple rules (it may be a scan or a designed PDF). Add a Gemini key under Hiring → Settings, then press “Read again”.'))}
     ${cv ? html`
       <p class="xs muted" style="margin:6px 0 10px">${cv.name || 'No file'}${cv.uploadedAt ? ` · uploaded ${fmtDate(cv.uploadedAt)}` : ''} · ${sourceLabel(cv.source)}</p>
       ${d.canEdit ? html`<form data-post="/hire/candidates/${d.candidateId}/summary" class="stack">${textarea('summary', { rows: 7, value: cv.summary, placeholder: 'Summary of the CV' })}<div class="row right">${button('Save summary', { type: 'submit', size: 'sm' })}</div></form>`
@@ -243,12 +244,20 @@ export function bulkPage(v: View, d: { req: Requisition; batchId: string; ai: Ai
 
 // ---------- Settings and the shared link ----------
 
-export function hireSettingsPage(v: View, d: { ai: AiSettings }): Raw {
+export function hireSettingsPage(v: View, d: { ai: AiSettings; baseUrl?: string; listed?: number }): Raw {
+  const careers = `${d.baseUrl || ''}/careers`; const embedCode = `<iframe src="${careers}?embed=1" title="Open roles at Loyal String" style="width:100%;height:900px;border:0" loading="lazy"></iframe>`;
   return page(v, {
     title: 'Hiring settings',
     subtitle: 'Reading CVs with AI, and where the questions and plans live.',
     actions: html`${button('Back to hiring', { href: '/hire' })}`,
     body: html`<div class="cols"><div class="col-main stack">
+      <section class="card">
+        <div class="card-head"><h2>Careers page for your website</h2>${pill(`${d.listed || 0} ${d.listed === 1 ? 'role' : 'roles'} listed`, d.listed ? 'good' : 'ink')}</div>
+        <p class="small muted">One public page that always lists every open vacancy whose Apply link is on, with its job description and an Apply button. Put this on the Sparkle RFID website once; after that, opening or closing a vacancy here updates the website by itself.</p>
+        ${field('Option 1: a link (simplest). Make the website’s “Careers” menu or button point here', html`<div class="apply-link"><input readonly value="${careers}" onclick="this.select()"><button type="button" class="btn btn-sm" data-copy="${careers}">Copy</button><a class="btn btn-sm" href="${careers}" target="_blank" rel="noopener">Open</a></div>`)}
+        ${field('Option 2: show the roles inside a page of the website. Give this code to whoever looks after the website', html`<div class="apply-link"><input readonly value="${embedCode}" onclick="this.select()"><button type="button" class="btn btn-sm" data-copy="${embedCode}">Copy</button></div>`)}
+        <p class="xs muted">A vacancy appears when it is open and its Apply link is turned on (on the vacancy page). The salary budget is never shown.</p>
+      </section>
       <section class="card">
         <div class="card-head"><h2>Read CVs with Google Gemini</h2>${d.ai.enabled ? pill('On', 'good') : d.ai.hasKey ? pill('Off', 'warn') : pill('No key', 'ink')}</div>
         <form data-post="/hire/settings/ai" class="stack" style="margin-top:8px">

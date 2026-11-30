@@ -563,3 +563,6 @@ button.path-step.done:not(:disabled):hover{background:var(--good-ink);color:#FFF
 .cal-ev.mid span.xs,.cal-ev.short span.xs{display:none}.cal-ev.short{flex-direction:row;align-items:center;gap:6px;padding-top:2px;padding-bottom:2px}.cal-ev.short b{flex:0 1 auto}.cal-ev.short span{flex:1 0 auto}
 .cal-person .avatar{flex:none}
 .link-dlg{width:min(520px,calc(100vw - 32px))}.link-dlg p{margin:8px 0 12px}.link-dlg input{width:100%;font-size:13px}
+.careers-head{margin:6px 0 18px}.careers-head h1{font-size:34px;margin:10px 0 6px}.careers-list{display:grid;gap:14px}.careers-role h2{font-size:20px;margin:0 0 8px}
+.careers-top{display:flex;justify-content:space-between;gap:14px;align-items:flex-start}.careers-role details{margin-top:12px;border-top:1px solid var(--line2);padding-top:10px}.careers-role summary{cursor:pointer;font-weight:600;font-size:14px;color:var(--accent-ink)}
+.careers-embed{padding:4px}@media (max-width:560px){.careers-top{flex-direction:column}.careers-top .btn{width:100%;justify-content:center}}

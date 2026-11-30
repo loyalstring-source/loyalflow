@@ -4,9 +4,10 @@ import type { Employee } from '../modules/people/model.ts';
 import { listEmployees } from '../modules/people/model.ts';
 import { isRecruiter, getApplication, getRequisition, listRequisitions } from '../modules/hr/recruiting.ts';
 import { defaultSet, setFor, saveSet, dropOwnSet, saveScreening, planOf, savePlan } from '../modules/hr/screening.ts';
-import { aiSettings, saveAiSettings, testAi, uploadCv, saveSummary, cvFile, newBatch, stageCv, commitBatch, MAX_CV_BYTES, type BulkRow } from '../modules/hr/cv.ts';
+import { aiSettings, saveAiSettings, testAi, uploadCv, saveSummary, cvFile, newBatch, stageCv, commitBatch, MAX_CV_BYTES, type BulkRow, readStoredCv } from '../modules/hr/cv.ts';
 import { shareLink } from '../modules/hr/assessment.ts';
 import { questionsPage, planModal, bulkPage, hireSettingsPage, shareLinkModal } from '../ui/pages/hire-extra.ts';
+import { publicVacancies } from '../modules/hr/hire-plus.ts';
 import { done, fail, view, user, str, num } from './helpers.ts';
 
 export function register(r: Router<Employee>, app: App): void {
@@ -57,6 +58,11 @@ export function register(r: Router<Employee>, app: App): void {
   }));
 
   // ---- CV: one candidate ----
+  r.post('/hire/candidates/:id/cv/read', async (ctx) => guard(ctx, async () => {
+    const me = user(ctx); hrOnly(me);
+    const res = await readStoredCv(app, me.id, ctx.params.id, true);
+    return done(ctx, { reload: true, toast: { title: res.source === 'none' ? 'The CV could not be read' : res.source === 'ai' ? 'CV read by AI' : 'CV read by simple rules', body: res.note || (res.source === 'ai' ? 'Check the summary against the CV.' : ''), kind: res.source === 'none' ? 'warn' : 'success' } });
+  }));
   r.post('/hire/candidates/:id/cv', async (ctx) => guard(ctx, async () => {
     const { name, buf } = decode(await ctx.body() as Record<string, unknown>);
     const res = await uploadCv(app, user(ctx), ctx.params.id, name, buf);
@@ -82,7 +88,7 @@ export function register(r: Router<Employee>, app: App): void {
   }));
 
   // ---- Settings ----
-  r.get('/hire/settings', (ctx) => { const v = view(ctx); hrOnly(v.user); return htmlResponse(hireSettingsPage(v, { ai: aiSettings(app) })); });
+  r.get('/hire/settings', (ctx) => { const v = view(ctx); hrOnly(v.user); return htmlResponse(hireSettingsPage(v, { ai: aiSettings(app), baseUrl: app.cfg.baseUrl, listed: publicVacancies(app).length })); });
   r.post('/hire/settings/ai', async (ctx) => guard(ctx, async () => {
     const b = await ctx.body() as Record<string, unknown>;
     const s = b.clearKey ? saveAiSettings(app, user(ctx), { clearKey: true }) : saveAiSettings(app, user(ctx), { apiKey: str(b, 'apiKey'), model: str(b, 'model'), enabled: !!b.enabled });

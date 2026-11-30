@@ -3,8 +3,9 @@ import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer, Client, type TestServer, HR, SUPPORT_IC, SUPPORT_LEAD, emp } from '../helpers.ts';
 import { listRequisitions, listApplications, getApplication, saveCandidate, addApplication, getCandidate, scheduleInterview, moveStage, getInterview } from '../../src/modules/hr/recruiting.ts';
-import { applyLink, setApplyLink, resetApplyThrottle, stageLimits, aging, overdue, overdueReminders, calendar, fromLocal, localParts, mondayOf, listTemplates, fill, unknownFields, compose, duplicatePairs, mergeCandidates } from '../../src/modules/hr/hire-plus.ts';
-import { cvOf } from '../../src/modules/hr/cv.ts';
+import { cvReads, applyLink, setApplyLink, resetApplyThrottle, stageLimits, aging, overdue, overdueReminders, calendar, fromLocal, localParts, mondayOf, listTemplates, fill, unknownFields, compose, duplicatePairs, mergeCandidates } from '../../src/modules/hr/hire-plus.ts';
+import { cvOf, aiHook } from '../../src/modules/hr/cv.ts';
+import { cleanCvData } from '../../src/lib/gemini.ts';
 import { zipStore } from '../zip.ts';
 
 let s: TestServer;
@@ -58,6 +59,39 @@ describe('public Apply link', () => {
     for (let i = 0; i < 5; i++) assert.equal((await anon.postJson(`/apply/${token}`, form({ email: `flood${i}@example.com`, fullName: `Flood Person ${i}` }))).status, 200);
     assert.equal((await anon.postJson(`/apply/${token}`, form({ email: 'flood9@example.com' }))).status, 429);
     resetApplyThrottle();
+  });
+  test('the CV of someone who applies is read: by AI when it is on, and never left with an empty summary', async () => {
+    resetApplyThrottle(); const req = openReq(); const token = applyLink(s.app, req.id).token!; const anon = new Client(s.base); const hr = await login(HR);
+    const byEmail = (e: string) => s.app.db.get<{ id: string }>('SELECT id FROM candidates WHERE email = ?', [e])!.id;
+    // A PDF that simple rules cannot read (as most designed or scanned CVs are), with AI off: the form answers become the summary.
+    const scan = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(600, 1)]).toString('base64');
+    assert.equal((await anon.postJson(`/apply/${token}`, form({ fullName: 'Isha Rane', email: 'isha.rane@example.com', cv: scan, cvName: 'isha.pdf' }))).status, 200); await Promise.all([...cvReads]);
+    const isha = cvOf(s.app, byEmail('isha.rane@example.com'))!; assert.equal(isha.source, 'none'); assert.match(isha.summary, /From the application form: 3 years of experience, now at Sample Tech/);
+    assert.ok((await (await hr.get(`/hire/app/${listApplications(s.app, { candidateId: byEmail('isha.rane@example.com') })[0].id}`)).text()).includes('could not be read by simple rules'));
+    // With AI on, the same kind of file is read in the background after the applicant has their thank-you page.
+    aiHook.extract = async () => ({ ok: true, data: cleanCvData({ fullName: 'Omkar Sawant', summary: 'Five years in ERP support at Demo Retail; strong SQL.', skills: ['SQL', 'ERP'], currentEmployer: 'Demo Retail' }) });
+    try {
+      assert.equal((await anon.postJson(`/apply/${token}`, form({ fullName: 'Omkar Sawant', email: 'omkar.sawant@example.com', currentEmployer: '', cv: scan, cvName: 'omkar.pdf' }))).status, 200); await Promise.all([...cvReads]);
+      const om = cvOf(s.app, byEmail('omkar.sawant@example.com'))!; assert.equal(om.source, 'ai'); assert.match(om.summary, /Five years in ERP support/); assert.deepEqual(om.data.skills, ['SQL', 'ERP']);
+      assert.equal(getCandidate(s.app, byEmail('omkar.sawant@example.com'))!.current_employer, 'Demo Retail', 'a blank on the form is filled from the CV');
+      // HR can have an earlier applicant's CV read again once AI is on.
+      const ic = await login(SUPPORT_IC); assert.equal((await ic.postJson(`/hire/candidates/${byEmail('isha.rane@example.com')}/cv/read`, {})).status, 403);
+      assert.equal((await hr.postJson(`/hire/candidates/${byEmail('isha.rane@example.com')}/cv/read`, {})).status, 200);
+      assert.equal(cvOf(s.app, byEmail('isha.rane@example.com'))!.source, 'ai');
+    } finally { aiHook.extract = null; }
+    resetApplyThrottle();
+  });
+  test('the careers page lists open roles with the link on, and only those; it can be shown inside the website', async () => {
+    const req = openReq(); const token = applyLink(s.app, req.id).token!; const anon = new Client(s.base); const hr = await login(HR);
+    const res = await anon.get('/careers'); assert.equal(res.status, 200); assert.equal(res.headers.get('x-frame-options'), 'SAMEORIGIN');
+    const page = await res.text(); assert.ok(page.includes(req.title) && page.includes(`/apply/${token}`) && page.includes('Work with us'));
+    assert.ok(!page.includes(String(req.budget_ctc)) || !req.budget_ctc, 'no budget'); assert.ok(!/Sign in|data-nav/.test(page), 'nothing from inside the app');
+    const embed = await anon.get('/careers?embed=1'); assert.equal(embed.headers.get('x-frame-options'), null, 'the bare list may be framed by the website'); assert.ok((await embed.text()).includes(`/apply/${token}`));
+    assert.equal((await anon.get(`/apply/${token}`)).headers.get('x-frame-options'), 'SAMEORIGIN', 'the form itself is never framed');
+    const settings = await (await hr.get('/hire/settings')).text(); assert.ok(settings.includes('/careers?embed=1') && settings.includes('1 role listed'));
+    setApplyLink(s.app, hrEmp(), req.id, { enabled: false });
+    const off = await (await anon.get('/careers')).text(); assert.ok(!off.includes(`/apply/${token}`) && off.includes('No open roles right now'));
+    setApplyLink(s.app, hrEmp(), req.id, { enabled: true });
   });
   test('a new link stops the old one; turning it off closes the page', async () => {
     const hr = await login(HR); const req = openReq(); const old = applyLink(s.app, req.id).token!; const anon = new Client(s.base);

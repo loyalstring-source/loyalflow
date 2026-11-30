@@ -7,7 +7,10 @@ import type { Employee } from '../people/model.ts';
 import { HttpError } from '../../lib/http.ts';
 import { audit } from '../../lib/audit.ts';
 import { localDateString } from '../../lib/time.ts';
-import { attachApplicantCv, checkFile, MAX_CV_BYTES } from './cv.ts';
+import { attachApplicantCv, readStoredCv, checkFile, MAX_CV_BYTES } from './cv.ts';
+
+/** CV reads still running in the background after an application; tests wait on these. */
+export const cvReads = new Set<Promise<void>>();
 import { STAGES, STAGE_LABEL, normalizeEmail, isRecruiter, getRequisition, getCandidate, getApplication, getInterview, listApplications, logEvent, canSeeApplication,
   type Requisition, type Candidate, type Application, type Interview } from './recruiting.ts';
 
@@ -41,6 +44,11 @@ export function vacancyByToken(app: App, token: string): { req: Requisition; ope
   const row = app.db.get<{ id: string; apply_enabled: number; apply_intro: string }>('SELECT id, apply_enabled, apply_intro FROM requisitions WHERE apply_token = ?', [token]); if (!row) return undefined;
   const req = getRequisition(app, row.id)!;
   return { req, open: !!row.apply_enabled && req.status === 'open', intro: row.apply_intro };
+}
+/** Open vacancies whose Apply link is on: the public careers list. Nothing about budget, people or candidates is included. */
+export function publicVacancies(app: App): { req: Requisition; token: string; intro: string }[] {
+  return app.db.all<{ id: string; apply_token: string; apply_intro: string }>("SELECT id, apply_token, apply_intro FROM requisitions WHERE status = 'open' AND apply_enabled = 1 AND apply_token IS NOT NULL ORDER BY COALESCE(approved_at, created_at) DESC")
+    .map((r) => ({ req: getRequisition(app, r.id)!, token: r.apply_token, intro: r.apply_intro }));
 }
 export interface ApplyInput { fullName?: string; email?: string; phone?: string; currentEmployer?: string; experienceYears?: number | null; currentCtc?: number | null; expectedCtc?: number | null; noticeDays?: number | null; location?: string; heardFrom?: string; consent?: unknown; website?: string; cv?: string; cvName?: string }
 const recent = new Map<string, number[]>();
@@ -90,7 +98,14 @@ export function applyPublic(app: App, token: string, input: ApplyInput, ip: stri
     return { applicationId: appId, already: false, candidateId: cand.id };
   });
   if (!out.already) {
-    try { attachApplicantCv(app, out.candidateId, input.cvName || 'cv.pdf', buf); } catch { /* the application stands even if the file could not be read */ }
+    // What the applicant typed is the summary of last resort, so the card is never empty even when the file cannot be read.
+    const said = [num(input.experienceYears, 60) !== null ? `${num(input.experienceYears, 60)} years of experience` : '', input.currentEmployer ? `now at ${String(input.currentEmployer).slice(0, 120)}` : '', input.location ? `lives in ${String(input.location).slice(0, 80)}` : '',
+      num(input.expectedCtc, 1e9) !== null ? `expects ₹${Number(num(input.expectedCtc, 1e9)).toLocaleString('en-IN')} a year` : '', num(input.noticeDays, 365) !== null ? `notice ${num(input.noticeDays, 365)} days` : ''].filter(Boolean);
+    const fallback = said.length ? `From the application form: ${said.join(', ')}. (The CV itself has not been summarised.)` : '';
+    let stored = false;
+    try { attachApplicantCv(app, out.candidateId, input.cvName || 'cv.pdf', buf, fallback); stored = true; } catch { /* the application stands even if the file could not be read */ }
+    // Then read it properly (with AI when HR has switched it on). The applicant's page does not wait for this.
+    if (stored) { const job = readStoredCv(app, null, out.candidateId).then(() => undefined, (e) => { console.error('[apply] CV not read:', (e as Error).message); }); cvReads.add(job); void job.finally(() => cvReads.delete(job)); }
     const tell = new Set([v.req.recruiter_id, v.req.hiring_manager_id].filter((x): x is string => !!x));
     for (const id of tell) app.notify.send({ employeeId: id, title: `New application: ${name}`, body: `${v.req.title} · through the Apply link`, link: `/hire/app/${out.applicationId}`, kind: 'info' });
   }

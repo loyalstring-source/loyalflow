@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.31.0 — 30 November 2026
+
+- **CVs from the Apply link are now read properly.** Before, a CV sent through the public link was only read by simple rules, which cannot read most designed or scanned PDFs, so the summary stayed empty. Now it is read in the background straight after the person applies, with AI (Gemini) when that is switched on in Hiring → Settings. The applicant does not wait for it.
+- The summary is never empty: until the CV is read, it shows what the applicant typed in the form (experience, employer, city, expected salary, notice).
+- **"Read again" button on the CV card**, for CVs that came in before this fix or before the Gemini key was added. The card also says plainly when a CV could not be read, and why.
+- **Public careers page** at `/careers`: lists every open vacancy whose Apply link is on, with the job description and an Apply button. Put it on the company website once (as a link, or shown inside a page with the code in Hiring → Settings); after that, opening or closing a vacancy updates the website by itself.
+
 ## 1.30.4 — 26 November 2026
 
 CV upload is easier to find.

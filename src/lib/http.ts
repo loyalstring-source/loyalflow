@@ -207,7 +207,8 @@ export function send(res: ServerResponse, r: Response, setCookies: string[] = []
   const headers: Record<string, string | string[]> = { ...r.headers };
   if (setCookies.length) headers['set-cookie'] = setCookies;
   headers['x-content-type-options'] = 'nosniff';
-  headers['x-frame-options'] = 'SAMEORIGIN';
+  // Every page refuses to be shown inside another site, except one that asks to be (the public careers list, for the company website).
+  if (headers['x-frame-options'] === 'ALLOW') delete headers['x-frame-options']; else headers['x-frame-options'] = 'SAMEORIGIN';
   headers['referrer-policy'] = headers['referrer-policy'] || 'same-origin';
   const body = r.status === 304 ? undefined : compress(res, r, headers);
   res.writeHead(r.status, headers);

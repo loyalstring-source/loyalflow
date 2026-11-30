@@ -75,6 +75,23 @@ export function applyClosedPage(kind: 'invalid' | 'closed', title = ''): Raw {
     <p class="apply-text">${kind === 'invalid' ? 'Please check that you opened the full link. If it still does not work, ask the person who shared it for a new one.' : html`${title ? html`<b>${title}</b> is` : 'This vacancy is'} not taking applications at the moment. Thank you for your interest in Loyal String.`}</p></section>`);
 }
 
+/** The public careers list: every open vacancy with its Apply link on. `embed` is the bare version shown inside the company website. */
+export function careersPage(d: { list: { req: Requisition; token: string; intro: string }[]; baseUrl: string; embed: boolean }): Raw {
+  const facts = (r: Requisition): string[] => [r.department, r.location || 'Pune', TYPE_LABEL[r.employment_type] || '', MODE_LABEL[r.work_mode] || '', r.experience ? `${r.experience} experience` : ''].filter(Boolean) as string[];
+  const cards = d.list.length ? html`<div class="careers-list">${d.list.map(({ req: r, token, intro }) => html`<article class="card careers-role">
+      <div class="careers-top"><div><h2>${r.title}</h2><div class="apply-facts">${facts(r).map((f) => html`<span>${f}</span>`)}</div></div>
+        <a class="btn btn-primary" href="${d.baseUrl}/apply/${token}" target="_blank" rel="noopener">Apply</a></div>
+      ${when(intro, () => html`<p class="apply-text">${intro}</p>`)}
+      ${when(r.description, () => html`<details><summary>Read the job description</summary><p class="apply-text">${r.description}</p></details>`)}
+    </article>`)}</div>`
+    : html`<section class="card apply-hero"><h2 style="margin-top:0">No open roles right now</h2><p class="apply-text">Thank you for your interest. Please look again soon.</p></section>`;
+  if (d.embed) return publicPage({ title: 'Open roles', body: html`<div class="careers-embed">${cards}</div>` });
+  return shell('Careers at Loyal String', html`
+    <section class="careers-head"><span class="pill pill-accent">Careers</span><h1>Work with us</h1>
+      <p class="apply-text">Loyal String builds Sparkle RFID, the inventory and billing system used by jewellery stores across India. ${d.list.length ? `We have ${d.list.length} open ${d.list.length === 1 ? 'role' : 'roles'}.` : ''}</p></section>
+    ${cards}`);
+}
+
 /** The card on a vacancy page where HR turns the public link on and shares it. */
 export function applyLinkCard(d: { req: Requisition; link: ApplyLink; url: string; canEdit: boolean }): Raw {
   if (!d.canEdit) return raw('');
@@ -89,6 +106,7 @@ export function applyLinkCard(d: { req: Requisition; link: ApplyLink; url: strin
         <a class="btn btn-sm" href="https://wa.me/?text=${encodeURIComponent(`We are hiring: ${d.req.title}. Apply here: ${d.url}`)}" target="_blank" rel="noopener">WhatsApp</a>
         <a class="btn btn-sm" href="https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(d.url)}" target="_blank" rel="noopener">LinkedIn</a>
       </div>
+      <p class="xs muted" style="margin-top:8px">${live ? html`Also listed on the public <a href="/careers" target="_blank" rel="noopener">careers page</a>.` : 'It will show on the public careers page when the vacancy is open.'}</p>
       <p class="small" style="margin-top:10px"><b>${d.link.received}</b> ${d.link.received === 1 ? 'application' : 'applications'} came through this link.</p>
       <form data-post="/hire/req/${d.req.id}/apply-link" class="stack" style="margin-top:8px">
         ${field('A line or two shown above the form', textarea('intro', { value: d.link.intro, rows: 3, placeholder: 'Why this role matters, what the team is like…' }))}

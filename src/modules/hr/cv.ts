@@ -210,6 +210,27 @@ export async function uploadCv(app: App, actor: Employee, candidateId: string, n
     experience_years = COALESCE(experience_years, ?), location = CASE WHEN location = '' THEN ? ELSE location END WHERE id = ?`, [d.phone, d.currentEmployer, d.experienceYears, d.location, candidateId]);
   return r;
 }
+/**
+ * Read a CV that is already stored, again: with AI when it is switched on, else by simple rules. Used straight after someone applies
+ * through the public link (the page does not wait for it), and by HR's "Read the CV again" button.
+ * A summary HR has edited by hand is kept unless `overwrite` is set.
+ */
+export async function readStoredCv(app: App, actorId: string | null, candidateId: string, overwrite = false): Promise<ReadResult> {
+  const c = app.db.get<{ cv_path: string; cv_name: string; cv_summary: string; cv_source: string }>('SELECT cv_path, cv_name, cv_summary, cv_source FROM candidates WHERE id = ?', [candidateId]);
+  if (!c || !c.cv_path) throw new HttpError(404, 'No CV has been uploaded for this candidate.');
+  const abs = join(cvRoot(app), c.cv_path);
+  if (!abs.startsWith(cvRoot(app)) || !existsSync(abs)) throw new HttpError(404, 'The CV file is missing.');
+  const r = await readCv(app, `cv${extname(c.cv_path)}`, readFileSync(abs));
+  if (r.source === 'none') return r;   // nothing better than what is there
+  const edited = /edited|manual/.test(c.cv_source) && !!c.cv_summary;
+  const d = r.data;
+  app.db.run('UPDATE candidates SET cv_text = ?, cv_summary = CASE WHEN ? THEN cv_summary ELSE ? END, cv_data = ?, cv_source = ?, updated_at = ? WHERE id = ?',
+    [r.text.slice(0, 60_000), edited && !overwrite ? 1 : 0, (d.summary || '').slice(0, 1200), JSON.stringify(d), edited && !overwrite ? c.cv_source : r.source, nowIso(), candidateId]);
+  app.db.run(`UPDATE candidates SET phone = CASE WHEN phone = '' THEN ? ELSE phone END, current_employer = CASE WHEN current_employer = '' THEN ? ELSE current_employer END,
+    experience_years = COALESCE(experience_years, ?), location = CASE WHEN location = '' THEN ? ELSE location END WHERE id = ?`, [d.phone, d.currentEmployer, d.experienceYears, d.location, candidateId]);
+  audit(app.db, { actorId, entity: 'candidate', entityId: candidateId, action: 'cv_read', after: { source: r.source } });
+  return r;
+}
 export function saveSummary(app: App, actor: Employee, candidateId: string, summary: string): void {
   if (!isRecruiter(app, actor)) throw new HttpError(403, 'Only HR edits the summary.');
   if (!getCandidate(app, candidateId)) throw new HttpError(404, 'Candidate not found.');
@@ -285,12 +306,12 @@ export function commitBatch(app: App, actor: Employee, requisitionId: string, ba
 
 
 /** A CV sent in by the applicant through a vacancy's public link. Read by the rules only, never sent to an outside service without HR choosing to. */
-export function attachApplicantCv(app: App, candidateId: string, name: string, buf: Buffer): void {
+export function attachApplicantCv(app: App, candidateId: string, name: string, buf: Buffer, fallbackSummary = ''): void {
   const { mime } = checkFile(name, buf.length);
   let text = ''; try { text = extname(name).toLowerCase() === '.docx' ? docxText(buf) : extname(name).toLowerCase() === '.pdf' ? pdfText(buf) : ''; } catch { text = ''; }
   const data = looksLikeText(text) ? rulesExtract(text) : ({} as CvData);
   const rel = store(app, candidateId, name, buf);
   app.db.run('UPDATE candidates SET cv_path = ?, cv_name = ?, cv_mime = ?, cv_text = ?, cv_summary = ?, cv_data = ?, cv_source = ?, cv_uploaded_at = ?, updated_at = ? WHERE id = ?',
-    [rel, name.replace(/[^\w.\- ]+/g, '_').slice(-160), mime, text.slice(0, 60_000), (data.summary || '').slice(0, 1200), JSON.stringify(data), looksLikeText(text) ? 'rules' : 'none', nowIso(), nowIso(), candidateId]);
+    [rel, name.replace(/[^\w.\- ]+/g, '_').slice(-160), mime, text.slice(0, 60_000), (data.summary || fallbackSummary).slice(0, 1200), JSON.stringify(data), looksLikeText(text) ? 'rules' : 'none', nowIso(), nowIso(), candidateId]);
   audit(app.db, { actorId: null, entity: 'candidate', entityId: candidateId, action: 'cv_uploaded', after: { name, by: 'applicant' } });
 }

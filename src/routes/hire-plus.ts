@@ -6,15 +6,21 @@ import type { Employee } from '../modules/people/model.ts';
 import { listEmployees } from '../modules/people/model.ts';
 import * as lists from '../lib/lists.ts';
 import { isRecruiter, getApplication, getRequisition, getCandidate, getInterview, listRequisitions, listApplications, listInterviews, scheduleInterview, requireSeeApplication, onPanel, type Candidate } from '../modules/hr/recruiting.ts';
-import { vacancyByToken, applyPublic, setApplyLink, stageLimits, saveStageLimits, aging, overdue, calendar, schedulable, listTemplates, getTemplate, saveTemplate, deleteTemplate, resetTemplate, compose, sendMessage,
+import { vacancyByToken, publicVacancies, applyPublic, setApplyLink, stageLimits, saveStageLimits, aging, overdue, calendar, schedulable, listTemplates, getTemplate, saveTemplate, deleteTemplate, resetTemplate, compose, sendMessage,
   duplicatePairs, notDuplicates, mergeCandidates, MERGE_FIELDS, LIMIT_STAGES } from '../modules/hr/hire-plus.ts';
-import { applyPage, applyThanksPage, applyClosedPage, overduePage, calendarPage, calendarEventDrawer, calendarNewModal, templatesPage, messageModal, duplicatesPage, mergePage } from '../ui/pages/hire-plus.ts';
+import { careersPage, applyPage, applyThanksPage, applyClosedPage, overduePage, calendarPage, calendarEventDrawer, calendarNewModal, templatesPage, messageModal, duplicatesPage, mergePage } from '../ui/pages/hire-plus.ts';
 import { localDateString } from '../lib/time.ts';
 import { done, fail, view, user, str, num } from './helpers.ts';
 
 /** The applicant's side. No sign-in: anyone with the vacancy's link can apply to that one vacancy and see nothing else. */
 export function registerPublic(r: Router<Employee>, app: App): void {
   const noStore = (res: ReturnType<typeof htmlResponse>) => { res.headers = { ...(res.headers || {}), 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' }; return res; };
+  r.get('/careers', (ctx) => {
+    const embed = ctx.query.get('embed') === '1';
+    const res = htmlResponse(careersPage({ list: publicVacancies(app), baseUrl: app.cfg.baseUrl, embed }));
+    res.headers = { ...(res.headers || {}), 'cache-control': 'public, max-age=300', ...(embed ? { 'x-frame-options': 'ALLOW' } : {}) };
+    return res;
+  });
   r.get('/apply/:token', (ctx) => {
     const v = vacancyByToken(app, ctx.params.token);
     if (!v) return noStore(htmlResponse(applyClosedPage('invalid'), 404));
