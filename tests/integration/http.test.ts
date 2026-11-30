@@ -210,3 +210,30 @@ describe('temporary password set by an administrator', () => {
     } finally { await s2.close(); }
   });
 });
+
+describe('people who have left (30 Nov 2026)', () => {
+  test('the real master no longer has them, and an existing system marks them inactive without losing their records', async () => {
+    const { MIGRATIONS } = await import('../../src/db/migrations.ts'); const { EMPLOYEES } = await import('../../src/db/seed-master.ts'); const { login } = await import('../../src/lib/auth.ts');
+    assert.equal(EMPLOYEES.length, 40); for (const gone of ['Amruta Junnarkar', 'Tirupati Jadhav', 'Rahul Pund', 'Sanpreet Singh']) assert.ok(!EMPLOYEES.some((r) => r[1] === gone), gone);
+    assert.ok(EMPLOYEES.some((r) => r[1] === 'Rahul Thakare'), 'the CEO shares a first name and stays');
+    const s2 = await startServer({ demo: false });
+    try {
+      const db = s2.app.db; assert.equal(db.get<{ n: number }>("SELECT count(*) AS n FROM employees WHERE id IN ('LS003','LS004','LS005','LS034')")!.n, 0, 'a new system starts without them');
+      // An existing system: the four are there and active, one is signed in, and HR requests go to Amruta.
+      const hash = db.get<{ h: string }>("SELECT password_hash AS h FROM employees WHERE id = 'LS002'")!.h; const at = new Date().toISOString();
+      for (const [id, name] of [['LS003', 'Amruta Junnarkar'], ['LS004', 'Tirupati Jadhav'], ['LS005', 'Rahul Pund'], ['LS034', 'Sanpreet Singh']]) db.run(`INSERT INTO employees (id, full_name, email, password_hash, must_change_password, designation, department_id, sub_team, site_id, functional_role, reporting_manager_id, shift_code, employment_type, status, is_admin, created_at, updated_at)
+        VALUES (?, ?, ?, ?, 0, 'Was here', 'HR', '', 'HO', 'ic', 'LS002', 'GEN', 'Full-time', 'active', ?, ?, ?)`, [id, name, `${name.toLowerCase().replace(' ', '.')}@loyalstring.com`, hash, id === 'LS003' ? 1 : 0, at, at]);
+      db.run("UPDATE settings SET value = json_set(value, '$.hrOwnerId', 'LS003') WHERE key = 'company'");
+      const amruta = new Client(s2.base); await amruta.login('amruta.junnarkar@loyalstring.com'); assert.equal((await amruta.get('/people')).status, 200);
+      db.run("INSERT INTO tasks (id, title, assignee_id, created_by, status, created_at, updated_at) VALUES ('T-LEFT', 'Old work by someone who left', 'LS034', 'LS002', 'done', ?, ?)", [at, at]);
+      const before = db.get<{ n: number }>("SELECT count(*) AS n FROM employees WHERE status = 'active'")!.n;
+      db.raw.exec(MIGRATIONS.find((m) => m.id === '0025_leavers_nov_2026')!.sql);
+      assert.equal(db.get<{ n: number }>("SELECT count(*) AS n FROM employees WHERE status = 'active'")!.n, before - 4);
+      assert.deepEqual(db.all<{ status: string; is_admin: number }>("SELECT status, is_admin FROM employees WHERE id IN ('LS003','LS004','LS005','LS034')").map((r) => `${r.status}${r.is_admin}`), ['inactive0', 'inactive0', 'inactive0', 'inactive0']);
+      assert.ok((await amruta.get('/people')).status !== 200, 'she is signed out at once'); assert.equal(login(s2.app, 'amruta.junnarkar@loyalstring.com', PASSWORD, 'web').ok, false, 'and cannot sign in again');
+      assert.equal(db.get<{ v: string }>("SELECT json_extract(value, '$.hrOwnerId') AS v FROM settings WHERE key = 'company'")!.v, 'LS002', 'HR requests now go to the COO');
+      assert.equal(db.get<{ a: string }>("SELECT assignee_id AS a FROM tasks WHERE id = 'T-LEFT'")!.a, 'LS034', 'their past work stays on record');
+      assert.equal(db.get<{ n: string }>("SELECT full_name AS n FROM employees WHERE id = 'LS034'")!.n, 'Sanpreet Singh', 'the person stays on record');
+    } finally { await s2.close(); }
+  });
+});

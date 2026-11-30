@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.32.2 — 30 November 2026
+
+Four people have left the company: Amruta Junnarkar, Tirupati Jadhav, Rahul Pund and Sanpreet Singh.
+
+- **On a new system** they are no longer in the employee list. The list now has 40 people.
+- **On a system that is already running** they are marked as not active when this version starts: they are signed out at once, cannot sign in, are not counted in headcount or attendance, and lose administrator rights. Nothing is deleted: their deals, tickets, expenses, attendance and tasks stay on record under their names.
+- HR requests (leave, miss-punch, onboarding tasks) that went to Amruta now go to the COO, who heads HR, until a new HR owner is chosen in Settings → Company.
+- The demo now uses a sample HR person ("Meera Joshi, HR Executive (sample)") so the hiring screens can still be tried. She exists only in the demo, never on the real system.
+
 ## 1.32.1 — 30 November 2026
 
 - The new company overview and department reports now fit a phone screen without sliding sideways.

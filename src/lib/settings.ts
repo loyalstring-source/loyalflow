@@ -33,7 +33,7 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  company: { name: 'Loyal String', shortName: 'LoyalFlow', currency: 'INR', ceoId: 'LS001', cooId: 'LS002', salesHeadId: 'LS028', hrOwnerId: 'LS003', accountsOwnerId: 'LS006', productionHodId: 'LS006' },
+  company: { name: 'Loyal String', shortName: 'LoyalFlow', currency: 'INR', ceoId: 'LS001', cooId: 'LS002', salesHeadId: 'LS028', hrOwnerId: 'LS002', accountsOwnerId: 'LS006', productionHodId: 'LS006' },
   sla: {
     P1: { response: 15, resolve: 240, calendar: 'always' },
     P2: { response: 60, resolve: 540, calendar: 'business' },

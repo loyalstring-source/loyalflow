@@ -38,9 +38,9 @@ export function seedDemo(app: App): void {
   const now = new Date();
   const emp = (id: string): Employee => getEmployee(db, id)!;
   const coo = emp('LS002'), prasad = emp('LS020'), aditya = emp('LS021'), ayush = emp('LS022'), chandu = emp('LS023'), nikita = emp('LS024'), deepika = emp('LS025'), nagesh = emp('LS027');
-  const sanpreet = emp('LS034'), alpesh = emp('LS029'), murugan = emp('LS028'), madhuri = emp('LS037'), lukman = emp('LS039'), karan = emp('LS007'), rahulPund = emp('LS005');
+  const sanpreet = emp('LS035'), alpesh = emp('LS029'), murugan = emp('LS028'), madhuri = emp('LS037'), lukman = emp('LS039'), karan = emp('LS007'), rahulPund = emp('LS038');
   const agents = [aditya, ayush, chandu, nikita, deepika, nagesh];
-  const bdms = ['LS029', 'LS030', 'LS031', 'LS032', 'LS033', 'LS034', 'LS035'].map(emp);
+  const bdms = ['LS029', 'LS030', 'LS031', 'LS032', 'LS033', 'LS035', 'LS036'].map(emp);
 
   db.transaction(() => {
     const customers = CUSTOMERS.map(([name, city, segment, contact, source]) => createCustomer(app, coo, { name, city, segment, contact_name: contact, source, email: `${name.toLowerCase().replace(/[^a-z]+/g, '.')}@example.com`, phone: '98XXXXXXXX' }));
@@ -190,7 +190,7 @@ export function seedDemo(app: App): void {
     for (const [who, daysAgo] of [['LS031', 170], ['LS039', 176]] as const) { const e = db.get<Employee>('SELECT * FROM employees WHERE id = ?', [who]); if (e) db.run("UPDATE employees SET join_date = ?, employment_type = 'probation' WHERE id = ?", [localDateString(addDays(now, -daysAgo)), who]); }
     generateProbationReviews(app, now);
     // ---- LoyalHire: two open roles with candidates part-way through ----
-    const hr = emp('LS003');
+    const hr = emp('LS999');
     const supportReq = saveRequisition(app, hr, { title: 'Technical Support Engineer', departmentId: 'SUP', positions: 2, experience: '2-4 years on ERP or jewellery software', budgetCtc: 480000, location: 'Pune', hiringManagerId: prasad.id, recruiterId: hr.id,
       justification: 'The desk is carrying 40 open tickets a week with five people. Two more engineers takes first response back inside an hour and lets Prasad stop firefighting.',
       description: 'Answer customer tickets on the LoyalString ERP, reproduce issues, work with Development on fixes, and run onboarding calls for new jewellers.' });
@@ -325,7 +325,7 @@ export function seedDemo(app: App): void {
 
     // Tasks and approvals
     createTask(app, coo, { title: 'Brochure for the Pune exhibition (A4, 4 pages)', details: 'Due Friday; use the new floor-tracking screenshots', assigneeId: rahulPund.id, type: 'design', dueAt: addDays(now, 3).toISOString() });
-    createTask(app, coo, { title: 'IndiaMART campaign: landing page copy', details: 'Two variants for the floor-tracking campaign', assigneeId: 'LS004', type: 'general', dueAt: addDays(now, -1).toISOString() });
+    createTask(app, coo, { title: 'IndiaMART campaign: landing page copy', details: 'Two variants for the floor-tracking campaign', assigneeId: 'LS038', type: 'general', dueAt: addDays(now, -1).toISOString() });
     requestLeave(app, nikita, { type: 'CL', from: localDateString(addDays(now, 3)), to: localDateString(addDays(now, 4)), reason: 'Family function' });
     const exp = submitExpense(app, sanpreet, { category: 'Travel', amount: 62400, description: 'Hyderabad visits: 4 customers, 2 deals in pipeline' });
     void exp;

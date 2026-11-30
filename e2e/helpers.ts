@@ -6,7 +6,7 @@ export const SUPPORT_LEAD = 'prasad.panchal@loyalstring.com';
 export const SUPPORT_IC = 'nikita.kakade@loyalstring.com';
 export const BDM = 'alpesh.boda@loyalstring.com';
 export const PRODUCTION_LEAD = 'lukman.nishad@loyalstring.com';
-export const HR = 'amruta.junnarkar@loyalstring.com';
+export const HR = 'meera.joshi@loyalstring.com';
 export const DEV_LEAD = 'shubham.bherde@loyalstring.com';
 
 export async function login(page: Page, email: string, password = PASSWORD): Promise<void> {

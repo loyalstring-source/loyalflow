@@ -1377,5 +1377,18 @@ CREATE INDEX IF NOT EXISTS idx_interviews_starts ON interviews(starts_at);
 CREATE INDEX IF NOT EXISTS idx_interview_panel_person ON interview_panel(interviewer_id);
 CREATE INDEX IF NOT EXISTS idx_applications_status ON applications(status, stage_since);
 `
+  },
+  {
+    id: '0025_leavers_nov_2026',
+    sql: `
+-- Four people have left Loyal String (told by the COO on 30 Nov 2026): Amruta Junnarkar, Tirupati Jadhav, Rahul Pund, Sanpreet Singh.
+-- They are marked as no longer active, not deleted: their deals, tickets, expenses and attendance stay on record under their names.
+-- An inactive person cannot sign in, is not counted in headcount or attendance, and cannot be given new work.
+UPDATE employees SET status = 'inactive', is_admin = 0, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id IN ('LS003', 'LS004', 'LS005', 'LS034') AND status = 'active';
+DELETE FROM sessions WHERE employee_id IN ('LS003', 'LS004', 'LS005', 'LS034');
+DELETE FROM password_resets WHERE employee_id IN ('LS003', 'LS004', 'LS005', 'LS034');
+-- HR requests went to Amruta. Until a new HR owner is chosen in Settings they go to the COO, who heads HR.
+UPDATE settings SET value = json_set(value, '$.hrOwnerId', 'LS002') WHERE key = 'company' AND json_extract(value, '$.hrOwnerId') = 'LS003';
+`
   }
 ];

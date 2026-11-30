@@ -10,7 +10,7 @@ export const PASSWORD = 'Welcome@LoyalFlow1';
 export function testApp(opts: { demo?: boolean } = {}): App {
   const app = createTestApp();
   if (opts.demo === false) app.cfg.demo = false;
-  seedMaster(app, { password: PASSWORD, mustChange: false });
+  seedMaster(app, { password: PASSWORD, mustChange: false, samplePeople: true });
   return app;
 }
 
@@ -28,7 +28,7 @@ export const SUPPORT_IC = 'nikita.kakade@loyalstring.com';
 export const DEV_LEAD = 'shubham.bherde@loyalstring.com';
 export const BDM = 'alpesh.boda@loyalstring.com';
 export const PRODUCTION_LEAD = 'lukman.nishad@loyalstring.com';
-export const HR = 'amruta.junnarkar@loyalstring.com';
+export const HR = 'meera.joshi@loyalstring.com';   // a sample person; HR has nobody of its own on the real master
 
 export interface TestServer { app: App; base: string; close(): Promise<void> }
 

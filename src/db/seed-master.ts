@@ -1,4 +1,4 @@
-// Master data: departments, sites, the employee master (44 rows, corrected on 2 Nov 2026) and starter SOPs.
+// Master data: departments, sites, the employee master (40 rows: corrected on 2 Nov 2026; four people who left were taken off on 30 Nov 2026) and starter SOPs.
 // Emails are generated as first.last@<EMAIL_DOMAIN> and must be replaced with the real Microsoft 365 addresses by HR.
 import type { App } from '../app.ts';
 import { hashPassword } from '../lib/crypto.ts';
@@ -28,9 +28,6 @@ type Row = [id: string, name: string, designation: string, dept: string, subTeam
 export const EMPLOYEES: Row[] = [
   ['LS001', 'Rahul Thakare', 'Chief Executive Officer', 'LEAD', '', 'HO', 'executive', null, 'GEN'],
   ['LS002', 'Sridhar Narayanagowda', 'Chief Operating Officer', 'LEAD', '', 'HO', 'executive', 'LS001', 'GEN'],
-  ['LS003', 'Amruta Junnarkar', 'Senior HR Specialist', 'HR', '', 'HO', 'ic', 'LS002', 'GEN'],
-  ['LS004', 'Tirupati Jadhav', 'Digital Marketing Executive', 'DM', '', 'HO', 'ic', 'LS002', 'GEN'],
-  ['LS005', 'Rahul Pund', 'Graphics Designer', 'DM', '', 'HO', 'ic', 'LS002', 'GEN'],
   ['LS006', 'Mahesh Mapari', 'Head, Accounts & Finance and Production', 'ACC', '', 'HO', 'hod', 'LS002', 'GEN'],
   ['LS007', 'Karan Pramod Bhoite', 'Sr. Software Engineer (React/Next JS)', 'DEV', 'React', 'HO', 'hod', 'LS002', 'DEV'],
   ['LS008', 'Shubham Ananda Patil', 'Lead Software Engineer', 'DEV', '', 'HO', 'ic', 'LS007', 'DEV'],
@@ -59,7 +56,6 @@ export const EMPLOYEES: Row[] = [
   ['LS031', 'Gogula Rama Narasimha Murthy Vamsi', 'Business Development Manager', 'SAL', 'Domestic', 'HO', 'ic', 'LS028', 'SAL'],
   ['LS032', 'Hari Prasad', 'Business Development Manager', 'SAL', 'Domestic', 'HO', 'ic', 'LS028', 'SAL'],
   ['LS033', 'Sandesh Padmakar Potdar', 'Business Development Manager', 'SAL', 'Domestic', 'HO', 'ic', 'LS028', 'SAL'],
-  ['LS034', 'Sanpreet Singh', 'Business Development Manager', 'SAL', 'Domestic', 'HO', 'ic', 'LS028', 'SAL'],
   ['LS035', 'Utkarsh Pathak', 'Business Development Manager', 'SAL', 'Domestic', 'HO', 'ic', 'LS028', 'SAL'],
   ['LS036', 'Prateek Sharma', 'International Business Development Manager', 'SAL', 'International', 'HO', 'ic', 'LS001', 'SAL'],
   ['LS037', 'Madhuri Vichare', 'Sales Executive (Pre-sales)', 'PRE', '', 'HO', 'ic', 'LS002', 'SAL'],
@@ -117,7 +113,13 @@ export const SOPS: { id: string; name: string; department_id: string; owner_role
   ] }
 ];
 
-export function seedMaster(app: App, opts: { password?: string; mustChange?: boolean } = {}): { employees: number } {
+/**
+ * People who exist only in demo data and in tests, never on the real system. HR has no employee of its own on the
+ * real master since November 2026, and the demo and the tests still need someone to do HR's work.
+ */
+export const SAMPLE_PEOPLE: Row[] = [['LS999', 'Meera Joshi', 'HR Executive (sample)', 'HR', '', 'HO', 'ic', 'LS002', 'GEN']];
+
+export function seedMaster(app: App, opts: { password?: string; mustChange?: boolean; samplePeople?: boolean } = {}): { employees: number } {
   const { db, cfg } = app;
   const nowIso = new Date().toISOString();
   const password = opts.password ?? cfg.seedPassword;
@@ -126,7 +128,7 @@ export function seedMaster(app: App, opts: { password?: string; mustChange?: boo
   db.transaction(() => {
     for (const s of SITES) db.run('INSERT OR IGNORE INTO sites (id, name, city) VALUES (?, ?, ?)', [s.id, s.name, s.city]);
     for (const d of DEPARTMENTS) db.run('INSERT OR IGNORE INTO departments (id, name, code, hod_id, shift_code, band) VALUES (?, ?, ?, ?, ?, ?)', [d.id, d.name, d.code, d.hod_id, d.shift_code, d.band]);
-    for (const [id, name, designation, dept, subTeam, site, role, manager, shift] of EMPLOYEES) {
+    for (const [id, name, designation, dept, subTeam, site, role, manager, shift] of [...EMPLOYEES, ...((opts.samplePeople ?? cfg.demo) ? SAMPLE_PEOPLE : [])]) {
       const exists = db.get('SELECT id FROM employees WHERE id = ?', [id]);
       if (exists) continue;
       db.run(`INSERT INTO employees (id, full_name, email, password_hash, must_change_password, designation, department_id, sub_team, site_id, functional_role,
@@ -140,6 +142,8 @@ export function seedMaster(app: App, opts: { password?: string; mustChange?: boo
     for (const key of Object.keys(DEFAULT_SETTINGS) as (keyof typeof DEFAULT_SETTINGS)[]) {
       if (!db.get('SELECT key FROM settings WHERE key = ?', [key])) setSetting(db, key, DEFAULT_SETTINGS[key], null);
     }
+    // In the demo and in tests the sample HR person owns HR requests; on the real system they go to the COO until Settings says otherwise.
+    if (opts.samplePeople ?? cfg.demo) { const c = DEFAULT_SETTINGS.company; if (!db.get("SELECT key FROM settings WHERE key = 'company' AND json_extract(value, '$.hrOwnerId') <> ?", [c.hrOwnerId])) setSetting(db, 'company', { ...c, hrOwnerId: SAMPLE_PEOPLE[0][0] }, null); }
     for (const [name, start] of [['T', 4200], ['D', 300], ['DL', 2240], ['WO', 1030], ['A', 100], ['S', 1000], ['C', 100], ['Q', 1180]] as const) {
       db.run('INSERT OR IGNORE INTO counters (name, value) VALUES (?, ?)', [name, start]);
     }
