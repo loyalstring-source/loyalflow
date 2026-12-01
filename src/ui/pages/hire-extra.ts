@@ -296,3 +296,33 @@ export function shareLinkModal(v: View, d: { name: string; link: string; expires
     </div>`
   });
 }
+
+// ---- The English test, written by HR ----
+export function englishPage(v: View, d: import('../../modules/hr/english.ts').PaperInfo): Raw {
+  const p = d.paper; const blank = { id: '', section: 'language' as const, prompt: '', options: ['', '', '', ''], answer: -1 };
+  const rows = [...p.items, ...Array.from({ length: 4 }, () => blank)].slice(0, 40);
+  const reading = p.items.filter((i) => i.section === 'reading').length;
+  return page(v, {
+    title: 'English test', navTab: 'hire',
+    subtitle: `Level ${d.level} · version ${p.version} · ${d.standard ? 'the standard paper that comes with LoyalFlow' : `written by ${d.savedBy || 'HR'}${d.savedAt ? ` on ${fmtDate(d.savedAt)}` : ''}`}`,
+    actions: html`${button('Back to hiring', { href: '/hire' })}${when(!d.standard, () => button('Use the standard paper', { post: `/hire/english/${d.level}/reset`, kind: 'ghost', confirm: `Go back to the standard ${d.level} paper for new invitations? Your paper stays in the history.` }))}`,
+    body: html`
+      <div class="row" style="gap:6px;margin-bottom:12px">${['A2', 'B1'].map((l) => html`<a class="chip ${l === d.level ? 'on' : ''}" href="/hire/english?level=${l}">${l === 'A2' ? 'A2 · basic workplace English' : 'B1 · independent workplace English'}</a>`)}</div>
+      ${notice('accent', `${p.items.length} questions (${reading} reading, ${p.items.length - reading} language) and one writing task, ${p.minutes} minutes. Saving makes a new version for new invitations. ${d.waiting ? `${d.waiting} candidate${d.waiting === 1 ? '' : 's'} already invited will still get the paper they were sent.` : 'Candidates already invited always keep the paper they were sent.'}`)}
+      <form data-post="/hire/english/${d.level}" class="stack">
+        <section class="card stack"><h2>About the test</h2>
+          <div class="grid grid-3">${field('Title the candidate sees', input('title', { value: p.title, required: true }))}${field('Time allowed (minutes)', input('minutes', { type: 'number', min: 5, max: 90, value: p.minutes, required: true }))}<span></span></div>
+          ${field('Heading above the passage', input('passageTitle', { value: p.passageTitle }))}
+          ${field('Passage to read', textarea('passage', { value: p.passage.join('\n'), rows: 9 }), 'One paragraph per line. Leave empty if the test has no reading questions.')}</section>
+        <section class="card stack"><h2>Questions</h2><p class="small muted">Each question has up to four choices. Mark the correct one. The correct answers are never sent to the candidate’s screen. Clear a question’s text to remove it; four empty slots are kept at the end for new ones.</p>
+          <input type="hidden" name="count" value="${rows.length}">
+          ${rows.map((q, i) => html`<div style="border-top:${i ? '1px solid var(--line2)' : '0'};padding-top:${i ? '14px' : '0'}"><input type="hidden" name="id_${i}" value="${q.id}">
+            <div class="grid" style="grid-template-columns:minmax(0,1fr) 190px;gap:12px">${field(q.prompt ? `Question ${i + 1}` : 'New question', input(`q_${i}`, { value: q.prompt, placeholder: 'Type the question' }))}${field('Kind', select(`sec_${i}`, [{ value: 'reading', label: 'Reading (about the passage)', selected: q.section === 'reading' }, { value: 'language', label: 'Language (grammar, words)', selected: q.section !== 'reading' }]))}</div>
+            <div class="grid grid-2" style="margin-top:8px">${[0, 1, 2, 3].map((k) => html`<label class="row" style="gap:8px;align-items:center"><input type="radio" name="a_${i}" value="${k}" ${when(q.answer === k, 'checked')} aria-label="Choice ${'ABCD'[k]} is correct"><b style="width:14px">${'ABCD'[k]}</b>${input(`o_${i}_${k}`, { value: q.options[k] || '', placeholder: `Choice ${'ABCD'[k]}` })}</label>`)}</div></div>`)}</section>
+        <section class="card stack"><h2>Writing task</h2>
+          ${field('What the candidate should write', textarea('writingPrompt', { value: p.writingPrompt, rows: 4, required: true }))}
+          <div class="grid grid-3">${field('Fewest words', input('wordsMin', { type: 'number', min: 20, max: 500, value: p.writingWords[0] }))}${field('Most words', input('wordsMax', { type: 'number', min: 30, max: 600, value: p.writingWords[1] }))}<span></span></div>
+          <p class="small muted">The writing is marked by HR on the same five points as before (task, organisation, grammar, vocabulary, tone). The result is advice for the interviewer; it never rejects anyone by itself.</p></section>
+        <div class="row" style="justify-content:flex-end">${button('Save as a new version', { type: 'submit', kind: 'primary' })}</div>
+      </form>` });
+}

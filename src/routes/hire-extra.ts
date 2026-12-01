@@ -8,6 +8,8 @@ import { aiSettings, saveAiSettings, testAi, uploadCv, saveSummary, cvFile, newB
 import { shareLink } from '../modules/hr/assessment.ts';
 import { questionsPage, planModal, bulkPage, hireSettingsPage, shareLinkModal } from '../ui/pages/hire-extra.ts';
 import { publicVacancies } from '../modules/hr/hire-plus.ts';
+import { paperInfo, savePaper, resetPaper } from '../modules/hr/english.ts';
+import { englishPage } from '../ui/pages/hire-extra.ts';
 import { done, fail, view, user, str, num } from './helpers.ts';
 
 export function register(r: Router<Employee>, app: App): void {
@@ -26,6 +28,16 @@ export function register(r: Router<Employee>, app: App): void {
     for (let i = 0; i < n; i++) { if (b[`del_${i}`]) continue; out.push({ id: str(b, `id_${i}`), text: str(b, `text_${i}`), guidance: str(b, `guide_${i}`), maxPoints: num(b, `max_${i}`) ?? 3, mustHave: !!b[`must_${i}`] }); }
     return out;
   };
+  // ---- The English test, written by HR ----
+  r.get('/hire/english', (ctx) => { const v = view(ctx); hrOnly(v.user); const level = ctx.query.get('level') === 'B1' ? 'B1' : 'A2'; return htmlResponse(englishPage(v, paperInfo(app, level))); });
+  r.post('/hire/english/:level', async (ctx) => guard(ctx, async () => {
+    const b = await ctx.body(); const n = Math.min(40, num(b, 'count') ?? 0); const items = [];
+    for (let i = 0; i < n; i++) items.push({ id: str(b, `id_${i}`), section: str(b, `sec_${i}`), prompt: str(b, `q_${i}`), options: [0, 1, 2, 3].map((k) => str(b, `o_${i}_${k}`)), answer: num(b, `a_${i}`) ?? -1 });
+    const p = savePaper(app, user(ctx), ctx.params.level, { title: str(b, 'title'), minutes: num(b, 'minutes'), passageTitle: str(b, 'passageTitle'), passage: str(b, 'passage'), writingPrompt: str(b, 'writingPrompt'), wordsMin: num(b, 'wordsMin'), wordsMax: num(b, 'wordsMax'), items });
+    return done(ctx, { reload: true, toast: { title: 'Test saved', body: `${p.items.length} questions. New invitations will use it.`, kind: 'success' } });
+  }));
+  r.post('/hire/english/:level/reset', async (ctx) => guard(ctx, () => { resetPaper(app, user(ctx), ctx.params.level); return done(ctx, { reload: true, toast: { title: 'The standard paper is back', kind: 'success' } }); }));
+
   r.get('/hire/questions', (ctx) => { const v = view(ctx); hrOnly(v.user); return htmlResponse(questionsPage(v, { set: defaultSet(app), req: null, own: true, vacancies: listRequisitions(app, { status: ['open', 'draft', 'paused'], limit: 100 }) })); });
   r.post('/hire/questions', async (ctx) => guard(ctx, async () => { const s = saveSet(app, user(ctx), null, readQuestions(await ctx.body())); return done(ctx, { reload: true, toast: { title: 'Questions saved', body: `Version ${s.version}, ${s.questions.length} questions.`, kind: 'success' } }); }));
   r.get('/hire/req/:id/questions', (ctx) => {

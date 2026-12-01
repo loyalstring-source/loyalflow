@@ -92,14 +92,29 @@ export const TEMPLATES: Record<string, AssessmentTemplate> = { A2, B1 };
 export const LEVELS = ['A2', 'B1'] as const;
 export type Level = typeof LEVELS[number];
 
+// Papers HR has written replace the standard ones for new invitations. Every saved paper is a new version, and an
+// invitation remembers the version it was sent, so a candidate always sits (and is scored on) the paper they were given.
+const PAPERS = new Map<string, AssessmentTemplate>();
+export function registerPaper(t: AssessmentTemplate): void { PAPERS.set(`${t.level}:${t.version}`, t); }
+export function clearPapers(): void { PAPERS.clear(); }
+/** The paper a given invitation was sent. Falls back to the standard paper. */
+export function templateAt(level: string, version?: number | null): AssessmentTemplate {
+  if (version == null) return currentTemplate(level);
+  return PAPERS.get(`${level}:${version}`) || (version === TEMPLATES[level].version ? TEMPLATES[level] : currentTemplate(level));
+}
+/** The paper new invitations get: the latest HR has saved, or the standard one. */
+export function currentTemplate(level: string): AssessmentTemplate {
+  let best = TEMPLATES[level]; for (const t of PAPERS.values()) if (t.level === level && t.version > best.version) best = t; return best;
+}
+
 /** What the candidate's page is allowed to see: the questions without the answer keys. */
-export function publicTemplate(level: string): { level: string; title: string; minutes: number; passageTitle: string; passage: string[]; items: { id: string; section: string; prompt: string; options: string[] }[]; writingPrompt: string; writingWords: [number, number] } {
-  const t = TEMPLATES[level];
+export function publicTemplate(level: string, version?: number | null): { level: string; title: string; minutes: number; passageTitle: string; passage: string[]; items: { id: string; section: string; prompt: string; options: string[] }[]; writingPrompt: string; writingWords: [number, number] } {
+  const t = templateAt(level, version);
   return { level: t.level, title: t.title, minutes: t.minutes, passageTitle: t.passageTitle, passage: t.passage, items: t.items.map((i) => ({ id: i.id, section: i.section, prompt: i.prompt, options: i.options })), writingPrompt: t.writingPrompt, writingWords: t.writingWords };
 }
 
-export function scoreObjective(level: string, answers: Record<string, unknown>): { score: number; total: number; reading: number; readingTotal: number; language: number; languageTotal: number } {
-  const t = TEMPLATES[level];
+export function scoreObjective(level: string, answers: Record<string, unknown>, version?: number | null): { score: number; total: number; reading: number; readingTotal: number; language: number; languageTotal: number } {
+  const t = templateAt(level, version);
   let reading = 0, language = 0;
   for (const i of t.items) {
     const given = answers[i.id];

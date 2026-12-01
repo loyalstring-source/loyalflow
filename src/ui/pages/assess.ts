@@ -95,7 +95,7 @@ export function inviteBatchModal(v: View, d: { req: Requisition; applicants: (Ap
 }
 
 export function assessmentReviewPage(v: View, d: { inv: Invitation; writing: string; review: Record<string, number>; words: number }): Raw {
-  const i = d.inv; const t = publicTemplate(i.level);
+  const i = d.inv; const t = publicTemplate(i.level, i.template_version);
   const scale = Array.from({ length: RUBRIC_MAX + 1 }, (_, n) => n);
   return page(v, {
     title: `${i.candidate_name} · ${i.level}`,
@@ -155,7 +155,7 @@ export function assessClosedPage(a: Attempt): Raw {
 }
 
 export function assessIntroPage(a: Attempt, token: string): Raw {
-  const t = publicTemplate(a.level);
+  const t = publicTemplate(a.level, a.template_version);
   return shell(t.title, html`<section class="card stack">
     <div><span class="pill pill-accent">${a.requisition_title}</span></div>
     <h1 style="font-size:26px">Hello ${a.candidate_name}</h1>
@@ -173,7 +173,7 @@ export function assessIntroPage(a: Attempt, token: string): Raw {
 }
 
 export function assessTestPage(a: Attempt, token: string): Raw {
-  const t = publicTemplate(a.level);
+  const t = publicTemplate(a.level, a.template_version);
   const reading = t.items.filter((i) => i.section === 'reading'), language = t.items.filter((i) => i.section === 'language');
   const q = (i: { id: string; prompt: string; options: string[] }, n: number): Raw => html`<fieldset style="border:0;padding:14px 0 0;margin:0;border-top:1px solid var(--line2)">
     <legend style="font-weight:600;padding:0;float:left;width:100%;margin-bottom:8px">${n}. ${i.prompt}</legend>

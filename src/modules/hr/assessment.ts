@@ -13,7 +13,7 @@ import { audit } from '../../lib/audit.ts';
 import { randomToken, sha256 } from '../../lib/crypto.ts';
 import type { Employee } from '../people/model.ts';
 import { getApplication, getRequisition, getCandidate, isRecruiter } from './recruiting.ts';
-import { TEMPLATES, LEVELS, RUBRIC, RUBRIC_MAX, scoreObjective, type Level } from './assessment-templates.ts';
+import { LEVELS, RUBRIC, RUBRIC_MAX, scoreObjective, templateAt, currentTemplate, type Level } from './assessment-templates.ts';
 
 export const MAX_BATCH = 20;
 export const MIN_EXPIRY_DAYS = 1;
@@ -134,7 +134,7 @@ function createInvitation(app: App, actor: Employee, applicationId: string, leve
   const token = randomToken(32);
   const id = app.db.nextId('ASM');
   app.db.run(`INSERT INTO assessment_invitations (id, application_id, batch_id, level, template_version, token_hash, token_cipher, status, expires_at, created_by, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, 'invited', ?, ?, ?)`, [id, applicationId, batchId, level, TEMPLATES[level].version, sha256(token), encryptToken(app, token), expiresAt, actor.id, nowIso()]);
+    VALUES (?, ?, ?, ?, ?, ?, ?, 'invited', ?, ?, ?)`, [id, applicationId, batchId, level, currentTemplate(level).version, sha256(token), encryptToken(app, token), expiresAt, actor.id, nowIso()]);
   app.db.run('INSERT INTO application_events (application_id, kind, text, actor_id, at) VALUES (?, ?, ?, ?, ?)', [applicationId, 'assessment', `Workplace English assessment (${level}) issued`, actor.id, nowIso()]);
   audit(app.db, { actorId: actor.id, entity: 'assessment', entityId: id, action: 'issued', after: { level, expiresAt } });
   return { id, token };
@@ -248,11 +248,11 @@ export function saveReview(app: App, actor: Employee, id: string, input: { score
 
 // ---------- The candidate's side ----------
 
-export interface Attempt { id: string; level: string; status: string; expires_at: string; started_at: string | null; deadline_at: string | null; submitted_at: string | null; answers: Record<string, number>; writing: string; candidate_name: string; requisition_title: string; secondsLeft: number }
+export interface Attempt { id: string; level: string; template_version?: number; status: string; expires_at: string; started_at: string | null; deadline_at: string | null; submitted_at: string | null; answers: Record<string, number>; writing: string; candidate_name: string; requisition_title: string; secondsLeft: number }
 
 function finalize(app: App, row: Row, at: string): void {
   let answers: Record<string, unknown> = {}; try { answers = JSON.parse(row.answers) as Record<string, unknown>; } catch { /* empty */ }
-  const s = scoreObjective(row.level, answers);
+  const s = scoreObjective(row.level, answers, row.template_version);
   app.db.run("UPDATE assessment_invitations SET status = 'submitted', submitted_at = ?, objective_score = ?, objective_total = ?, reading_score = ?, language_score = ? WHERE id = ? AND status = 'started'", [at, s.score, s.total, s.reading, s.language, row.id]);
   app.db.run('INSERT INTO application_events (application_id, kind, text, actor_id, at) VALUES (?, ?, ?, NULL, ?)', [row.application_id, 'assessment', 'Assessment submitted by the candidate', at]);
 }
@@ -280,6 +280,7 @@ export function attemptByToken(app: App, token: string, now = new Date()): Attem
   return {
     id: row.id, level: row.level, status: row.status, expires_at: row.expires_at, started_at: row.started_at, deadline_at: row.deadline_at, submitted_at: row.submitted_at,
     answers: open ? answers : {}, writing: open ? row.writing : '', candidate_name: getCandidate(app, a.candidate_id)?.full_name || '', requisition_title: a.requisition_title || '',
+    template_version: row.template_version,
     secondsLeft: open && row.deadline_at ? Math.max(0, Math.round((new Date(row.deadline_at).getTime() - now.getTime()) / 1000)) : 0
   };
 }
@@ -290,16 +291,16 @@ export function beginAttempt(app: App, token: string, now = new Date()): Attempt
   if (!row) throw new HttpError(404, 'This link is not valid.');
   if (row.status === 'started') return attemptByToken(app, token, now)!;
   if (row.status !== 'invited') throw new HttpError(400, row.status === 'submitted' ? 'This assessment has already been submitted.' : 'This link is no longer active.');
-  const deadline = new Date(now.getTime() + TEMPLATES[row.level].minutes * 60_000).toISOString();
+  const deadline = new Date(now.getTime() + templateAt(row.level, row.template_version).minutes * 60_000).toISOString();
   app.db.run("UPDATE assessment_invitations SET status = 'started', started_at = ?, deadline_at = ? WHERE id = ? AND status = 'invited'", [now.toISOString(), deadline, row.id]);
   app.db.run('INSERT INTO application_events (application_id, kind, text, actor_id, at) VALUES (?, ?, ?, NULL, ?)', [row.application_id, 'assessment', 'Assessment started by the candidate', now.toISOString()]);
   return attemptByToken(app, token, now)!;
 }
 
-function cleanAnswers(level: string, raw: unknown): Record<string, number> {
+function cleanAnswers(level: string, raw: unknown, version?: number): Record<string, number> {
   const out: Record<string, number> = {};
   if (!raw || typeof raw !== 'object') return out;
-  for (const item of TEMPLATES[level].items) {
+  for (const item of templateAt(level, version).items) {
     const v = Number((raw as Record<string, unknown>)[item.id]);
     if (Number.isInteger(v) && v >= 0 && v < item.options.length) out[item.id] = v;
   }
@@ -311,7 +312,7 @@ export function saveAttempt(app: App, token: string, input: { answers?: unknown;
   const row = rowByToken(app, token, now);
   if (!row) throw new HttpError(404, 'This link is not valid.');
   if (row.status !== 'started') throw new HttpError(400, 'This assessment is not open.');
-  app.db.run('UPDATE assessment_invitations SET answers = ?, writing = ? WHERE id = ? AND status = ?', [JSON.stringify(cleanAnswers(row.level, input.answers)), String(input.writing ?? '').slice(0, 6000), row.id, 'started']);
+  app.db.run('UPDATE assessment_invitations SET answers = ?, writing = ? WHERE id = ? AND status = ?', [JSON.stringify(cleanAnswers(row.level, input.answers, row.template_version)), String(input.writing ?? '').slice(0, 6000), row.id, 'started']);
   return { ok: true, secondsLeft: Math.max(0, Math.round((new Date(row.deadline_at!).getTime() - now.getTime()) / 1000)) };
 }
 
