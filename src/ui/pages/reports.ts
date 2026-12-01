@@ -2,7 +2,7 @@
 import { html, raw, when, type Raw } from '../../lib/html.ts';
 import { page, modal, type View } from '../layout.ts';
 import { reportsTheme } from './workspace.ts';
-import { button, field, input, notice, empty, icon, avatar, hasPhoto, photoIdByName } from '../components.ts';
+import { button, field, input, notice, empty, icon, avatar, hasPhoto, photoIdByName, pill, donut, trendLine, paceTone, statusTone, TONE_WORD } from '../components.ts';
 import { MODULE_NAME, MENU_OF, type ReportDef, type ReportResult, type RunCtx, type Cell, type Column, type ModuleId } from '../../modules/reports/engine.ts';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -17,7 +17,7 @@ export function cellText(c: Cell, col: Column): string {
 const isNum = (col: Column): boolean => ['int', 'money', 'pct', 'num'].includes(col.fmt || '');
 /** A person in a report comes with their photo, when they have one: by the link to their profile, or by their name. */
 const faceFor = (text: string, href = ''): Raw => { const m = /^\/people\/([\w-]+)$/.exec(href); const id = m ? m[1] : photoIdByName(text); return id && (m || hasPhoto(id)) ? html`<span class="cell-face">${avatar(text, id)}</span>` : raw(''); };   // a linked person always gets an avatar (initials if no photo), so names line up
-const cellHtml = (c: Cell, col: Column): Raw => (c && typeof c === 'object' ? html`${faceFor(c.text, c.href)}<a href="${c.href}">${c.text}</a>` : typeof c === 'string' ? html`${faceFor(c)}${cellText(c, col)}` : html`${cellText(c, col)}`);
+const cellHtml = (c: Cell, col: Column): Raw => (c && typeof c === 'object' ? html`${faceFor(c.text, c.href)}<a href="${c.href}">${c.text}</a>` : typeof c === 'string' && col.fmt !== 'date' && statusTone(c) ? pill(c, statusTone(c)!) : typeof c === 'string' ? html`${faceFor(c)}${cellText(c, col)}` : html`${cellText(c, col)}`);
 
 const TONE: Record<string, string> = { sales: 'orange', support: 'blue', dev: 'violet', production: 'grey', company: 'navy', people: 'green', admin: 'grey' };
 const ICON: Record<ModuleId, string> = { sales: 'star', support: 'ticket', dev: 'code', production: 'factory', finance: 'rupee', attendance: 'calendar', hiring: 'user', appraisals: 'star', sops: 'checklist', approvals: 'approval', dsr: 'checklist', admin: 'settings' };
@@ -48,10 +48,11 @@ function columnChart(c: NonNullable<ReportResult['chart']>, fmt: (n: number) => 
   const W = Math.max(900, n * 56), H = 210, L = 48, R = 12, T = 18, B = 30; const pw = W - L - R, ph = H - T - B; const slot = pw / n; const bw = Math.min(26, slot * 0.5);
   const y = (v: number): number => T + ph - (v / top) * ph; const every = Math.ceil(n / 12);
   return html`<svg class="colchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${c.title}. ${c.labels.map((l, i) => `${l}: ${fmt(c.values[i])}`).join('; ')}">
+    <defs><linearGradient id="ccg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#3B8BEB"></stop><stop offset="1" stop-color="#0B5CAB"></stop></linearGradient><linearGradient id="ccg-now" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#F29A3A"></stop><stop offset="1" stop-color="#D9730D"></stop></linearGradient></defs>
     ${[0, 0.5, 1].map((g) => html`<line class="cc-grid" x1="${L}" x2="${W - R}" y1="${y(top * g).toFixed(1)}" y2="${y(top * g).toFixed(1)}"></line><text class="cc-axis" x="${L - 6}" y="${(y(top * g) + 3.5).toFixed(1)}" text-anchor="end">${short(top * g, c.unit)}</text>`)}
     ${c.labels.map((l, i) => { const v = c.values[i]; const x = L + slot * i + (slot - bw) / 2; const h = Math.max(v > 0 ? 2 : 0, T + ph - y(v)); const r = Math.min(4, h); const yy = T + ph - h;
       return html`<g class="cc-col"><title>${l}: ${fmt(v)}</title><rect class="cc-hit" x="${(L + slot * i).toFixed(1)}" y="${T}" width="${slot.toFixed(1)}" height="${ph}"></rect>
-        ${when(v > 0, () => html`<path class="cc-bar" d="M${x.toFixed(1)} ${T + ph}V${(yy + r).toFixed(1)}q0 ${-r} ${r} ${-r}h${(bw - 2 * r).toFixed(1)}q${r} 0 ${r} ${r}V${T + ph}z"></path>`)}
+        ${when(v > 0, () => html`<path class="cc-bar ${i === n - 1 ? 'cc-now' : ''}" d="M${x.toFixed(1)} ${T + ph}V${(yy + r).toFixed(1)}q0 ${-r} ${r} ${-r}h${(bw - 2 * r).toFixed(1)}q${r} 0 ${r} ${r}V${T + ph}z"></path>`)}
         ${when(n <= 12 && v > 0, () => html`<text class="cc-val" x="${(x + bw / 2).toFixed(1)}" y="${(yy - 5).toFixed(1)}" text-anchor="middle">${short(v, c.unit)}</text>`)}
         ${when(i % every === 0, () => html`<text class="cc-axis" x="${(x + bw / 2).toFixed(1)}" y="${H - 10}" text-anchor="middle">${n > 6 ? l.replace(/ \d\d(\d\d)$/, " '$1") : l}</text>`)}</g>`; })}
   </svg>`;
@@ -62,7 +63,19 @@ function barChart(c: NonNullable<ReportResult['chart']>): Raw {
   const fmt = (n: number): string => (c.unit === '₹' ? money(n) : n.toLocaleString('en-IN', { maximumFractionDigits: 1 }) + (c.unit && c.unit !== '₹' ? ' ' + c.unit : ''));
   const total = c.values.reduce((a, b) => a + b, 0); const share = c.unit !== 'days' && c.labels.length > 1;
   return html`<section class="card"><div class="card-head"><h2>${c.title}</h2></div>
-    ${isMonths(c.labels) ? columnChart(c, fmt) : html`<div class="hbars" role="img" aria-label="${c.title}. ${c.labels.map((l, i) => `${l}: ${fmt(c.values[i])}`).join('; ')}">${c.labels.map((l, i) => html`<div class="hbar" title="${l}: ${fmt(c.values[i])}"><span class="hbar-label">${l}</span><span class="hbar-track"><span class="hbar-fill" style="width:${Math.max(c.values[i] > 0 ? 0.6 : 0, (c.values[i] / max) * 100).toFixed(1)}%"></span></span><span class="hbar-value num">${fmt(c.values[i])}${when(share && total > 0, () => html` <span class="hbar-share">${Math.round((c.values[i] / total) * 100)}%</span>`)}</span></div>`)}</div>`}</section>`;
+    ${isMonths(c.labels) ? columnChart(c, fmt) : html`<div class="hbars" role="img" aria-label="${c.title}. ${c.labels.map((l, i) => `${l}: ${fmt(c.values[i])}`).join('; ')}">${c.labels.map((l, i) => html`<div class="hbar" title="${l}: ${fmt(c.values[i])}"><span class="hbar-label">${l}</span><span class="hbar-track"><span class="hbar-fill" style="width:${Math.max(c.values[i] > 0 ? 0.6 : 0, (c.values[i] / max) * 100).toFixed(1)}%;background:hsl(212 78% ${(70 - (c.values[i] / max) * 32).toFixed(0)}%)"></span></span><span class="hbar-value num">${fmt(c.values[i])}${when(share && total > 0, () => html` <span class="hbar-share">${Math.round((c.values[i] / total) * 100)}%</span>`)}</span></div>`)}</div>`}</section>`;
+}
+
+// One card for each person against the month's target: a ring for the percentage, a bar with the target marked on it, and the daily trend.
+function peopleCards(r: ReportResult): Raw {
+  const ppl = r.people!; const now = new Date();
+  return html`<section class="card"><div class="card-head"><h2>${r.peopleTitle || 'Each person'}</h2><span class="pp-key"><i class="pp-k-good"></i>Target met<i class="pp-k-warn"></i>On the way<i class="pp-k-crit"></i>Behind for this date</span></div>
+    <div class="pp-grid">${ppl.map((p) => { const pct = p.target ? Math.round((p.value / p.target) * 100) : null; const tone = paceTone(pct, now); const scale = Math.max(p.target || 0, p.value, 1); const mark = p.target ? (p.target / scale) * 100 : null;
+      return html`<a class="pp-card pp-${tone}" href="/people/${p.id}" title="${p.name}: ${money(p.value)} collected${p.target ? ` of ${money(p.target)}` : ', no target set'}">
+        <div class="pp-top">${donut(pct, { tone, size: 62, label: pct == null ? `${p.name}: no target` : `${p.name}: ${pct}% of target` })}<div class="pp-who"><span class="pp-name">${avatar(p.name, p.id)}<b>${p.name}</b></span>${pill(TONE_WORD[tone], tone === 'good' ? 'good' : tone === 'crit' ? 'crit' : tone === 'warn' ? 'warn' : 'ink')}</div></div>
+        <div class="pp-fig"><b class="num">${money(p.value)}</b><span class="muted">${p.target ? `of ${money(p.target)}` : 'no target set'}</span></div>
+        <div class="pp-track" aria-hidden="true"><i class="pp-fill" style="width:${((p.value / scale) * 100).toFixed(1)}%"></i>${when(mark != null, () => html`<i class="pp-mark" style="left:${mark!.toFixed(1)}%"></i>`)}</div>
+        <div class="pp-trend">${trendLine(p.trend, { w: 150, h: 32, color: tone === 'good' ? 'var(--good)' : tone === 'crit' ? 'var(--crit)' : tone === 'warn' ? '#C28A1A' : '#8A8A8A', label: `${p.name}: collections on each of the last 30 days` })}<span class="xs muted">Last 30 days<br>Today ${money(p.today)} · week ${money(p.week)}</span></div></a>`; })}</div></section>`;
 }
 
 // Headline figures: the totals line as tiles, or the size and the biggest item when a report has no totals.
@@ -73,7 +86,7 @@ function kpiTiles(r: ReportResult): Raw {
     tiles.push({ label: r.rows.length === 1 ? 'Line' : 'Lines', value: r.rows.length.toLocaleString('en-IN') });
     const ch = r.chart; if (ch && ch.values.length > 1 && Math.max(...ch.values) > 0) { const i = ch.values.indexOf(Math.max(...ch.values)); tiles.push({ label: 'Highest', value: ch.labels[i] }); }
   }
-  return html`<div class="kpis">${tiles.map((t) => html`<div class="kpi"><span class="kpi-label">${t.label}</span><b class="kpi-value num">${t.value}</b>${when(t.pct != null, () => html`<span class="meter" aria-hidden="true"><span style="width:${Math.max(0, Math.min(100, t.pct!))}%"></span></span>`)}</div>`)}</div>`;
+  return html`<div class="kpis kpis-colour">${tiles.map((t, i) => html`<div class="kpi kpi-c${(i % 5) + 1}"><span class="kpi-label">${t.label}</span><b class="kpi-value num">${t.value}</b>${when(t.pct != null, () => html`<span class="meter" aria-hidden="true"><span style="width:${Math.max(0, Math.min(100, t.pct!))}%"></span></span>`)}</div>`)}</div>`;
 }
 
 export interface ReportPageData { def: ReportDef; result: ReportResult; ctx: RunCtx; siblings: ReportDef[]; departments: { id: string; name: string }[]; people: { id: string; full_name: string }[]; ranges: { label: string; from: string; to: string }[]; query: string; saveHref?: string }
@@ -81,6 +94,8 @@ export function reportPage(v: View, d: ReportPageData): Raw {
   const { def, result: r, ctx } = d; const menu = MENU_OF[def.module];
   // Shade the first count or money column so the big lines stand out.
   const barCol = r.rows.length > 1 ? r.columns.findIndex((c, i) => i > 0 && (c.fmt === 'int' || c.fmt === 'money') && r.rows.some((row) => typeof row[i] === 'number' && (row[i] as number) > 0)) : -1;
+  // Every other count or money column is tinted by size: the darker the cell, the bigger the figure in that column.
+  const heat = r.columns.map((c, i) => (i > 0 && i !== barCol && r.rows.length > 2 && (c.fmt === 'int' || c.fmt === 'money') ? Math.max(0, ...r.rows.map((row) => (typeof row[i] === 'number' ? (row[i] as number) : 0))) : 0));
   const barMax = barCol < 0 ? 1 : Math.max(...r.rows.map((row) => (typeof row[barCol] === 'number' ? (row[barCol] as number) : 0)));
   return page(v, {
     title: def.title, navTab: `reports:${menu}`, subtitle: def.about,
@@ -98,12 +113,13 @@ export function reportPage(v: View, d: ReportPageData): Raw {
         ${when(ctx.people, () => notice('accent', 'You are seeing your own team. People with company-wide access see everyone.'))}
         ${when(r.note, () => html`<p class="small muted" style="margin:0 2px">${r.note}</p>`)}
         ${when(r.rows.length, () => kpiTiles(r))}
-        ${when(r.chart && r.rows.length, () => barChart(r.chart!))}
+        ${when(r.people?.length, () => peopleCards(r))}
+        ${when(r.chart && r.rows.length && !r.people?.length, () => barChart(r.chart!))}
         <section class="card"><div class="card-head"><h2>${r.rows.length} ${r.rows.length === 1 ? 'line' : 'lines'}</h2>${when(!def.noRange, () => html`<span class="small muted">${day(ctx.from)} to ${day(ctx.to)}</span>`)}</div>
           ${r.rows.length ? html`<div class="table-wrap"><table><thead><tr>${r.columns.map((c) => html`<th class="${isNum(c) ? 'num' : ''}" style="${isNum(c) ? 'text-align:right' : ''}">${c.header}</th>`)}</tr></thead>
             <tbody>${r.rows.map((row) => html`<tr>${row.map((c, i) => { const col = r.columns[i]; const n = isNum(col);
               if (n && col.fmt === 'pct' && typeof c === 'number') return html`<td class="num" style="text-align:right;white-space:nowrap">${cellText(c, col)}<span class="meter meter-cell" aria-hidden="true"><span style="width:${Math.max(0, Math.min(100, c))}%"></span></span></td>`;
-              const bar = i === barCol && typeof c === 'number' && c > 0 ? `background:linear-gradient(to left,var(--accent-soft) ${((c / barMax) * 100).toFixed(1)}%,transparent 0) no-repeat;` : '';
+              const bar = i === barCol && typeof c === 'number' && c > 0 ? `background:linear-gradient(to left,#DCEBFB ${((c / barMax) * 100).toFixed(1)}%,transparent 0) no-repeat;` : heat[i] && typeof c === 'number' && c > 0 ? `background-color:rgba(31,111,208,${(0.03 + 0.19 * (c / heat[i])).toFixed(3)});` : '';
               return html`<td class="${n ? 'num' : ''}" style="${bar}${n ? 'text-align:right;white-space:nowrap' : ''}">${cellHtml(c, col)}</td>`; })}</tr>`)}</tbody>
             ${when(r.totals, () => html`<tfoot><tr>${r.totals!.map((c, i) => html`<td class="${isNum(r.columns[i]) ? 'num' : ''}" style="font-weight:700;border-top:2px solid var(--ink);${isNum(r.columns[i]) ? 'text-align:right;white-space:nowrap' : ''}">${c == null ? '' : cellText(c, r.columns[i])}</td>`)}</tr></tfoot>`)}</table></div>`
             : empty('Nothing in this period. Try a longer date range.', '🗓️')}</section>

@@ -12,7 +12,7 @@ import { SHAPES, MAP_W, MAP_H } from '../../modules/geo/india-shapes.ts';
 
 const LEAFLET = raw('<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"><script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" defer></script>');
 // One hue, light to dark: more leads, darker square.
-const RAMP = ['#EEF4FB', '#C6DCF3', '#8FBBE6', '#4F92D3', '#1B6BB8', '#0B3E78'];
+const RAMP = ['#F3F1EE', '#FFE2B8', '#FFBE6B', '#F28C28', '#C9560B', '#7A2E00'];
 const step = (n: number, max: number): number => (n <= 0 || max <= 0 ? 0 : Math.min(5, 1 + Math.floor((Math.sqrt(n) / Math.sqrt(max)) * 4.999)));
 const presalesTabs = (v: View, run: boolean): Raw => html`<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:12px"><a class="chip" href="/presales">Leads</a>${when(run, () => html`<a class="chip" href="/presales/import">Import from Excel</a><a class="chip" href="/presales/share">Share out</a>`)}<a class="chip on" href="/presales/map">Map by state</a><a class="chip" href="/near">Near me</a></div>`;
 
@@ -31,7 +31,7 @@ export function hotspotPage(v: View, d: HotspotData): Raw {
           <div class="hot-wrap"><svg class="hot-map" viewBox="0 0 ${MAP_W} ${MAP_H}" role="img" aria-label="Map of India with leads by state. The same figures are in the table beside the map.">
             ${d.h.states.map((s) => { const sh = SHAPES[s.name]; if (!sh) return html``; const k = step(s.leads, d.h.max); const on = s.name === d.state;
               return html`<a href="${qs({ state: s.name })}#places" class="hot-state ${on ? 'on' : ''}"><title>${s.name}: ${s.leads} lead${s.leads === 1 ? '' : 's'}, ${s.open} open, ${s.customers} customer${s.customers === 1 ? '' : 's'}</title><path d="${sh.d}" fill="${RAMP[k]}"></path>${when(sh.area < 140, () => html`<circle cx="${sh.x}" cy="${sh.y}" r="${s.leads ? 8 : 4.5}" fill="${RAMP[k]}" class="hot-dot"></circle>`)}</a>`; })}
-            ${d.h.states.map((s) => { const sh = SHAPES[s.name]; if (!sh) return html``; const k = step(s.leads, d.h.max); const dark = k >= 3; const big = sh.area >= 1400;
+            ${d.h.states.map((s) => { const sh = SHAPES[s.name]; if (!sh) return html``; const k = step(s.leads, d.h.max); const dark = k >= 4; const big = sh.area >= 1400;
               if (!big && !s.leads) return html``;
               return html`<g class="hot-label" pointer-events="none">${when(big, () => html`<text x="${sh.x}" y="${sh.y - (s.leads ? 3 : -3)}" text-anchor="middle" class="hot-code" fill="${dark ? '#fff' : '#5C5C5C'}">${s.code}</text>`)}${when(s.leads, () => html`<text x="${sh.x}" y="${sh.y + (big ? 11 : 4)}" text-anchor="middle" class="hot-n ${big ? '' : 'hot-n-sm'}" fill="${dark ? '#fff' : '#181818'}">${s.leads.toLocaleString('en-IN')}</text>`)}</g>`; })}
           </svg></div>

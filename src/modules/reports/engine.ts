@@ -21,7 +21,9 @@ export type Fmt = 'text' | 'int' | 'money' | 'pct' | 'num' | 'date' | 'link';
 export interface Column { header: string; fmt?: Fmt; width?: number }
 export type Cell = string | number | null | { text: string; href: string };
 export interface Chart { title: string; unit?: string; labels: string[]; values: number[] }
-export interface ReportResult { columns: Column[]; rows: Cell[][]; totals?: Cell[]; chart?: Chart; note?: string }
+/** One person against a monthly target, drawn as a card: a ring, a bar with the target marked, and a daily trend. */
+export interface PersonProgress { id: string; name: string; value: number; target: number | null; today: number; week: number; trend: number[] }
+export interface ReportResult { columns: Column[]; rows: Cell[][]; totals?: Cell[]; chart?: Chart; note?: string; people?: PersonProgress[]; peopleTitle?: string }
 export interface RunCtx { from: string; to: string; departmentId: string; personId: string; /** People whose records the viewer may see; null means everyone. */ people: Set<string> | null; viewer: Employee }
 export type ModuleId = 'sales' | 'support' | 'dev' | 'production' | 'finance' | 'attendance' | 'hiring' | 'appraisals' | 'sops' | 'approvals' | 'dsr' | 'admin';
 export interface ReportDef {
@@ -188,7 +190,11 @@ export const REPORTS: ReportDef[] = [
       const pc = (got: number, target: number | null): number | null => (target ? Math.round((got / target) * 1000) / 10 : null);
       const rows = board.map((r): Cell[] => [{ text: r.name, href: `/people/${r.id}` }, Math.round(r.today), Math.round(r.week), r.target, Math.round(r.month), pc(r.month, r.target), r.target == null ? null : Math.max(0, Math.round(r.target - r.month)), Math.round(r.quarter)]);
       const tgt = board.some((r) => r.target != null) ? board.reduce((n, r) => n + (r.target || 0), 0) : null; const got = board.filter((r) => r.target != null).reduce((n, r) => n + r.month, 0); const none = board.filter((r) => r.target == null).length;
-      return { columns: [{ header: 'Person', width: 26 }, { header: 'Collected today', fmt: 'money' }, { header: 'Collected this week', fmt: 'money' }, { header: 'Target for the month', fmt: 'money' }, { header: 'Collected this month', fmt: 'money' }, { header: '% of target', fmt: 'pct' }, { header: 'Still to collect', fmt: 'money' }, { header: 'Collected in the last 3 months', fmt: 'money' }], rows,
+      // What each person collected on each of the last 30 days, for the trend line on their card.
+      const days: string[] = []; for (let i = 29; i >= 0; i--) days.push(localDateString(addDays(new Date(), -i)));
+      const daily = new Map<string, number>(); for (const x of app.db.all<{ e: string; d: string; v: number }>("SELECT employee_id AS e, day AS d, COALESCE(SUM(COALESCE(amount_actual, self_amount, 0)), 0) AS v FROM dsr_items WHERE kind = 'collection' AND day >= ? GROUP BY employee_id, day", [days[0]])) daily.set(`${x.e}:${x.d}`, x.v);
+      const people = board.map((r) => ({ id: r.id, name: r.name, value: Math.round(r.month), target: r.target, today: Math.round(r.today), week: Math.round(r.week), trend: days.map((d) => daily.get(`${r.id}:${d}`) || 0) }));
+      return { people, peopleTitle: 'Each person against the month\'s target', columns: [{ header: 'Person', width: 26 }, { header: 'Collected today', fmt: 'money' }, { header: 'Collected this week', fmt: 'money' }, { header: 'Target for the month', fmt: 'money' }, { header: 'Collected this month', fmt: 'money' }, { header: '% of target', fmt: 'pct' }, { header: 'Still to collect', fmt: 'money' }, { header: 'Collected in the last 3 months', fmt: 'money' }], rows,
         totals: ['Total', sum(rows, 1), sum(rows, 2), tgt, sum(rows, 4), pc(got, tgt), tgt == null ? null : sum(rows, 6), sum(rows, 7)],
         chart: board.length ? { title: 'Collected this month', unit: '₹', labels: board.map((r) => r.name.split(' ')[0]), values: board.map((r) => Math.round(r.month)) } : undefined,
         note: `The target is for the month only, as set for each person on the Targets page. There is no target for a day, a week or three months: those columns show only what was collected. This week runs from Monday to today; the last three months is this month and the two before it. Collected is what each person recorded as received in the Sales daily review. ${none ? `${none} ${none === 1 ? 'person has' : 'people have'} no target this month, so no percentage is shown for them, and the total percentage counts only people who have a target.` : 'Everyone has a target this month.'}` };

@@ -138,10 +138,13 @@ describe('miss-punch requests', () => {
     const mine = rep.byPerson.find((p) => p.employee_id === icId)!;
     assert.ok(mine.requested >= 2); assert.ok(mine.declined >= 2);
     assert.equal(mine.topReason, 'Forgot to punch');
-    assert.equal(mine.flagged, true, 'two in a month reaches the flag level of 2 set earlier');
+    // The flag counts requests in one calendar month. In the first days of a month the two test dates can fall either side of the month end.
+    const days = s.app.db.all<{ date: string }>('SELECT date FROM attendance_regularisations WHERE employee_id = ?', [icId]).map((r) => r.date.slice(0, 7));
+    const sameMonth = days.some((m) => days.filter((x) => x === m).length >= 2);
+    if (sameMonth) assert.equal(mine.flagged, true, 'two in a month reaches the flag level of 2 set earlier');
     assert.ok(rep.byApprover.some((a) => a.role === 'Team lead' && a.declined >= 1)); assert.ok(rep.byApprover.some((a) => a.role === 'HR' && a.declined >= 1));
     const page = await (await hr.get(`/attendance/miss-punch?from=${from}&to=${to}`)).text();
-    for (const t of ['Miss-punch report', 'Declined by HR', 'Declined by team lead', 'Third time this month without a reason', 'Flagged']) assert.ok(page.includes(t), t);
+    for (const t of ['Miss-punch report', 'Declined by HR', 'Declined by team lead', 'Third time this month without a reason', ...(sameMonth ? ['Flagged'] : [])]) assert.ok(page.includes(t), t);
     const csv = await hr.get(`/attendance/miss-punch.csv?from=${from}&to=${to}`);
     assert.equal(csv.status, 200); assert.match(csv.headers.get('content-type') || '', /text\/csv/);
     const body = await csv.text();

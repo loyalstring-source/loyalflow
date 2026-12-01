@@ -258,3 +258,42 @@ export function brandMark(onDark: boolean, width = 56): Raw {
 export function brand(o: { onDark: boolean; href?: string; tagline?: boolean; width?: number; style?: string }): Raw {
   return html`<a class="brand" href="${o.href || '/'}" aria-label="LoyalFlow"${when(o.style, () => html` style="${o.style}"`)}>${brandMark(o.onDark, o.width || 56)}<span class="brand-text"><span class="brand-word">Loyal<span class="brand-flow">Flow</span></span>${when(o.tagline, () => html`<span class="brand-tag">Vision 2030</span>`)}</span></a>`;
 }
+
+// ---------- colour and small charts shared by Home, the reports and the overview ----------
+/** One fixed colour for each team, the same on every screen. Red, amber and green are kept for late, at risk and good. */
+export const TEAM_COLOR: Record<string, string> = { SAL: '#D9730D', PRE: '#C2387F', SUP: '#1F6FD0', DEV: '#6B4FBB', QA: '#8E44AD', PRD: '#0A8F8F', ACC: '#9A7B0A', HR: '#2F7D95', FLD: '#8B5E34', MGT: '#334155', LEAD: '#334155' };
+export const teamColor = (code: string | null | undefined): string => TEAM_COLOR[code || ''] || '#5F6B7A';
+export type Tone = 'good' | 'warn' | 'crit' | 'accent' | 'none';
+const TONE_COLOR: Record<Tone, string> = { good: 'var(--good)', warn: '#C28A1A', crit: 'var(--crit)', accent: 'var(--accent)', none: '#A8A8A8' };
+/**
+ * How someone stands against a monthly target on this day of the month: green at or above target, red when far behind
+ * for the date (under half of where an even pace would be, once a fifth of the month has gone), otherwise amber.
+ */
+export function paceTone(pct: number | null, now = new Date()): Tone {
+  if (pct == null) return 'none'; if (pct >= 100) return 'good';
+  const local = new Date(now.getTime() + 330 * 60_000); const days = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth() + 1, 0)).getUTCDate(); const pace = (local.getUTCDate() / days) * 100;
+  return pace >= 20 && pct < pace * 0.5 ? 'crit' : 'warn';
+}
+export const TONE_WORD: Record<Tone, string> = { good: 'Target met', warn: 'On the way', crit: 'Behind for this date', accent: 'In progress', none: 'No target' };
+/** A ring that fills with a percentage. The number sits in the middle in ordinary text colour; the colour carries the standing. */
+export function donut(pct: number | null, o: { size?: number; tone?: Tone; color?: string; text?: string; label?: string } = {}): Raw {
+  const size = o.size || 56; const p = pct == null ? 0 : Math.max(0, Math.min(100, pct)); const color = o.color || TONE_COLOR[o.tone || 'accent']; const text = o.text ?? (pct == null ? '—' : `${Math.round(pct)}%`);
+  return html`<svg class="ring" width="${size}" height="${size}" viewBox="0 0 40 40" role="img" aria-label="${o.label || text}"><circle cx="20" cy="20" r="15.915" fill="none" stroke="var(--line2)" stroke-width="4.2"></circle>
+    ${when(p > 0, () => html`<circle cx="20" cy="20" r="15.915" fill="none" stroke="${color}" stroke-width="4.2" stroke-linecap="round" stroke-dasharray="${p.toFixed(1)} 100" transform="rotate(-90 20 20)"></circle>`)}
+    <text x="20" y="${text.length > 4 ? 23 : 23.6}" text-anchor="middle" class="ring-t" style="font-size:${text.length > 4 ? 8 : 9.5}px">${text}</text></svg>`;
+}
+/** A small trend line with a soft fill under it. Nothing is drawn when every value is zero. */
+export function trendLine(values: number[], o: { w?: number; h?: number; color?: string; label?: string } = {}): Raw {
+  const w = o.w || 160; const h = o.h || 34; const max = Math.max(0, ...values); const color = o.color || 'var(--accent)';
+  if (values.length < 2 || max <= 0) return html`<svg class="spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="${o.label || 'No figures in this period'}"><line x1="0" x2="${w}" y1="${h - 2}" y2="${h - 2}" stroke="var(--line2)" stroke-width="2"></line></svg>`;
+  const pts = values.map((v, i): [number, number] => [(i / (values.length - 1)) * w, h - 3 - (v / max) * (h - 7)]); const line = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join('');
+  const last = pts[pts.length - 1];
+  return html`<svg class="spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="${o.label || 'Trend'}"><path d="${line}L${w} ${h}L0 ${h}Z" fill="${color}" opacity=".12"></path><path d="${line}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"></path><circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="2.6" fill="${color}" stroke="var(--surface)" stroke-width="1.5"></circle></svg>`;
+}
+/** Words that are a status get a coloured chip wherever they appear in a table. */
+const STATUS_TONE: Record<string, 'good' | 'warn' | 'crit' | 'accent'> = Object.fromEntries([
+  ...['paid', 'won', 'approved', 'done', 'closed', 'resolved', 'present', 'released', 'on time', 'accepted', 'hired', 'settled', 'met', 'dispatched', 'completed', 'verified', 'yes', 'within time'].map((w): [string, 'good'] => [w, 'good']),
+  ...['late', 'lost', 'overdue', 'rejected', 'declined', 'absent', 'breached', 'blocked', 'cancelled', 'not done', 'failed', 'past due', 'no'].map((w): [string, 'crit'] => [w, 'crit']),
+  ...['pending', 'waiting', 'partial', 'partly done', 'on leave', 'half day', 'due', 'on hold', 'at risk', 'waiting to be paid', 'not yet'].map((w): [string, 'warn'] => [w, 'warn']),
+  ...['open', 'in progress', 'sent', 'planned', 'new', 'assigned', 'active'].map((w): [string, 'accent'] => [w, 'accent'])]);
+export const statusTone = (text: string): 'good' | 'warn' | 'crit' | 'accent' | null => STATUS_TONE[text.trim().toLowerCase()] || null;

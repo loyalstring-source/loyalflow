@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.44.0 — 2 Dec 2026
+
+Colour across reporting. Red, amber and green are kept for late, at risk and good; each team has one colour of its own on every screen; every colour comes with a label or number.
+
+- **Target against collected**: a card for each salesperson with a ring for the percentage (green target met, amber on the way, red behind for the date), a bar with the target marked on it, and a trend line of the last 30 days.
+- **Home**: coloured tiles with icons; attendance and today's tasks as a coloured tile for each team with a ring; a large progress bar for the month's collections against target; each team card in its own colour.
+- **Every report**: coloured headline tiles, charts shaded by size with the latest month picked out, coloured chips for status words (Paid, Late, Won, Lost and so on), and number columns tinted so the big figures stand out. Hover on a bar for the exact figure.
+- **Company overview**: each team's badge in its colour, and the bar against target coloured by standing with the percentage beside it.
+- **Wins**: a colour for each kind of win. **Daily review**: coloured tiles and a done / partly / not done strip for each person. **Leads**: the stages as a coloured funnel, and a deeper colour scale on the India map.
+
 ## 1.43.1 — 1 Dec 2026
 
 - **Target against collected, by person**: the target is now shown for the month only. Today, this week and the last three months show what was collected, with no target beside them. A new column shows what is still to collect in the month.

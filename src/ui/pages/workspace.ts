@@ -2,7 +2,7 @@
 // which opens as a floating panel over the overview and also stands as a page of its own.
 import { html, raw, when, type Raw } from '../../lib/html.ts';
 import { page, type View } from '../layout.ts';
-import { avatar, hasPhoto } from '../components.ts';
+import { avatar, hasPhoto, teamColor } from '../components.ts';
 import { ASSET_V } from '../layout.ts';
 import type { Overview, DeptReport, DeptLine, Status } from '../../modules/reports/workspace.ts';
 import type { ChartCard, Attention } from '../../modules/brief/service.ts';
@@ -60,10 +60,10 @@ const alertRow = (a: Attention): Raw => html`<div class="rx-alert"><span class="
 let rowSuffix = '';
 function deptRow(l: DeptLine, i: number): Raw {
   return html`<a class="rx-lrow" href="/reports/dept/${l.code}${rowSuffix}" data-rx-pop style="--i:${i}" aria-label="${l.name}: ${l.lead ? `${l.lead.value}, ${ST[l.status][2]}` : 'no data yet'}. Opens the department report.">
-    <span class="rx-ini">${initials(l.name)}</span>
+    <span class="rx-ini" style="background:${teamColor(l.code)};color:#fff">${initials(l.name)}</span>
     <span class="rx-who"><b>${l.name}</b><span>${l.sub}</span></span>
     <span class="rx-val rx-num">${l.lead ? l.lead.value : '—'}${when(l.prev !== undefined, () => html`<small class="rx-prev">${l.prev ? `${monthName(l.prev.label, true).slice(0, 3)}: ${l.prev.value}` : 'Earlier: no data'}</small>`)}</span>
-    <span class="rx-bar"><b style="width:${l.lead && l.lead.pct !== null ? Math.max(2, Math.min(100, l.lead.pct)) : 0}%"></b></span>
+    <span class="rx-barwrap"><span class="rx-bar"><b class="rx-b-${l.status}" style="width:${l.lead && l.lead.pct !== null ? Math.max(2, Math.min(100, l.lead.pct)) : 0}%"></b></span><small class="rx-pctnum">${l.lead && l.lead.pct !== null ? `${Math.round(l.lead.pct)}%` : ''}</small></span>
     ${statusTag(l.status)}<span class="rx-chev" aria-hidden="true">›</span></a>`;
 }
 

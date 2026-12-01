@@ -65,3 +65,7 @@ body:has(.rx){background:#FAFAFC}
 .rx-views-list{position:absolute;right:0;top:calc(100% + 6px);z-index:20;min-width:230px;background:#fff;border:1px solid var(--rx-line);border-radius:12px;padding:6px;box-shadow:0 14px 34px -14px rgba(30,20,90,.35);display:flex;flex-direction:column}
 .rx-views-list a,.rx-views-add{padding:8px 10px;border-radius:8px;font-size:13px;color:var(--rx-ink)!important;text-align:left;background:none;border:0;font-family:inherit;cursor:pointer}.rx-views-list a:hover,.rx-views-add:hover{background:var(--rx-soft)}.rx-views-add{color:var(--rx-accent)!important;font-weight:600}
 .rx-dict dt{font-weight:700;margin-top:14px}.rx-dict dd{margin:2px 0 0;color:var(--rx-t2);max-width:80ch}.rx-dict dd small{display:block;color:var(--rx-t2);opacity:.85;margin-top:2px}
+/* Colour by standing on the department bars, and each team's own colour on its badge */
+.rx-barwrap{display:flex;align-items:center;gap:8px;min-width:0}.rx-barwrap .rx-bar{flex:1;height:9px}.rx-pctnum{font-size:11.5px;font-weight:600;color:var(--rx-t2);min-width:34px;text-align:right}
+.rx-bar b.rx-b-good{background:linear-gradient(90deg,#4FA877,#1F7A4D)}.rx-bar b.rx-b-warn{background:linear-gradient(90deg,#E5B24A,#C28A1A)}.rx-bar b.rx-b-crit{background:linear-gradient(90deg,#E0675F,#B3261E)}
+.rx-metric{border-top:3px solid var(--rx-accent2)}.rx-g4 .rx-metric:nth-child(4n+2),.rx-g2 .rx-metric:nth-child(2n){border-top-color:#D9730D}.rx-g4 .rx-metric:nth-child(4n+3){border-top-color:#0A8F8F}.rx-g4 .rx-metric:nth-child(4n+4){border-top-color:#C2387F}
