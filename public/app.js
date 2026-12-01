@@ -137,11 +137,21 @@
         return;
       }
       if (el.type === 'radio') { if (el.checked) out[el.name] = el.value; return; }
-      if (el.type === 'file') { if (el.files && el.files[0]) { var f = el.files[0]; waits.push(fileToBase64(f).then(function (b) { out[el.name] = b; out[el.name + 'Name'] = f.name; })); } return; }
+      if (el.type === 'file') { if (el.files && el.files[0]) { var f = el.files[0]; var max = Number(el.getAttribute('data-shrink')) || 0; waits.push((max && /^image\//.test(f.type) ? shrinkImage(f, max) : fileToBase64(f)).then(function (b) { out[el.name] = b; out[el.name + 'Name'] = f.name; })); } return; }
       if (el.type === 'number') { out[el.name] = el.value === '' ? null : Number(el.value); return; }
       out[el.name] = el.value;
     });
     return Promise.all(waits).then(function () { return out; });
+  }
+  // A phone photo is several MB; a visiting card is perfectly readable at 1400 px and about 200 KB.
+  function shrinkImage(file, max) {
+    return new Promise(function (resolve) {
+      var img = new Image(); var src = URL.createObjectURL(file);
+      img.onload = function () { try { var k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)); var c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+        var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(src); resolve(c.toDataURL('image/jpeg', 0.8).split(',')[1] || ''); } catch (e) { URL.revokeObjectURL(src); fileToBase64(file).then(resolve); } };
+      img.onerror = function () { URL.revokeObjectURL(src); fileToBase64(file).then(resolve); };
+      img.src = src;
+    });
   }
   function getPosition(timeoutMs) {
     return new Promise(function (resolve) {
@@ -661,4 +671,10 @@
 document.addEventListener('click', function (ev) {
   var b = ev.target.closest && ev.target.closest('[data-set-date]'); if (!b) return;
   var f = b.closest('form'); var i = f && f.querySelector('input[type=date]'); if (i) i.value = b.getAttribute('data-set-date');
+});
+
+/* ---------- Quick visit: one-tap location ---------- */
+document.addEventListener('click', function (ev) {
+  var b = ev.target.closest && ev.target.closest('[data-set-value]'); if (!b) return;
+  var f = b.closest('form'); var i = f && f.querySelector('[name="' + b.getAttribute('data-set-value') + '"]'); if (i) i.value = b.getAttribute('data-value');
 });

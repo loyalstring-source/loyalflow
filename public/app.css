@@ -188,3 +188,6 @@ table th{font-weight:600;color:var(--muted);font-size:12px;letter-spacing:.01em;
 .lead-quick{display:inline-flex;gap:6px;flex-wrap:wrap}.lead-quick button{border:0;background:none;color:var(--accent);font:inherit;font-size:12px;padding:0;cursor:pointer;text-decoration:underline}
 .lead-table td{vertical-align:top}
 @media (max-width:640px){.lead-num{font-size:22px}.lead-who .btn-lg{flex:1}}
+
+.visit{max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:14px}.visit .chip{min-height:42px}.visit-save{width:100%;min-height:48px;font-size:15px}
+.visit .input{min-height:42px;font-size:15px}

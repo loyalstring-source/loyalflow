@@ -55,7 +55,7 @@ export function todayPage(v: View, d: TodayData): Raw {
   const actions: Raw[] = [];
   if (dept === 'DEV' || dept === 'QA') actions.push(quickAction('New issue', 'code', { modal: '/dev/new' }));
   if (dept === 'SUP' || v.isManager) actions.push(quickAction('New ticket', 'ticket', { modal: '/desk/new' }));
-  if (dept === 'SAL' || dept === 'PRE' || v.isManager) { actions.push(quickAction('Log a visit', 'pin', { modal: '/pipeline/activity?kind=visit' })); actions.push(quickAction('New lead', 'funnel', { modal: '/pipeline/new' })); }
+  if (dept === 'SAL' || dept === 'PRE' || v.isManager) { if (dept === 'SAL' || dept === 'PRE') actions.push(quickAction('Quick visit', 'pin', { href: '/presales/visit' })); actions.push(quickAction(dept === 'SAL' || dept === 'PRE' ? 'Visit on a deal' : 'Log a visit', 'pin', { modal: '/pipeline/activity?kind=visit' })); actions.push(quickAction('New lead', 'funnel', { modal: '/pipeline/new' })); }
   if (dept === 'PRD') actions.push(quickAction(v.lang === 'hi' ? 'उत्पादन बोर्ड' : 'Production board', 'factory', { href: '/production' }));
   actions.push(quickAction('Request leave', 'calendar', { modal: '/approvals/leave/new' }));
   actions.push(quickAction('Claim expense', 'rupee', { modal: '/money/new?kind=reimbursement' }));

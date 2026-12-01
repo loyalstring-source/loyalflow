@@ -3,7 +3,7 @@ import type { App } from '../app.ts';
 import { Router, htmlResponse, file, json, HttpError } from '../lib/http.ts';
 import type { Employee } from '../modules/people/model.ts';
 import * as ps from '../modules/presales/service.ts';
-import { leadsPage, leadPage, importPage, sharePage, collateralPage, handoverModal, addLeadModal, editLeadModal } from '../ui/pages/presales.ts';
+import { leadsPage, leadPage, importPage, sharePage, collateralPage, handoverModal, addLeadModal, editLeadModal, visitPage } from '../ui/pages/presales.ts';
 import { done, fail, view, user, str, num } from './helpers.ts';
 
 const MIME: Record<string, string> = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', mp4: 'video/mp4', ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' };
@@ -36,6 +36,15 @@ export function register(r: Router<Employee>, app: App): void {
   r.get('/presales/next', (ctx) => { const u = user(ctx); worker(u); const n = ps.nextLead(app, u.id, ctx.query.get('after') || ''); return { status: 303, headers: { location: n ? `/presales/lead/${n.id}` : '/presales?done=1' }, body: '' }; });
   r.get('/presales/new', (ctx) => { worker(user(ctx)); return htmlResponse(addLeadModal()); });
   r.post('/presales/new', async (ctx) => guard(ctx, async () => { const l = ps.addLead(app, user(ctx), await ctx.body()); return done(ctx, { redirect: `/presales/lead/${l.id}`, toast: { title: 'Lead added', body: l.name, kind: 'success' } }); }));
+
+  // ----- a visit in person, entered on the phone -----
+  r.get('/presales/visit', (ctx) => { const v = view(ctx); worker(v.user); return htmlResponse(visitPage(v, { cities: ps.recentCities(app, v.user.id), today: ps.myVisitsToday(app, v.user.id), saved: ctx.query.get('saved') || '' })); });
+  r.post('/presales/visit', async (ctx) => guard(ctx, async () => {
+    const b = await ctx.body(); const b64 = str(b, 'photo');
+    const out = ps.logVisit(app, user(ctx), { name: str(b, 'name'), contact_name: str(b, 'contact_name'), phone: str(b, 'phone'), city: str(b, 'city'), area: str(b, 'area'), outcome: str(b, 'outcome'), remark: str(b, 'remark'), next: str(b, 'next'), interest: str(b, 'interest'), lat: b.lat, lng: b.lng, photo: b64 ? Buffer.from(b64.replace(/^data:[^;]+;base64,/, ''), 'base64') : null });
+    return done(ctx, { redirect: `/presales/visit?saved=${out.lead.id}`, toast: { title: 'Visit saved', body: out.existing ? `${out.lead.name} was already on the list; the visit is added there.` : out.lead.name, kind: 'success' } });
+  }));
+  r.get('/presales/lead/:id/photo', (ctx) => { const f = ps.leadPhoto(app, user(ctx), ctx.params.id); if (!f) throw new HttpError(404, 'There is no photo on this lead.'); const res = file(f.body, 'visit-photo', f.mime, true); res.headers['cache-control'] = 'private, max-age=86400'; return res; });
 
   // ----- one lead: the call screen -----
   r.get('/presales/lead/:id', (ctx) => {
@@ -71,7 +80,7 @@ export function register(r: Router<Employee>, app: App): void {
   r.post('/presales/import', async (ctx) => guard(ctx, async () => {
     const b = await ctx.body(); const b64 = str(b, 'file'); if (!b64) throw new HttpError(400, 'Choose a file first.');
     const res = ps.importLeads(app, user(ctx), str(b, 'fileName') || 'upload.xlsx', Buffer.from(b64.replace(/^data:[^;]+;base64,/, ''), 'base64'));
-    return done(ctx, { redirect: res.added ? `/presales/share?batch=${res.batchId}` : `/presales/import?batch=${res.batchId}`, toast: { title: `${res.added} lead${res.added === 1 ? '' : 's'} added`, body: [res.duplicates ? `${res.duplicates} already on the list` : '', res.noPhone ? `${res.noPhone} without a phone number` : ''].filter(Boolean).join(', ') || undefined, kind: res.added ? 'success' : 'warn' } });
+    return done(ctx, { redirect: res.added ? `/presales/share?batch=${res.batchId}` : `/presales/import?batch=${res.batchId}`, toast: { title: `${res.added} lead${res.added === 1 ? '' : 's'} added`, body: [res.duplicates ? `${res.duplicates} already on the list` : '', res.noPhone ? `${res.noPhone} without a phone number` : '', res.noLocation ? `${res.noLocation} without a location` : ''].filter(Boolean).join(', ') || undefined, kind: res.added ? 'success' : 'warn' } });
   }));
   r.get('/presales/share', (ctx) => {
     const v = view(ctx); runner(v.user); const batch = Number(ctx.query.get('batch')) || 0; const m = ctx.query.get('by'); const by = m === 'city' || m === 'language' ? m : 'random';

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.36.0 — 1 Dec 2026
+
+**Quick visit (Sales → Pre-sales leads → Quick visit, and on the phone home page for Sales and Pre-sales).** One screen to fill at the shop: shop name, location, what happened. Optional: area, person met, phone, remark, follow-up date (one tap), and a photo of the visiting card or shop board (shrunk on the phone before sending). The phone's position is saved when allowed. The last location used is filled in already. If the phone number is already on the list, the visit is added to that lead. Visits show on the lead's history with a map link, in the team table, and in the note written on the deal when the lead is passed on.
+
+**Location is now needed on every lead.** Adding a lead by hand needs a city or town. An Excel file must have a location column (City, Location, Town, District or Place); rows without a location are skipped and counted. New lead fields: Area or market, PIN code, map position, visit photo. A lead from a visit can have no phone number until one is added.
+
+Database: migration `0029_lead_visits`.
+
 ## 1.35.0 — 1 Dec 2026
 
 **Pre-sales leads (new, Sales → Pre-sales leads).** The Pre-sales flow from the first list to the handover:

@@ -126,3 +126,40 @@ describe('figures', () => {
     const page = await (await (await login(COO)).get('/reports/dept/PRE')).text(); assert.ok(page.includes('Leads passed to field sales'));
   });
 });
+
+describe('location is needed, and the quick visit', () => {
+  test('a file without a location column is refused; rows without a location are skipped and counted', () => {
+    const a = emp(s.app, PRE1);
+    assert.throws(() => ps.importLeads(s.app, a, 'noloc.csv', Buffer.from('Name,Mobile\nA,9000000001')), /needs a location column/);
+    const r = ps.importLeads(s.app, a, 'some.csv', Buffer.from('Shop,Mobile,City,Area,PIN\nHas City,9000000002,rajkot,Soni Bazaar,360001\nNo City,9000000003,,,'));
+    assert.equal(r.added, 1); assert.equal(r.noLocation, 1); const l = ps.listLeads(s.app, { q: 'Has City' })[0]; assert.equal(l.city, 'Rajkot'); assert.equal(l.area, 'Soni Bazaar'); assert.equal(l.pincode, '360001');
+    assert.throws(() => ps.addLead(s.app, a, { phone: '9000000004', name: 'No place' }), /location/);
+    assert.throws(() => ps.editLead(s.app, a, l.id, { city: '' }), /cannot be empty/);
+  });
+  test('a visit needs the name, the location and what happened; the phone is optional', async () => {
+    const bdm = emp(s.app, BDM);
+    assert.throws(() => ps.logVisit(s.app, bdm, { name: 'X', city: 'Pune' }), /what happened/);
+    assert.throws(() => ps.logVisit(s.app, bdm, { name: 'X', outcome: 'interested' }), /location/);
+    assert.throws(() => ps.logVisit(s.app, bdm, { city: 'Pune', outcome: 'interested' }), /shop or business name/);
+    assert.throws(() => ps.logVisit(s.app, bdm, { name: 'X', city: 'Pune', outcome: 'interested', phone: '123' }), /10 digits/);
+    assert.throws(() => ps.logVisit(s.app, emp(s.app, SUPPORT_IC), { name: 'X', city: 'Pune', outcome: 'interested' }), /Pre-sales and sales/);
+    const v = ps.logVisit(s.app, bdm, { name: 'Door Knock Jewels', city: 'kolhapur', area: 'Gujari', outcome: 'wants_demo', remark: 'Two counters', next: day(2), lat: 16.7, lng: 74.24 });
+    assert.equal(v.existing, false); const l = v.lead; assert.equal(l.owner_id, bdm.id); assert.equal(l.city, 'Kolhapur'); assert.equal(l.phone, ''); assert.equal(l.stage, 'interested'); assert.equal(l.visits, 1); assert.equal(l.source, 'Field visit'); assert.equal(l.lat, 16.7); assert.equal(l.next_follow_up, day(2));
+    const again = ps.logVisit(s.app, bdm, { name: 'Another No Phone', city: 'Kolhapur', outcome: 'not_available' }); assert.equal(again.lead.stage, 'trying', 'two leads without a number can both exist');
+    assert.throws(() => ps.sendCollateral(s.app, bdm, l.id, [1]), /no phone number yet|Tick at least one/);
+    assert.equal(ps.editLead(s.app, bdm, l.id, { phone: '90111 22233' }).phone, '9011122233');
+  });
+  test('a visit to a number already on the list is added to that lead; the form works from the phone with a photo', async () => {
+    const bdm = emp(s.app, BDM); const c = await login(BDM);
+    const page = await (await c.get('/presales/visit')).text(); assert.ok(page.includes('Save visit') && page.includes('data-gps') && page.includes('Kolhapur'), 'the last location is offered');
+    const jpg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, 0, 1]).toString('base64');
+    const r = await c.postJson('/presales/visit', { name: 'Door Knock Jewels', city: 'Kolhapur', phone: '9011122233', outcome: 'come_later', remark: 'Owner back on Monday', photo: jpg, lat: 16.71, lng: 74.25 });
+    assert.equal(r.status, 200); assert.match(r.json.redirect, /^\/presales\/visit\?saved=LD-/); assert.match(r.json.toast.body, /already on the list/);
+    const l = ps.listLeads(s.app, { q: 'Door Knock' })[0]; assert.equal(l.visits, 2); assert.ok(l.photo);
+    const ph = await c.get(`/presales/lead/${l.id}/photo`); assert.equal(ph.status, 200); assert.equal(ph.headers.get('content-type'), 'image/jpeg');
+    assert.equal((await (await login(PRE1)).get(`/presales/lead/${l.id}/photo`)).status, 200, 'Pre-sales can see it'); assert.equal((await (await login(SUPPORT_IC)).get(`/presales/lead/${l.id}/photo`)).status, 403);
+    assert.equal(ps.myVisitsToday(s.app, bdm.id).length, 3); assert.equal(ps.teamBoard(s.app).find((x) => x.id === bdm.id)!.visitsToday, 3);
+    const lead = await (await c.get(`/presales/lead/${l.id}`)).text(); assert.ok(lead.includes('Visit in person: Come back later') && lead.includes('google.com/maps?q=16.71,74.25'));
+    assert.equal((await c.postJson('/presales/visit', { name: 'Bad', city: 'Pune', outcome: 'interested', photo: Buffer.from('not a picture').toString('base64') })).status, 400);
+  });
+});

@@ -30,8 +30,9 @@ export interface Lead {
   owner_id: string | null; stage: LeadStage; stage_since: string; next_follow_up: string | null; last_call_at: string | null; calls: number; last_outcome: string; last_remark: string;
   collateral_sent_at: string | null; demo_mode: string; demo_at: string | null; demo_done_at: string | null; closed_reason: string; deal_id: string | null; handed_to: string | null; handed_at: string | null;
   created_by: string | null; created_at: string; updated_at: string; owner_name?: string | null; handed_name?: string | null;
+  area: string; pincode: string; lat: number | null; lng: number | null; photo: string; visits: number; last_visit_at: string | null;
 }
-export interface LeadEvent { id: number; lead_id: string; kind: string; outcome: string; remark: string; next_follow_up: string | null; actor_id: string; at: string; actor_name?: string }
+export interface LeadEvent { id: number; lead_id: string; kind: string; outcome: string; remark: string; next_follow_up: string | null; actor_id: string; at: string; actor_name?: string; lat?: number | null; lng?: number | null }
 export interface Collateral { id: number; title: string; kind: 'link' | 'file'; url: string; file_name: string; token: string; active: number; created_at: string }
 
 const SELECT = 'SELECT l.*, e.full_name AS owner_name, h.full_name AS handed_name FROM leads l LEFT JOIN employees e ON e.id = l.owner_id LEFT JOIN employees h ON h.id = l.handed_to';
@@ -101,12 +102,14 @@ function setStage(app: App, l: Lead, stage: LeadStage): void { if (l.stage !== s
 
 // ---------- import from Excel ----------
 export const COLUMNS: { key: string; label: string; aliases: string[]; example: string; help?: string }[] = [
-  { key: 'name', label: 'Business name', aliases: ['company', 'shop name', 'firm', 'customer', 'customer name', 'organisation', 'organization', 'jeweller', 'store'], example: 'Shree Ganesh Jewellers' },
+  { key: 'name', label: 'Business name', aliases: ['company', 'company name', 'shop', 'shop name', 'business', 'party', 'party name', 'firm', 'firm name', 'customer', 'customer name', 'organisation', 'organization', 'jeweller', 'store'], example: 'Shree Ganesh Jewellers' },
   { key: 'contact_name', label: 'Contact person', aliases: ['contact', 'name', 'owner name', 'person', 'full name'], example: 'Ramesh Shah' },
   { key: 'phone', label: 'Phone', aliases: ['mobile', 'mobile number', 'contact number', 'phone number', 'whatsapp', 'whatsapp number', 'mobile no', 'phone no'], example: '9876543210', help: 'Needed. Rows without a 10-digit number are skipped.' },
   { key: 'alt_phone', label: 'Other phone', aliases: ['alternate number', 'alternate phone', 'landline', 'phone 2', 'mobile 2'], example: '' },
   { key: 'email', label: 'Email', aliases: ['email id', 'mail'], example: 'ramesh@example.com' },
-  { key: 'city', label: 'City', aliases: ['location', 'town', 'district', 'area'], example: 'Surat', help: 'Used to share leads out by location.' },
+  { key: 'city', label: 'City', aliases: ['location', 'town', 'district', 'place', 'city name'], example: 'Surat', help: 'Needed. Rows without a location are skipped. Used to share leads out by location.' },
+  { key: 'area', label: 'Area', aliases: ['locality', 'market', 'address', 'landmark', 'street'], example: 'Zaveri Bazaar' },
+  { key: 'pincode', label: 'PIN code', aliases: ['pin', 'pincode', 'postal code', 'zip'], example: '395003' },
   { key: 'state', label: 'State', aliases: ['region'], example: 'Gujarat' },
   { key: 'language', label: 'Language', aliases: ['preferred language', 'speaks'], example: 'Gujarati', help: 'Used to share leads out by language.' },
   { key: 'segment', label: 'Kind of business', aliases: ['segment', 'industry', 'category', 'type'], example: 'Retail jeweller' },
@@ -118,7 +121,7 @@ export function template(): Buffer {
   return buildXlsx([{ name: 'Leads', columns: COLUMNS.map((c) => ({ header: c.label, width: Math.max(16, c.label.length + 4) })), rows: [COLUMNS.map((c) => c.example)] },
     { name: 'How to fill', columns: [{ header: 'Column', width: 22 }, { header: 'Notes', width: 80 }], rows: COLUMNS.map((c) => [c.label, c.help || '']) }]);
 }
-export interface ImportResult { batchId: number; rows: number; added: number; duplicates: number; noPhone: number; matched: string[] }
+export interface ImportResult { batchId: number; rows: number; added: number; duplicates: number; noPhone: number; noLocation: number; matched: string[] }
 export function importLeads(app: App, actor: Employee, filename: string, buf: Buffer): ImportResult {
   needRun(app, actor);
   if (!buf.length) throw new HttpError(400, 'Choose a file first.');
@@ -127,26 +130,28 @@ export function importLeads(app: App, actor: Employee, filename: string, buf: Bu
   const aliases: Record<string, string[]> = {}; for (const c of COLUMNS) aliases[c.key] = [c.label, ...c.aliases];
   const { objects, matched } = mapRows(table, aliases);
   if (!matched.phone) throw new HttpError(400, `The file needs a Phone column. The columns found were: ${table.headers.join(', ')}.`);
+  if (!matched.city) throw new HttpError(400, `The file needs a location column (City, Location, Town or District), because every lead must have a location. The columns found were: ${table.headers.join(', ')}.`);
   if (objects.length > 20000) throw new HttpError(400, 'That is more than 20,000 rows. Split the file and import it in parts.');
   const have = new Set(app.db.all<{ phone: string }>('SELECT phone FROM leads').map((r) => r.phone));
-  let added = 0, duplicates = 0, noPhone = 0; const at = now();
+  let added = 0, duplicates = 0, noPhone = 0, noLocation = 0; const at = now();
   const batchId = app.db.transaction(() => {
     const id = Number(app.db.run('INSERT INTO lead_batches (file_name, rows, added, duplicates, no_phone, created_by, created_at) VALUES (?, ?, 0, 0, 0, ?, ?)', [clean(filename, 120) || 'upload', objects.length, actor.id, at]).lastInsertRowid);
     for (const o of objects) {
       const phone = phoneKey(o.phone); if (!phone) { if (Object.values(o).some((v) => String(v).trim())) noPhone++; continue; }
+      if (!clean(o.city, 80)) { noLocation++; continue; }
       if (have.has(phone)) { duplicates++; continue; } have.add(phone);
       const contact = clean(o.contact_name, 120); const name = clean(o.name, 160) || contact || `Lead ${phone}`;
-      app.db.run(`INSERT INTO leads (id, batch_id, name, contact_name, phone, alt_phone, email, city, state, language, segment, source, interest, notes, stage, stage_since, created_by, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?, ?, ?)`, [app.db.nextId('LD'), id, name, contact, phone, phoneKey(o.alt_phone), clean(o.email, 160).toLowerCase(), title(clean(o.city, 80)), title(clean(o.state, 80)), title(clean(o.language, 40)), clean(o.segment, 80), clean(o.source, 80), clean(o.interest, 160), clean(o.notes, 1000), at, actor.id, at, at]);
+      app.db.run(`INSERT INTO leads (id, batch_id, name, contact_name, phone, alt_phone, email, city, state, language, segment, source, interest, notes, area, pincode, stage, stage_since, created_by, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?, ?, ?)`, [app.db.nextId('LD'), id, name, contact, phone, phoneKey(o.alt_phone), clean(o.email, 160).toLowerCase(), title(clean(o.city, 80)), title(clean(o.state, 80)), title(clean(o.language, 40)), clean(o.segment, 80), clean(o.source, 80), clean(o.interest, 160), clean(o.notes, 1000), clean(o.area, 160), clean(o.pincode, 10).replace(/\D/g, '').slice(0, 6), at, actor.id, at, at]);
       added++;
     }
-    app.db.run('UPDATE lead_batches SET added = ?, duplicates = ?, no_phone = ? WHERE id = ?', [added, duplicates, noPhone, id]);
+    app.db.run('UPDATE lead_batches SET added = ?, duplicates = ?, no_phone = ?, no_location = ? WHERE id = ?', [added, duplicates, noPhone, noLocation, id]);
     return id;
   });
-  audit(app.db, { actorId: actor.id, entity: 'lead_batch', entityId: String(batchId), action: 'imported', after: { rows: objects.length, added, duplicates, noPhone } });
-  return { batchId, rows: objects.length, added, duplicates, noPhone, matched: Object.values(matched) };
+  audit(app.db, { actorId: actor.id, entity: 'lead_batch', entityId: String(batchId), action: 'imported', after: { rows: objects.length, added, duplicates, noPhone, noLocation } });
+  return { batchId, rows: objects.length, added, duplicates, noPhone, noLocation, matched: Object.values(matched) };
 }
-export interface Batch { id: number; file_name: string; rows: number; added: number; duplicates: number; no_phone: number; created_at: string; by: string | null; unassigned: number }
+export interface Batch { id: number; file_name: string; rows: number; added: number; duplicates: number; no_phone: number; no_location: number; created_at: string; by: string | null; unassigned: number }
 export function listBatches(app: App, limit = 20): Batch[] {
   return app.db.all<Batch>('SELECT b.*, e.full_name AS by, (SELECT count(*) FROM leads l WHERE l.batch_id = b.id AND l.owner_id IS NULL) AS unassigned FROM lead_batches b LEFT JOIN employees e ON e.id = b.created_by ORDER BY b.id DESC LIMIT ?', [limit]);
 }
@@ -157,6 +162,7 @@ export function addLead(app: App, actor: Employee, input: Record<string, unknown
   const dup = app.db.get<{ id: string; name: string }>('SELECT id, name FROM leads WHERE phone = ?', [phone]);
   if (dup) throw new HttpError(400, `That number is already on the list as ${dup.name} (${dup.id}).`);
   const contact = clean(input.contact_name, 120); const name = clean(input.name, 160) || contact; if (!name) throw new HttpError(400, 'Enter the business name or the person’s name.');
+  if (!clean(input.city, 80)) throw new HttpError(400, 'Enter the location (city or town). Every lead needs one.');
   const id = app.db.nextId('LD'); const at = now();
   app.db.run(`INSERT INTO leads (id, name, contact_name, phone, email, city, state, language, segment, source, interest, notes, owner_id, stage, stage_since, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?, ?, ?)`,
     [id, name, contact, phone, clean(input.email, 160).toLowerCase(), title(clean(input.city, 80)), title(clean(input.state, 80)), title(clean(input.language, 40)), clean(input.segment, 80), clean(input.source, 80), clean(input.interest, 160), clean(input.notes, 1000), actor.id, at, actor.id, at, at]);
@@ -264,10 +270,70 @@ export function editLead(app: App, actor: Employee, id: string, input: Record<st
   const set = (col: string, v: string): void => { f.push(`${col} = ?`); p.push(v); };
   for (const k of ['name', 'contact_name', 'segment', 'source', 'interest'] as const) if (k in input) set(k, clean(input[k], 160));
   for (const k of ['city', 'state', 'language'] as const) if (k in input) set(k, title(clean(input[k], 80)));
+  if ('city' in input && !clean(input.city, 80)) throw new HttpError(400, 'The location cannot be empty.');
+  if ('area' in input) set('area', clean(input.area, 160)); if ('pincode' in input) set('pincode', clean(input.pincode, 10).replace(/\D/g, '').slice(0, 6));
   if ('email' in input) set('email', clean(input.email, 160).toLowerCase()); if ('notes' in input) set('notes', clean(input.notes, 1000));
   if ('alt_phone' in input) set('alt_phone', phoneKey(input.alt_phone));
+  if ('phone' in input && String(input.phone ?? '').trim() && phoneKey(input.phone) !== l.phone) {
+    const ph = phoneKey(input.phone); if (!ph) throw new HttpError(400, 'The phone number needs 10 digits.');
+    const dup = app.db.get<{ id: string; name: string }>('SELECT id, name FROM leads WHERE phone = ? AND id <> ?', [ph, id]); if (dup) throw new HttpError(400, `That number is already on the list as ${dup.name} (${dup.id}).`);
+    set('phone', ph);
+  }
   if ('name' in input && !clean(input.name, 160)) throw new HttpError(400, 'The business name cannot be empty.');
   if (!f.length) return l; app.db.run(`UPDATE leads SET ${f.join(', ')}, updated_at = ? WHERE id = ?`, [...p, now(), id]); return getLead(app, id)!;
+}
+
+// ---------- a visit in person, entered on the phone in under a minute ----------
+export type VisitOutcome = 'interested' | 'wants_demo' | 'come_later' | 'not_interested' | 'not_available';
+export const VISIT_OUTCOMES: { value: VisitOutcome; label: string }[] = [{ value: 'interested', label: 'Interested' }, { value: 'wants_demo', label: 'Wants a demo' }, { value: 'come_later', label: 'Come back later' }, { value: 'not_available', label: 'Owner not there' }, { value: 'not_interested', label: 'Not interested' }];
+export const VISIT_LABEL: Record<string, string> = Object.fromEntries(VISIT_OUTCOMES.map((o) => [o.value, o.label]));
+const photoDir = (app: App): string => join(app.cfg.dataDir, 'vault', 'leads');
+const isJpegOrPng = (b: Buffer): string => (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 ? 'jpg' : b.length > 8 && b[0] === 0x89 && b[1] === 0x50 ? 'png' : '');
+export interface VisitInput { name?: unknown; contact_name?: unknown; phone?: unknown; city?: unknown; area?: unknown; outcome?: unknown; remark?: unknown; next?: unknown; lat?: unknown; lng?: unknown; photo?: Buffer | null; interest?: unknown }
+/**
+ * Record a visit. If the phone number is already on the list the visit is added to that lead; otherwise a new lead is
+ * made, owned by the visitor. Location (city or town) is always needed; the phone's position is kept when it is given.
+ */
+export function logVisit(app: App, actor: Employee, input: VisitInput): { lead: Lead; existing: boolean } {
+  if (!canWork(app, actor)) throw new HttpError(403, 'Visits are entered by the Pre-sales and sales teams.');
+  const o = VISIT_OUTCOMES.find((x) => x.value === input.outcome); if (!o) throw new HttpError(400, 'Choose what happened at the visit.');
+  const name = clean(input.name, 160); const contact = clean(input.contact_name, 120); const city = title(clean(input.city, 80)); const phoneRaw = String(input.phone ?? '').trim(); const phone = phoneKey(phoneRaw);
+  if (!name && !contact) throw new HttpError(400, 'Enter the shop or business name.');
+  if (!city) throw new HttpError(400, 'Enter the location (city or town).');
+  if (phoneRaw && !phone) throw new HttpError(400, 'The phone number needs 10 digits. Leave it empty if you did not get one.');
+  const next = isDay(input.next) ? input.next : null; if (next && next < localDateString(new Date())) throw new HttpError(400, 'The follow-up date is in the past.');
+  const lat = Number(input.lat), lng = Number(input.lng); const here = Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && (lat !== 0 || lng !== 0);
+  let photo = ''; const buf = input.photo && input.photo.length ? input.photo : null;
+  if (buf) { const ext = isJpegOrPng(buf); if (!ext) throw new HttpError(400, 'The photo could not be read. Take it again.'); if (buf.length > 3 * 1024 * 1024) throw new HttpError(400, 'The photo is too large.'); mkdirSync(photoDir(app), { recursive: true }); photo = `${randomBytes(12).toString('hex')}.${ext}`; writeFileSync(join(photoDir(app), photo), buf); }
+  const at = now(); const remark = clean(input.remark, 1000); const closes = o.value === 'not_interested';
+  let id = phone ? app.db.get<{ id: string }>('SELECT id FROM leads WHERE phone = ?', [phone])?.id || '' : ''; const existing = !!id;
+  app.db.transaction(() => {
+    if (!id) {
+      id = app.db.nextId('LD');
+      app.db.run(`INSERT INTO leads (id, name, contact_name, phone, city, area, interest, source, owner_id, stage, stage_since, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'Field visit', ?, 'new', ?, ?, ?, ?)`, [id, name || contact, contact, phone, city, clean(input.area, 160), clean(input.interest, 160), actor.id, at, actor.id, at, at]);
+    }
+    const l = getLead(app, id)!;
+    if (l.stage === 'handed') throw new HttpError(400, `${l.name} is already a deal with ${l.handed_name || 'field sales'} (${l.deal_id}). Log the visit on the deal.`);
+    app.db.run(`UPDATE leads SET visits = visits + 1, last_visit_at = ?, last_outcome = ?, last_remark = CASE WHEN ? <> '' THEN ? ELSE last_remark END, next_follow_up = ?, owner_id = COALESCE(owner_id, ?), closed_reason = ?,
+      lat = COALESCE(?, lat), lng = COALESCE(?, lng), photo = CASE WHEN ? <> '' THEN ? ELSE photo END, area = CASE WHEN area = '' THEN ? ELSE area END, updated_at = ? WHERE id = ?`,
+      [at, o.value, remark, remark, closes ? null : next, actor.id, closes ? 'Not interested' : '', here ? lat : null, here ? lng : null, photo, photo, clean(input.area, 160), at, id]);
+    app.db.run('INSERT INTO lead_events (lead_id, kind, outcome, remark, next_follow_up, actor_id, at, lat, lng) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', [id, 'visit', o.value, remark, closes ? null : next, actor.id, at, here ? lat : null, here ? lng : null]);
+    if (closes) setStage(app, l, 'closed'); else if (o.value === 'interested' || o.value === 'wants_demo') { if (['new', 'trying', 'closed'].includes(l.stage)) setStage(app, l, 'interested'); } else if (l.stage === 'new' || l.stage === 'closed') setStage(app, l, 'trying');
+  });
+  return { lead: getLead(app, id)!, existing };
+}
+export function leadPhoto(app: App, actor: Employee, id: string): { body: Buffer; mime: string } | null {
+  const l = requireLead(app, actor, id); if (!/^[0-9a-f]{24}\.(jpg|png)$/.test(l.photo)) return null; const p = join(photoDir(app), l.photo);
+  return existsSync(p) ? { body: readFileSync(p), mime: l.photo.endsWith('png') ? 'image/png' : 'image/jpeg' } : null;
+}
+/** Visits this person entered today, newest first, and the places they have used lately (for one-tap location). */
+export function myVisitsToday(app: App, actorId: string, today = localDateString(new Date())): { id: string; name: string; city: string; outcome: string; at: string }[] {
+  return app.db.all("SELECT l.id, l.name, l.city, v.outcome, v.at FROM lead_events v JOIN leads l ON l.id = v.lead_id WHERE v.kind = 'visit' AND v.actor_id = ? AND v.at >= ? ORDER BY v.id DESC LIMIT 50", [actorId, new Date(`${today}T00:00:00+05:30`).toISOString()]);
+}
+export function recentCities(app: App, actorId: string): string[] {
+  const mine = app.db.all<{ city: string }>("SELECT l.city FROM lead_events v JOIN leads l ON l.id = v.lead_id WHERE v.actor_id = ? AND l.city <> '' GROUP BY l.city ORDER BY max(v.id) DESC LIMIT 6", [actorId]).map((r) => r.city);
+  const all = app.db.all<{ city: string }>("SELECT city FROM leads WHERE city <> '' GROUP BY city ORDER BY count(*) DESC LIMIT 40").map((r) => r.city);
+  return [...new Set([...mine, ...all])];
 }
 
 // ---------- collateral, sent on WhatsApp ----------
@@ -314,6 +380,7 @@ export function saveMessage(app: App, actor: Employee, text: unknown): void {
 /** Record that collateral went out, and return the WhatsApp link that opens the chat with the message ready to send. */
 export function sendCollateral(app: App, actor: Employee, id: string, collateralIds: number[], custom = ''): { lead: Lead; wa: string; text: string } {
   const l = mine(app, actor, id); const items = listCollateral(app).filter((c) => collateralIds.includes(c.id));
+  if (!l.phone) throw new HttpError(400, 'This lead has no phone number yet. Add it under Edit details, then send.');
   if (!items.length) throw new HttpError(400, 'Tick at least one item to send.');
   const text = waMessage(app, actor, l, items, custom); const at = now();
   app.db.run('UPDATE leads SET collateral_sent_at = ?, owner_id = COALESCE(owner_id, ?), updated_at = ? WHERE id = ?', [at, actor.id, at, id]);
@@ -327,7 +394,7 @@ export function handToSales(app: App, actor: Employee, id: string, input: { toId
   const l = mine(app, actor, id); const to = getEmployee(app.db, String(input.toId || ''));
   if (!to || to.status !== 'active' || !fieldSales(app).some((f) => f.id === to.id)) throw new HttpError(400, 'Choose the field sales person to pass this lead to.');
   const value = Math.max(0, Number(input.value) || 0); const note = clean(input.note, 1000);
-  const history = listEvents(app, id).slice(0, 12).reverse().map((e) => `${e.at.slice(0, 10)} ${e.kind === 'call' ? `Call: ${OUTCOME_LABEL[e.outcome] || e.outcome}` : e.kind === 'whatsapp' ? 'Collateral sent on WhatsApp' : e.kind === 'demo' ? `Demo ${e.outcome.replace('planned_', 'planned, ')}` : e.kind}${e.remark ? ` — ${e.remark}` : ''}`).join('\n');
+  const history = listEvents(app, id).slice(0, 12).reverse().map((e) => `${e.at.slice(0, 10)} ${e.kind === 'call' ? `Call: ${OUTCOME_LABEL[e.outcome] || e.outcome}` : e.kind === 'whatsapp' ? 'Collateral sent on WhatsApp' : e.kind === 'demo' ? `Demo ${e.outcome.replace('planned_', 'planned, ')}` : e.kind === 'visit' ? `Visit: ${VISIT_LABEL[e.outcome] || e.outcome}` : e.kind}${e.remark ? ` — ${e.remark}` : ''}`).join('\n');
   app.db.transaction(() => {
     const cust = createCustomer(app, actor, { name: l.name, city: l.city, segment: l.segment, contact_name: l.contact_name, phone: l.phone, email: l.email, source: l.source || 'Pre-sales', owner_id: to.id });
     const deal = createDeal(app, actor, { customerId: cust.id, title: clean(input.title, 160) || l.interest || 'Enquiry from Pre-sales', value, source: l.source || 'Pre-sales', ownerId: to.id, nextStep: note || 'Call the customer: passed on by Pre-sales' });
@@ -345,14 +412,14 @@ export function dealProgress(app: App, l: Lead): { id: string; stage: string; ow
 }
 
 // ---------- the team at a glance ----------
-export interface CallerRow { id: string; name: string; open: number; toCall: number; due: number; callsToday: number; callsMonth: number; collateral: number; demos: number; handed: number }
+export interface CallerRow { id: string; name: string; open: number; toCall: number; due: number; callsToday: number; callsMonth: number; collateral: number; demos: number; handed: number; visitsToday: number; visitsMonth: number }
 export function teamBoard(app: App, today = localDateString(new Date())): CallerRow[] {
   const dayStart = new Date(`${today}T00:00:00+05:30`).toISOString(); const monthStart = new Date(`${today.slice(0, 7)}-01T00:00:00+05:30`).toISOString();
-  const rows = new Map<string, CallerRow>(); const row = (id: string): CallerRow => { let r = rows.get(id); if (!r) { r = { id, name: getEmployee(app.db, id)?.full_name || id, open: 0, toCall: 0, due: 0, callsToday: 0, callsMonth: 0, collateral: 0, demos: 0, handed: 0 }; rows.set(id, r); } return r; };
+  const rows = new Map<string, CallerRow>(); const row = (id: string): CallerRow => { let r = rows.get(id); if (!r) { r = { id, name: getEmployee(app.db, id)?.full_name || id, open: 0, toCall: 0, due: 0, callsToday: 0, callsMonth: 0, collateral: 0, demos: 0, handed: 0, visitsToday: 0, visitsMonth: 0 }; rows.set(id, r); } return r; };
   for (const c of callers(app).filter((x) => x.team === 'Pre-sales')) row(c.id);
   for (const l of app.db.all<{ owner_id: string; stage: string; next_follow_up: string | null }>(`SELECT owner_id, stage, next_follow_up FROM leads WHERE owner_id IS NOT NULL AND stage IN (${OPEN.map((s) => `'${s}'`).join(',')})`)) { const r = row(l.owner_id); r.open++; if (l.stage === 'new') r.toCall++; if (l.next_follow_up && l.next_follow_up <= today) r.due++; }
-  for (const e of app.db.all<{ actor_id: string; kind: string; outcome: string; at: string }>("SELECT actor_id, kind, outcome, at FROM lead_events WHERE at >= ? AND kind IN ('call','whatsapp','demo','handover')", [monthStart])) {
-    const r = row(e.actor_id); if (e.kind === 'call') { r.callsMonth++; if (e.at >= dayStart) r.callsToday++; } else if (e.kind === 'whatsapp') r.collateral++; else if (e.kind === 'demo' && e.outcome === 'given') r.demos++; else if (e.kind === 'handover') r.handed++;
+  for (const e of app.db.all<{ actor_id: string; kind: string; outcome: string; at: string }>("SELECT actor_id, kind, outcome, at FROM lead_events WHERE at >= ? AND kind IN ('call','whatsapp','demo','handover','visit')", [monthStart])) {
+    const r = row(e.actor_id); if (e.kind === 'call') { r.callsMonth++; if (e.at >= dayStart) r.callsToday++; } else if (e.kind === 'visit') { r.visitsMonth++; if (e.at >= dayStart) r.visitsToday++; } else if (e.kind === 'whatsapp') r.collateral++; else if (e.kind === 'demo' && e.outcome === 'given') r.demos++; else if (e.kind === 'handover') r.handed++;
   }
-  return [...rows.values()].sort((a, b) => b.callsToday - a.callsToday || a.name.localeCompare(b.name));
+  return [...rows.values()].sort((a, b) => (b.callsToday + b.visitsToday) - (a.callsToday + a.visitsToday) || a.name.localeCompare(b.name));
 }

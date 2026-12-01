@@ -1432,5 +1432,23 @@ CREATE INDEX idx_lead_events_at ON lead_events (at, actor_id);
 CREATE TABLE collaterals (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, kind TEXT NOT NULL, url TEXT NOT NULL DEFAULT '', file_name TEXT NOT NULL DEFAULT '', token TEXT NOT NULL UNIQUE, active INTEGER NOT NULL DEFAULT 1, created_by TEXT, created_at TEXT NOT NULL);
 CREATE TABLE presales_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `
+  },
+  {
+    id: '0029_lead_visits',
+    sql: `
+-- A shop visited in person may not give a phone number, so the number is unique only when there is one.
+DROP INDEX idx_leads_phone;
+CREATE UNIQUE INDEX idx_leads_phone ON leads (phone) WHERE phone <> '';
+ALTER TABLE leads ADD COLUMN area TEXT NOT NULL DEFAULT '';
+ALTER TABLE leads ADD COLUMN pincode TEXT NOT NULL DEFAULT '';
+ALTER TABLE leads ADD COLUMN lat REAL;
+ALTER TABLE leads ADD COLUMN lng REAL;
+ALTER TABLE leads ADD COLUMN photo TEXT NOT NULL DEFAULT '';
+ALTER TABLE leads ADD COLUMN visits INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE leads ADD COLUMN last_visit_at TEXT;
+ALTER TABLE lead_events ADD COLUMN lat REAL;
+ALTER TABLE lead_events ADD COLUMN lng REAL;
+ALTER TABLE lead_batches ADD COLUMN no_location INTEGER NOT NULL DEFAULT 0;
+`
   }
 ];
