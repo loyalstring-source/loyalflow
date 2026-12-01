@@ -7,6 +7,7 @@ import type { Employee } from '../../modules/people/model.ts';
 import type { Customer } from '../../modules/sales/service.ts';
 import type { Hotspots, PlaceCount, GeoStatus, Trail, DaySummary, NearResult, NearItem } from '../../modules/geo/service.ts';
 import { STATES } from '../../modules/geo/india.ts';
+import { SHAPES, MAP_W, MAP_H } from '../../modules/geo/india-shapes.ts';
 
 const LEAFLET = raw('<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"><script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" defer></script>');
 // One hue, light to dark: more leads, darker square.
@@ -16,9 +17,9 @@ const presalesTabs = (v: View, run: boolean): Raw => html`<div class="row" style
 
 export interface HotspotData { h: Hotspots; state: string; places: PlaceCount[]; run: boolean; callers: { id: string; full_name: string }[]; who: string; source: string; from: string; to: string; sources: string[]; status: GeoStatus | null }
 export function hotspotPage(v: View, d: HotspotData): Raw {
-  const T = 62, G = 4; const cols = 9, rows = 8; const qs = (o: Record<string, string>): string => { const p = new URLSearchParams(); for (const [k, val] of Object.entries({ who: d.who, source: d.source, from: d.from, to: d.to, ...o })) if (val) p.set(k, val); const s = p.toString(); return `/presales/map${s ? `?${s}` : ''}`; };
+  const qs = (o: Record<string, string>): string => { const p = new URLSearchParams(); for (const [k, val] of Object.entries({ who: d.who, source: d.source, from: d.from, to: d.to, ...o })) if (val) p.set(k, val); const s = p.toString(); return `/presales/map${s ? `?${s}` : ''}`; };
   const ranked = d.h.states.filter((s) => s.leads || s.customers).sort((a, b) => b.leads - a.leads || b.customers - a.customers);
-  return page(v, { title: 'Leads by state', navTab: 'presales', wide: true, subtitle: `${d.h.total} lead${d.h.total === 1 ? '' : 's'}${d.who || d.source || d.from || d.to ? ' with these filters' : ''}. Darker squares have more leads. Click a state to see its towns.`,
+  return page(v, { title: 'Leads by state', navTab: 'presales', wide: true, subtitle: `${d.h.total} lead${d.h.total === 1 ? '' : 's'}${d.who || d.source || d.from || d.to ? ' with these filters' : ''}. Darker states have more leads. Click a state to see its towns.`,
     body: html`${presalesTabs(v, d.run)}
       <section class="card"><form method="get" action="/presales/map" class="row" style="gap:8px;flex-wrap:wrap">${when(d.state, () => html`<input type="hidden" name="state" value="${d.state}">`)}
         ${when(d.run, () => html`<select class="input" name="who" style="max-width:220px" aria-label="Caller"><option value="">All callers</option>${d.callers.map((c) => html`<option value="${c.id}" ${when(c.id === d.who, 'selected')}>${c.full_name}</option>`)}</select>`)}
@@ -26,12 +27,14 @@ export function hotspotPage(v: View, d: HotspotData): Raw {
         <label class="small muted row" style="gap:6px">Added from <input class="input" type="date" name="from" value="${d.from}" style="width:150px"></label><label class="small muted row" style="gap:6px">to <input class="input" type="date" name="to" value="${d.to}" style="width:150px"></label>${button('Show', { type: 'submit' })}</form></section>
       <div class="cols"><div class="col-main">
         <section class="card"><div class="card-head"><h2>India, by state</h2><span class="hot-legend" aria-hidden="true"><span class="small muted">Fewer</span>${RAMP.slice(1).map((c) => html`<i style="background:${c}"></i>`)}<span class="small muted">More leads</span></span></div>
-          <div class="hot-wrap"><svg class="hot-map" viewBox="0 0 ${cols * (T + G)} ${rows * (T + G)}" role="img" aria-label="Leads by state. The same figures are in the table beside the map.">
-            ${d.h.states.map((s) => { const k = step(s.leads, d.h.max); const x = s.col * (T + G), y = s.row * (T + G); const dark = k >= 3;
-              return html`<a href="${qs({ state: s.name })}" class="hot-tile ${s.name === d.state ? 'on' : ''}"><title>${s.name}: ${s.leads} lead${s.leads === 1 ? '' : 's'}, ${s.open} open, ${s.customers} customer${s.customers === 1 ? '' : 's'}</title>
-                <rect x="${x}" y="${y}" width="${T}" height="${T}" rx="6" fill="${RAMP[k]}" stroke="${s.name === d.state ? '#181818' : k === 0 ? '#D9DEE5' : 'none'}" stroke-width="${s.name === d.state ? 2.5 : 1}"></rect>
-                <text x="${x + 8}" y="${y + 20}" class="hot-code" fill="${dark ? '#fff' : '#3E3E3C'}">${s.code}</text><text x="${x + 8}" y="${y + 46}" class="hot-n" fill="${dark ? '#fff' : s.leads ? '#181818' : '#9AA3AE'}">${s.leads ? s.leads.toLocaleString('en-IN') : '·'}</text></a>`; })}
+          <div class="hot-wrap"><svg class="hot-map" viewBox="0 0 ${MAP_W} ${MAP_H}" role="img" aria-label="Map of India with leads by state. The same figures are in the table beside the map.">
+            ${d.h.states.map((s) => { const sh = SHAPES[s.name]; if (!sh) return html``; const k = step(s.leads, d.h.max); const on = s.name === d.state;
+              return html`<a href="${qs({ state: s.name })}#places" class="hot-state ${on ? 'on' : ''}"><title>${s.name}: ${s.leads} lead${s.leads === 1 ? '' : 's'}, ${s.open} open, ${s.customers} customer${s.customers === 1 ? '' : 's'}</title><path d="${sh.d}" fill="${RAMP[k]}"></path>${when(sh.area < 140, () => html`<circle cx="${sh.x}" cy="${sh.y}" r="${s.leads ? 8 : 4.5}" fill="${RAMP[k]}" class="hot-dot"></circle>`)}</a>`; })}
+            ${d.h.states.map((s) => { const sh = SHAPES[s.name]; if (!sh) return html``; const k = step(s.leads, d.h.max); const dark = k >= 3; const big = sh.area >= 1400;
+              if (!big && !s.leads) return html``;
+              return html`<g class="hot-label" pointer-events="none">${when(big, () => html`<text x="${sh.x}" y="${sh.y - (s.leads ? 3 : -3)}" text-anchor="middle" class="hot-code" fill="${dark ? '#fff' : '#5C5C5C'}">${s.code}</text>`)}${when(s.leads, () => html`<text x="${sh.x}" y="${sh.y + (big ? 11 : 4)}" text-anchor="middle" class="hot-n ${big ? '' : 'hot-n-sm'}" fill="${dark ? '#fff' : '#181818'}">${s.leads.toLocaleString('en-IN')}</text>`)}</g>`; })}
           </svg></div>
+          <p class="xs muted" style="margin-top:8px">State outlines are simplified for the screen. Small territories are shown as dots.</p>
           ${when(d.h.unknown > 0, () => html`<p class="small" style="margin-top:10px"><b>${d.h.unknown}</b> lead${d.h.unknown === 1 ? ' is' : 's are'} not on the map because the state is not known. ${d.run ? 'Set the state for each town in the list beside the map.' : ''}</p>`)}</section>
         ${when(d.state, () => html`<section class="card" id="places"><div class="card-head"><h2>${d.state}: towns</h2><a class="small" href="${qs({ state: '' })}">Close</a></div>
           ${d.places.length ? html`<div class="table-wrap" style="margin-top:8px"><table><thead><tr><th>Town</th><th class="num">Leads</th><th class="num">Open</th><th class="num">Never called</th><th class="num">Interested</th><th class="num">Demo</th><th class="num">Passed to sales</th><th class="num">Won</th><th class="num">Customers</th></tr></thead><tbody>

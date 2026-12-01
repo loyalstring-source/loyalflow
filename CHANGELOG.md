@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.38.1 — 1 Dec 2026
+
+**Leads by state now uses the real map of India** in place of the grid of squares: every state and union territory in its true shape, shaded by number of leads, clickable for its towns. Very small territories (Chandigarh, Delhi, Puducherry, Lakshadweep and others) also get a dot so they can be seen and clicked. Jammu and Kashmir and Ladakh are drawn to their full extent. The outlines are built into LoyalFlow, so the map shows without an internet connection. Outline data: github.com/udit-001/india-maps-data, simplified for the screen.
+
 ## 1.38.0 — 1 Dec 2026
 
 **Leads by state (Sales → Pre-sales leads → Map by state).** A map of India with one square per state, darker where there are more leads; a ranked table beside it; click a state for its towns (leads, open, never called, interested, demo, passed to sales, won, customers). Filters: caller, source, dates. The state is worked out from what was typed, the PIN code, or the town; towns whose state is not known are listed and set once.

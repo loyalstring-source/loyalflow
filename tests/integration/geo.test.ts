@@ -29,6 +29,7 @@ describe('states', () => {
     const h = geo.hotspots(s.app); const st = (n: string) => h.states.find((x) => x.name === n)!; assert.equal(st('Gujarat').leads, 2); assert.equal(st('Maharashtra').leads, 2); assert.equal(h.unknown, 2); assert.deepEqual(h.unknownCities, [{ city: 'Smalltown', n: 2 }]); assert.equal(h.max, 2);
     assert.deepEqual(geo.places(s.app, 'Maharashtra').filter((p) => p.leads).map((p) => [p.city, p.leads]).sort(), [['Kolhapur', 1], ['Pune', 1]]);
     const c = await login(PRE1); const page = await (await c.get('/presales/map?state=Gujarat')).text(); assert.ok(page.includes('Gujarat: towns') && page.includes('Surat') && page.includes('State not known') && page.includes('Smalltown'));
+    const { SHAPES } = await import('../../src/modules/geo/india-shapes.ts'); assert.deepEqual(Object.keys(SHAPES).sort(), STATES.map((x) => x.name).sort(), 'every state has an outline'); assert.equal((page.match(/class="hot-state/g) || []).length, 36);
     assert.equal((await c.postJson('/presales/map/state', { city: 'Smalltown', state: 'Rajasthan' })).status, 200); assert.equal(geo.hotspots(s.app).unknown, 0); assert.equal(geo.hotspots(s.app).states.find((x) => x.name === 'Rajasthan')!.leads, 2);
     assert.equal((await (await login(SUPPORT_IC)).get('/presales/map')).status, 403);
     assert.equal(geo.hotspots(s.app, { ownerId: a.id }).total, 0, 'filters apply');

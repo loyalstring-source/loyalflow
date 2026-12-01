@@ -193,8 +193,8 @@ table th{font-weight:600;color:var(--muted);font-size:12px;letter-spacing:.01em;
 .visit .input{min-height:42px;font-size:15px}
 
 /* ---------- Places: hotspot map, trail, near me ---------- */
-.hot-wrap{max-width:620px;margin:12px auto 0}.hot-map{width:100%;height:auto;display:block}.hot-tile{cursor:pointer}.hot-tile:hover rect,.hot-tile:focus rect{stroke:#181818;stroke-width:2}
-.hot-code{font:600 11px var(--font)}.hot-n{font:700 15px var(--font);font-variant-numeric:tabular-nums}
+.hot-wrap{max-width:640px;margin:12px auto 0}.hot-map{width:100%;height:auto;display:block}.hot-state{cursor:pointer}.hot-state path,.hot-state .hot-dot{stroke:#fff;stroke-width:1;stroke-linejoin:round;transition:stroke .12s}.hot-state:hover path,.hot-state:focus path,.hot-state:hover .hot-dot{stroke:#181818;stroke-width:1.6}.hot-state.on path,.hot-state.on .hot-dot{stroke:#181818;stroke-width:2.2}.hot-state path[fill="#EEF4FB"]{stroke:#C9D3DF;stroke-width:.7}
+.hot-code{font:600 9.5px var(--font);letter-spacing:.02em}.hot-n{font:700 14px var(--font);font-variant-numeric:tabular-nums}.hot-n-sm{font-size:10px}
 .hot-legend{display:inline-flex;align-items:center;gap:3px}.hot-legend i{width:18px;height:10px;border-radius:2px;display:inline-block}.hot-legend span{margin:0 4px}
 .geo-map{height:420px;width:100%;background:var(--soft)}.geo-map-sm{height:260px}
 .track-note{border-left:4px solid var(--accent);margin-bottom:14px}
