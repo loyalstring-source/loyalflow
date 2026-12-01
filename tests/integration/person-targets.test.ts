@@ -49,24 +49,21 @@ describe('targets for each person', () => {
   });
 });
 
-describe('target against collected: day, week, month and three months', () => {
-  test('the monthly target is spread over working days, and each period shows what the person collected', async () => {
-    const { periodBoard } = await import('../../src/modules/brief/people-targets.ts'); const { workingDays } = await import('../../src/modules/brief/service.ts');
-    const b = emp(s.app, BDM); const coo = emp(s.app, COO); const today = localDateString(new Date());
-    s.app.db.run('DELETE FROM person_targets'); savePersonTargets(s.app, coo, month, { [`p:collections:${b.id}`]: '440000' });
-    const row = periodBoard(s.app, 'collections').find((r) => r.id === b.id)!; const days = workingDays(s.app, `${month}-01`, `${month}-31`);
-    assert.equal(row.cells[2].target, 440000); assert.equal(row.cells[3].target, 440000, 'earlier months had no target, so they add nothing');
-    assert.equal(row.cells[0].target, workingDays(s.app, today, today) ? Math.round(440000 / days) : 0);
-    assert.ok(row.cells[1].target! >= row.cells[0].target! && row.cells[1].target! <= Math.round((440000 / days) * 7) + 1);
-    assert.equal(row.cells[0].actual, 75000); assert.equal(row.cells[2].actual, 75000); assert.ok(row.cells[3].actual >= 75000);
-    const other = periodBoard(s.app, 'collections').find((r) => r.id !== b.id)!; assert.equal(other.cells[0].target, null); assert.equal(other.cells[2].target, null);
-    // Last month's target counts towards the three months once it is set.
-    savePersonTargets(s.app, coo, addMonths(month, -1), { [`p:collections:${b.id}`]: '300000' });
-    assert.equal(periodBoard(s.app, 'collections').find((r) => r.id === b.id)!.cells[3].target, 740000);
+describe('target against collected', () => {
+  test('the target is for the month only; day, week and three months show what was collected', async () => {
+    const { periodBoard } = await import('../../src/modules/brief/people-targets.ts');
+    const b = emp(s.app, BDM); const coo = emp(s.app, COO); const db = s.app.db; const at = new Date().toISOString();
+    db.run('DELETE FROM person_targets'); savePersonTargets(s.app, coo, month, { [`p:collections:${b.id}`]: '440000' });
+    db.run("INSERT INTO dsr_items (id, department_id, day, employee_id, kind, title, amount_actual, created_by, created_at, updated_at) VALUES ('PTX2', ?, ?, ?, 'collection', 'Old invoice', 40000, ?, ?, ?)", [b.department_id, `${addMonths(month, -1)}-15`, b.id, b.id, at, at]);
+    db.run("INSERT INTO dsr_items (id, department_id, day, employee_id, kind, title, amount_actual, created_by, created_at, updated_at) VALUES ('PTX3', ?, ?, ?, 'collection', 'Too old', 99000, ?, ?, ?)", [b.department_id, `${addMonths(month, -3)}-15`, b.id, b.id, at, at]);
+    const row = periodBoard(s.app, 'collections').find((r) => r.id === b.id)!;
+    assert.equal(row.target, 440000); assert.equal(row.today, 75000); assert.equal(row.month, 75000); assert.ok(row.week >= 75000); assert.equal(row.quarter, 115000);
+    assert.deepEqual(Object.keys(row).sort(), ['id', 'month', 'name', 'quarter', 'target', 'today', 'week']);
+    assert.equal(periodBoard(s.app, 'collections').find((r) => r.id !== b.id)!.target, null);
   });
   test('the report opens for Sales, as a page and as Excel, and a salesperson sees only their own line', async () => {
     const c = new Client(s.base); await c.login(COO); const page = await (await c.get('/reports/sales-target-collected')).text();
-    assert.match(page, /Target against collected, by person/); assert.match(page, /Today: target/); assert.match(page, /Last 3 months: collected/); assert.match(page, /spread evenly/);
+    assert.match(page, /Target against collected, by person/); assert.match(page, /Collected today/); assert.match(page, /Collected this week/); assert.match(page, /Target for the month/); assert.match(page, /Collected in the last 3 months/); assert.ok(!/Today: target|This week: target/.test(page)); assert.match(page, /for the month only/);
     assert.equal((await c.get('/reports/sales-target-collected.xlsx')).status, 200); assert.ok((await c.get('/reports/sales-target-won')).status >= 400);
     const p = new Client(s.base); await p.login(BDM); const mine = await (await p.get('/reports/sales-target-collected')).text(); const me = emp(s.app, BDM); const head = emp(s.app, SALES_HEAD);
     assert.ok(mine.includes(`/people/${me.id}`)); assert.ok(!mine.includes(`/people/${head.id}"`));

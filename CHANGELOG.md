@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.43.1 — 1 Dec 2026
+
+- **Target against collected, by person**: the target is now shown for the month only. Today, this week and the last three months show what was collected, with no target beside them. A new column shows what is still to collect in the month.
+
 ## 1.43.0 — 1 Dec 2026
 
 - **Sales report: Target against collected, by person.** One line per salesperson with target, collected and percentage for today, this week, this month and the last three months, a total line, a chart, and Excel download. Under Sales → Reports, and linked from Home and the Targets page.

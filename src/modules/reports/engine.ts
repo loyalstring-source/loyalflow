@@ -14,7 +14,7 @@ import { STAGES as HIRE_STAGES, STAGE_LABEL as HIRE_LABEL } from '../hr/recruiti
 import { RATINGS } from '../hr/appraisal.ts';
 import * as lists from '../../lib/lists.ts';
 import { dailyLog } from '../presales/daily.ts';
-import { periodBoard, PERIODS } from '../brief/people-targets.ts';
+import { periodBoard } from '../brief/people-targets.ts';
 import { localDateString, addDays, fiscalYear } from '../../lib/time.ts';
 
 export type Fmt = 'text' | 'int' | 'money' | 'pct' | 'num' | 'date' | 'link';
@@ -182,19 +182,17 @@ export const REPORTS: ReportDef[] = [
         totals: ['Total', sum(rows, 1), sum(rows, 2), sum(dated, 3), sum(dated, 4)], chart: dated.length ? { title: 'Weighted forecast by month', labels: dated.map((r) => String(r[0])), values: dated.map((r) => Number(r[3])) } : undefined,
         note: `Weighted value multiplies each deal by the chance for its stage (set in Lists and options). ${undated ? `${undated} open deal${undated === 1 ? ' has' : 's have'} no expected close date, so ${undated === 1 ? 'it is' : 'they are'} left out of the weighted forecast: open the deal and set the date.` : 'Every open deal has an expected close date.'}` };
     } },
-  ...([['sales-target-collected', 'collections', 'Target against collected, by person', 'Collected', 'Each salesperson\'s collection target against the money they recorded as received: today, this week, this month and the last three months.'],] as const).map(([key, measure, title, word, about]): ReportDef => ({
-    key, module: 'sales', title, about, filters: ['person'], noRange: true, allowed: sales,
+  { key: 'sales-target-collected', module: 'sales', title: 'Target against collected, by person', about: 'Each salesperson\'s monthly collection target against what they collected this month, with today, this week and the last three months beside it.', filters: ['person'], noRange: true, allowed: sales,
     run(app, c) {
-      const board = periodBoard(app, measure).filter((r) => (!c.people || c.people.has(r.id)) && (!c.personId || r.id === c.personId));
-      const pc = (x: { target: number | null; actual: number }): number | null => (x.target ? Math.round((x.actual / x.target) * 1000) / 10 : null);
-      const rows = board.map((r): Cell[] => [{ text: r.name, href: `/people/${r.id}` }, ...r.cells.flatMap((x): Cell[] => [x.target, Math.round(x.actual), pc(x)])]);
-      const tot = PERIODS.map((_, i) => ({ target: board.some((r) => r.cells[i].target != null) ? board.reduce((n, r) => n + (r.cells[i].target || 0), 0) : null, actual: board.reduce((n, r) => n + r.cells[i].actual, 0) }));
-      const none = board.filter((r) => r.cells[2].target == null).length;
-      return { columns: [{ header: 'Person', width: 26 }, ...PERIODS.flatMap((p): Column[] => [{ header: `${p}: target`, fmt: 'money' }, { header: `${p}: ${word.toLowerCase()}`, fmt: 'money' }, { header: `${p}: %`, fmt: 'pct' }])], rows,
-        totals: ['Total', ...tot.flatMap((x): Cell[] => [x.target, Math.round(x.actual), pc(x)])],
-        chart: board.length ? { title: `${word} this month`, unit: '₹', labels: board.map((r) => r.name.split(' ')[0]), values: board.map((r) => Math.round(r.cells[2].actual)) } : undefined,
-        note: `The monthly target set for each person on the Targets page is spread evenly over the month's working days: today's target is one day's share, and this week's is the share for the working days from Monday to Sunday. The last three months is this month and the two before it; a month with no target adds nothing to the target. ${none ? `${none} ${none === 1 ? 'person has' : 'people have'} no target this month, so no target or percentage is shown for them.` : 'Everyone has a target this month.'}${measure === 'collections' ? ' Collected is what each person recorded as received in the Sales daily review.' : ' Won is the value of deals the person owns that were won, after discount.'}` };
-    } })),
+      const board = periodBoard(app, 'collections').filter((r) => (!c.people || c.people.has(r.id)) && (!c.personId || r.id === c.personId));
+      const pc = (got: number, target: number | null): number | null => (target ? Math.round((got / target) * 1000) / 10 : null);
+      const rows = board.map((r): Cell[] => [{ text: r.name, href: `/people/${r.id}` }, Math.round(r.today), Math.round(r.week), r.target, Math.round(r.month), pc(r.month, r.target), r.target == null ? null : Math.max(0, Math.round(r.target - r.month)), Math.round(r.quarter)]);
+      const tgt = board.some((r) => r.target != null) ? board.reduce((n, r) => n + (r.target || 0), 0) : null; const got = board.filter((r) => r.target != null).reduce((n, r) => n + r.month, 0); const none = board.filter((r) => r.target == null).length;
+      return { columns: [{ header: 'Person', width: 26 }, { header: 'Collected today', fmt: 'money' }, { header: 'Collected this week', fmt: 'money' }, { header: 'Target for the month', fmt: 'money' }, { header: 'Collected this month', fmt: 'money' }, { header: '% of target', fmt: 'pct' }, { header: 'Still to collect', fmt: 'money' }, { header: 'Collected in the last 3 months', fmt: 'money' }], rows,
+        totals: ['Total', sum(rows, 1), sum(rows, 2), tgt, sum(rows, 4), pc(got, tgt), tgt == null ? null : sum(rows, 6), sum(rows, 7)],
+        chart: board.length ? { title: 'Collected this month', unit: '₹', labels: board.map((r) => r.name.split(' ')[0]), values: board.map((r) => Math.round(r.month)) } : undefined,
+        note: `The target is for the month only, as set for each person on the Targets page. There is no target for a day, a week or three months: those columns show only what was collected. This week runs from Monday to today; the last three months is this month and the two before it. Collected is what each person recorded as received in the Sales daily review. ${none ? `${none} ${none === 1 ? 'person has' : 'people have'} no target this month, so no percentage is shown for them, and the total percentage counts only people who have a target.` : 'Everyone has a target this month.'}` };
+    } },
   { key: 'sales-sources', module: 'sales', title: 'Where deals come from', about: 'Deals created in the period by source, and how many of them were won.', filters: ['department', 'person'], allowed: sales,
     run(app, c) {
       const p: Params = [c.from, c.to]; const w = who(c, 'd.owner_id', p);
