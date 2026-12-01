@@ -16,7 +16,7 @@ import { getSetting } from '../../lib/settings.ts';
 
 export type Kind = 'reimbursement' | 'advance' | 'settlement' | 'vendor' | 'petty';
 export const KIND_LABEL: Record<Kind, string> = { reimbursement: 'Reimbursement', advance: 'Advance', settlement: 'Advance settlement', vendor: 'Vendor bill', petty: 'Petty cash' };
-export const PAY_MODES = ['Bank transfer', 'UPI', 'Cash', 'Cheque'];
+export const PAY_MODES = ['Bank transfer', 'UPI', 'Card', 'Cash', 'Cheque'];
 export type EntryType = 'claim_approved' | 'claim_paid' | 'advance_paid' | 'settlement_approved' | 'advance_returned' | 'excess_paid' | 'vendor_bill' | 'vendor_paid' | 'petty_topup' | 'petty_spend';
 export type Party = 'employee' | 'vendor' | 'petty';
 export const ENTRY_LABEL: Record<EntryType, string> = { claim_approved: 'Expense approved', claim_paid: 'Reimbursement paid', advance_paid: 'Advance given', settlement_approved: 'Bills accepted against advance', advance_returned: 'Unspent advance returned', excess_paid: 'Spent above advance, paid', vendor_bill: 'Vendor bill approved', vendor_paid: 'Vendor paid', petty_topup: 'Cash added to petty cash', petty_spend: 'Paid from petty cash' };
@@ -203,8 +203,8 @@ export const TRAVEL_CATEGORIES = ['Travel', 'Fuel'];
 /** A request counts as travel when its category is a travel one, or when it was raised for a travel plan. */
 export function isTravel(category: string, tripId?: string | null): boolean { return !!tripId || TRAVEL_CATEGORIES.some((c) => c.toLowerCase() === category.trim().toLowerCase()); }
 const DEFAULT_VERIFIER = 'LS038';
-/** Only the sales team's travel money is checked by the verifier. Everyone else's goes straight to the COO or CEO. */
-export const VERIFIED_TEAMS = ['SAL'];
+/** Travel money from Sales, Support and Pre-sales is checked by the verifier. Everyone else's goes straight to the COO or CEO. */
+export const VERIFIED_TEAMS = ['SAL', 'SUP', 'PRE'];
 export function needsVerifier(app: App, requester: Employee): boolean { const code = app.db.get<{ code: string }>('SELECT code FROM departments WHERE id = ?', [requester.department_id])?.code || ''; return VERIFIED_TEAMS.includes(code) && !!travelVerifier(app) && travelVerifier(app) !== requester.id; }
 /** The person who checks travel requests before they go for approval. Empty when nobody is set or the person has left. */
 export function travelVerifier(app: App): string {
@@ -398,6 +398,25 @@ export function addVendorBill(app: App, actor: Employee, input: VendorBill): Cla
       [id, actor.id, category, round2(amount), description, 'pending', new Date().toISOString(), 'vendor', date, dept, b.vendor, b.gstin, b.billNo, b.gst]);
     const task = requestApproval(app, actor, 'expense', amount, `Vendor bill: ${inr(amount)} ${b.vendor} · ${category}`, description, { expenseId: id }, `/money/${id}`);
     app.db.run('UPDATE expenses SET task_id = ? WHERE id = ?', [task.id, id]);
+  });
+  if (input.doc) addDoc(app, actor, id, 'bill', input.doc, input.docName || 'bill.jpg');
+  return getClaim(app, id)!;
+}
+
+/**
+ * A payment to a supplier that needs no approval each time because it was agreed once (a subscription, the tea bill).
+ * It is entered as already paid, and goes in the ledger as the bill and its payment on the same day.
+ */
+export function recordStandingPayment(app: App, actor: Employee, input: { recurringId: string; name: string; vendor: string; category: string; departmentId: string | null; amount: number; date: string; mode: string; ref: string; note: string; doc?: string; docName?: string }): Claim {
+  if (!isAccounts(app, actor)) throw new HttpError(403, 'Payments are recorded by Accounts.');
+  const d = payDetails({ date: input.date, mode: input.mode, ref: input.ref }); const amount = round2(Number(input.amount)); if (!(amount > 0)) throw new HttpError(400, 'Enter the amount paid.');
+  const id = app.db.nextId('E'); const dept = input.departmentId && app.db.get('SELECT 1 AS x FROM departments WHERE id = ?', [input.departmentId]) ? input.departmentId : actor.department_id;
+  app.db.transaction(() => {
+    app.db.run('INSERT INTO expenses (id, employee_id, category, amount, description, status, created_at, kind, expense_date, department_id, vendor_name, paid_at, paid_by, pay_mode, pay_ref, recurring_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [id, actor.id, input.category || 'Other', amount, `${input.name}${input.note ? ` · ${input.note}` : ''}`.slice(0, 1000), 'paid', new Date().toISOString(), 'vendor', d.date, dept, input.vendor || input.name, `${d.date}T06:30:00.000Z`, actor.id, d.mode, d.ref, input.recurringId]);
+    post(app, actor, { id, employee_id: actor.id }, 'vendor_bill', amount, { date: d.date, note: `${input.name} (repeating)` });
+    post(app, actor, { id, employee_id: actor.id }, 'vendor_paid', amount, { date: d.date, mode: d.mode, ref: d.ref, note: input.name });
+    audit(app.db, { entity: 'expense', entityId: id, action: 'standing_payment', actorId: actor.id, after: { amount, name: input.name, recurringId: input.recurringId } });
   });
   if (input.doc) addDoc(app, actor, id, 'bill', input.doc, input.docName || 'bill.jpg');
   return getClaim(app, id)!;

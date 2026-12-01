@@ -8,8 +8,10 @@ import { submitClaim, requireClaim, getClaim, listDocs, addDoc, readDoc, markPai
   addVendorBill, pettyBalance, pettyTopUp, pettySpend, pettyRecent, months, closeMonth, reopenMonth, markPosted, booksExport, limits, saveLimits, moneySettings, saveMoneySettings, travelVerifier, saveTravelVerifier, needsVerifier } from '../modules/money/service.ts';
 import { budgetFor } from '../modules/ops/service.ts';
 import { getTrip } from '../modules/geo/trips.ts';
+import * as rec from '../modules/money/recurring.ts';
 import { getReport } from '../modules/reports/engine.ts';
 import { listDeals } from '../modules/sales/service.ts';
+import { recurringPage, recurringDetailPage, recurringModal, recurringPayModal } from '../ui/pages/money.ts';
 import { myMoneyPage, newClaimModal, claimPage, payModal, accountsPage, ledgerPage, vendorModal, pettyModal, moneySettingsModal } from '../ui/pages/money.ts';
 import { listDepartments } from '../modules/people/model.ts';
 import * as lists from '../lib/lists.ts';
@@ -37,7 +39,7 @@ export function register(r: Router<Employee>, app: App): void {
     const people = wide ? listEmployees(app.db, { status: 'active' }).filter((e) => allowed(e.id)).map((e) => ({ id: e.id, full_name: e.full_name })) : [];
     const entries = ledger(app, { employeeId: personId || undefined, people: acc ? null : scope.people }).reverse().slice(0, 500);
     const name = personId ? (personId === me.id ? me.full_name : people.find((p) => p.id === personId)?.full_name || personId) : '';
-    return htmlResponse(ledgerPage(v, { entries, person: personId ? { id: personId, name } : null, balance: personId ? balanceOf(app, personId) : 0, balances: personId ? [] : balances(app).filter((b) => allowed(b.id)), people, accounts: acc, wide, canExport: !!getReport('fin-ledger')?.allowed(app, me) }));
+    return htmlResponse(ledgerPage(v, { entries, person: personId ? { id: personId, name } : null, balance: personId ? balanceOf(app, personId) : 0, balances: personId ? [] : balances(app).filter((b) => allowed(b.id)), people, accounts: acc, wide, vendor: acc && !personId ? ledger(app, { party: 'vendor' }).reverse().slice(0, 300) : [], canExport: !!getReport('fin-ledger')?.allowed(app, me) }));
   });
   // ----- Accounts only: vendor bills, petty cash, limits, month close and the file for Zoho Books -----
   const accountsOnly = (ctx: Parameters<Parameters<typeof r.get>[1]>[0]): Employee => { const me = user(ctx); if (!isAccounts(app, me)) throw new HttpError(403, 'This is for the Accounts team.'); return me; };
@@ -83,6 +85,21 @@ export function register(r: Router<Employee>, app: App): void {
     const d = addDoc(app, me, ctx.params.id, str(b, 'kind'), str(b, 'doc'), str(b, 'docName') || 'document.jpg');
     return done(ctx, { reload: true, toast: { title: 'Document attached', body: d.file_name, kind: 'success' } });
   });
+  // ----- renewals and repeating payments (Accounts and executives) -----
+  const recurData = (v: ReturnType<typeof view>, r: rec.Recurring | null) => ({ r, cats: lists.options('finance.expenseCategories').map((o) => o.value), depts: depts(), people: listEmployees(app.db, { status: 'active' }).map((e) => ({ id: e.id, full_name: e.full_name })), today: localDateString(new Date()) });
+  const recInput = (b: Record<string, unknown>): rec.RecurringInput => ({ name: str(b, 'name'), vendor: str(b, 'vendor'), category: str(b, 'category'), departmentId: str(b, 'departmentId'), amount: num(b, 'amount'), frequency: str(b, 'frequency'), nextDue: str(b, 'nextDue'), remindDays: num(b, 'remindDays') ?? undefined, payMode: str(b, 'payMode'), paidFrom: str(b, 'paidFrom'), ownerId: str(b, 'ownerId'), notes: str(b, 'notes') });
+  const wrap = async (ctx: Parameters<Parameters<typeof r.get>[1]>[0], fn: () => unknown | Promise<unknown>) => { try { return await fn() as ReturnType<typeof done>; } catch (e) { if (e instanceof HttpError) return fail(ctx, e.status, e.message); throw e; } };
+  r.get('/money/recurring', (ctx) => { accountsOnly(ctx); const v = view(ctx); const list = rec.listRecurring(app, { all: true }); return htmlResponse(recurringPage(v, { list, monthly: rec.monthlyTotal(list), today: localDateString(new Date()) })); });
+  r.get('/money/recurring/new', (ctx) => { accountsOnly(ctx); return htmlResponse(recurringModal(view(ctx), recurData(view(ctx), null))); });
+  r.post('/money/recurring', async (ctx) => wrap(ctx, async () => { const x = rec.addRecurring(app, accountsOnly(ctx), recInput(await ctx.body())); return done(ctx, { reload: true, toast: { title: 'Added', body: `${x.name}, next due ${x.next_due}`, kind: 'success' } }); }));
+  r.get('/money/recurring/:id', (ctx) => { accountsOnly(ctx); const x = rec.getRecurring(app, ctx.params.id); if (!x) throw new HttpError(404, 'That repeating payment is not on record.'); return htmlResponse(recurringDetailPage(view(ctx), x, rec.paymentsOf(app, x.id))); });
+  r.get('/money/recurring/:id/edit', (ctx) => { accountsOnly(ctx); const x = rec.getRecurring(app, ctx.params.id); if (!x) throw new HttpError(404, 'That repeating payment is not on record.'); return htmlResponse(recurringModal(view(ctx), recurData(view(ctx), x))); });
+  r.post('/money/recurring/:id/edit', async (ctx) => wrap(ctx, async () => { rec.editRecurring(app, accountsOnly(ctx), ctx.params.id, recInput(await ctx.body())); return done(ctx, { reload: true, toast: { title: 'Saved', kind: 'success' } }); }));
+  r.get('/money/recurring/:id/pay', (ctx) => { accountsOnly(ctx); const x = rec.getRecurring(app, ctx.params.id); if (!x) throw new HttpError(404, 'That repeating payment is not on record.'); return htmlResponse(recurringPayModal(view(ctx), x, localDateString(new Date()))); });
+  r.post('/money/recurring/:id/pay', async (ctx) => wrap(ctx, async () => { const b = await ctx.body(); const out = rec.payRecurring(app, accountsOnly(ctx), ctx.params.id, { amount: num(b, 'amount') ?? undefined, date: str(b, 'date'), mode: str(b, 'mode'), ref: str(b, 'ref'), note: str(b, 'note'), doc: str(b, 'doc') || undefined, docName: str(b, 'docName') || undefined }); return done(ctx, { reload: true, toast: { title: 'Payment recorded', body: `${out.r.name}: in the ledger. Next due ${out.r.next_due}.`, kind: 'success' } }); }));
+  r.post('/money/recurring/:id/stop', async (ctx) => wrap(ctx, async () => { const b = await ctx.body(); rec.setStatus(app, accountsOnly(ctx), ctx.params.id, 'stopped', str(b, 'reason') || str(b, 'note')); return done(ctx, { reload: true, toast: { title: 'Stopped', kind: 'info' } }); }));
+  r.post('/money/recurring/:id/start', async (ctx) => wrap(ctx, () => { rec.setStatus(app, accountsOnly(ctx), ctx.params.id, 'active'); return done(ctx, { reload: true, toast: { title: 'Started again', body: 'Check the next due date.', kind: 'success' } }); }));
+
   r.get('/money/:id', (ctx) => {
     const v = view(ctx); const c = requireClaim(app, v.user, ctx.params.id);
     return htmlResponse(claimPage(v, { c, docs: listDocs(app, c.id), entries: entriesOf(app, c.id), state: c.kind === 'advance' && ['paid', 'settled'].includes(c.status) ? advanceState(app, c.id) : null,

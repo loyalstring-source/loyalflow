@@ -1496,5 +1496,17 @@ CREATE INDEX idx_trips_person ON trips (employee_id, from_date);
 CREATE TABLE trip_stops (id INTEGER PRIMARY KEY AUTOINCREMENT, trip_id TEXT NOT NULL REFERENCES trips(id), position INTEGER NOT NULL, city TEXT NOT NULL, state TEXT NOT NULL DEFAULT '', from_date TEXT NOT NULL, to_date TEXT NOT NULL, lat REAL, lng REAL);
 CREATE INDEX idx_trip_stops_trip ON trip_stops (trip_id);
 `
+  },
+  {
+    id: '0033_recurring_payments',
+    sql: `
+-- Payments that come round again: subscriptions, rent, the tea bill. Each has the date it is next due.
+CREATE TABLE recurring_payments (id TEXT PRIMARY KEY, name TEXT NOT NULL, vendor TEXT NOT NULL DEFAULT '', category TEXT NOT NULL DEFAULT 'Other', department_id TEXT, amount REAL NOT NULL, frequency TEXT NOT NULL DEFAULT 'monthly',
+  next_due TEXT NOT NULL, anchor_day INTEGER NOT NULL DEFAULT 1, remind_days INTEGER NOT NULL DEFAULT 3, pay_mode TEXT NOT NULL DEFAULT '', paid_from TEXT NOT NULL DEFAULT '', owner_id TEXT, notes TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'active', last_paid_on TEXT, last_amount REAL, created_by TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE INDEX idx_recurring_due ON recurring_payments (status, next_due);
+ALTER TABLE expenses ADD COLUMN recurring_id TEXT;
+CREATE INDEX idx_expenses_recurring ON expenses (recurring_id);
+`
   }
 ];

@@ -13,6 +13,7 @@ import { overdueReminders } from './modules/hr/hire-plus.ts';
 import { morningSummary, idleNudges } from './modules/nudges/service.ts';
 import { googleKey, googleLookup, fillFromPins, fillStates } from './modules/geo/service.ts';
 import { claim } from './modules/nudges/service.ts';
+import { recurringReminders } from './modules/money/recurring.ts';
 import { toLocal, weekLabelShort, isoWeek } from './lib/time.ts';
 
 export interface JobResult { job: string; detail: string; at: string }
@@ -80,7 +81,7 @@ export function jobDigest(app: App, now = new Date()): JobResult {
 export function createScheduler(app: App, log: (msg: string) => void): { start(): void; stop(): void; tick(now?: Date): void } {
   let timer: ReturnType<typeof setInterval> | null = null;
   let lastSnapshot = 0, lastSopDay = '', lastBackupDay = '', lastDigestWeek = '', lastEscalation = 0, lastAssess = 0, assessBusy = false, lastMoneyDay = '';
-  const quiet = new Set(['morning', 'idle', 'idle-lead']);
+  const quiet = new Set(['morning', 'idle', 'idle-lead', 'renewals']);
   const safe = (name: string, fn: () => JobResult) => { try { const r = fn(); if (name !== 'sla' && !(quiet.has(name) && /^0 /.test(r.detail))) log(`job ${r.job}: ${r.detail}`); } catch (e) { log(`job ${name} failed: ${(e as Error).message}`); } };
   const tick = (now = new Date()) => {
     const local = toLocal(now);
@@ -101,6 +102,8 @@ export function createScheduler(app: App, log: (msg: string) => void): { start()
     if (local.minuteOfDay >= 570 && local.minuteOfDay < 720) safe('morning', () => record('morning', `${morningSummary(app, now)} morning summaries`));
     if (local.minuteOfDay >= 660 && local.minuteOfDay < 780) safe('idle', () => record('idle', `${idleNudges(app, now, 'self')} reminders`));
     if (local.minuteOfDay >= 705 && local.minuteOfDay < 780) safe('idle-lead', () => record('idle-lead', `${idleNudges(app, now, 'lead')} lead reminders`));
+    // Renewals: from nine in the morning, tell Accounts what is due soon, due today or late. Each reminder goes once.
+    if (local.hh >= 9 && local.hh < 19) safe('renewals', () => record('renewals', `${recurringReminders(app, now)} renewal reminders`));
     // Early morning: work out states and PIN positions for new records, and ask Google for up to 300 addresses when a key is set.
     if (local.hh === 3 && claim(app, `geo:${day}`)) { safe('places', () => record('places', `${fillStates(app)} states, ${fillFromPins(app)} PIN positions`)); if (googleKey()) googleLookup(app, 300).then((r) => log(`job google lookup: ${r.found} of ${r.looked} found${r.stopped ? `; ${r.stopped}` : ''}`)).catch((e) => log(`job google lookup failed: ${(e as Error).message}`)); }
     if (lastBackupDay !== day && local.hh === 2) { lastBackupDay = day; safe('backup', () => jobBackup(app)); }

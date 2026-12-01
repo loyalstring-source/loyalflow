@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.40.0 — 1 Dec 2026
+
+- **Renewals and repeating payments** (Expenses → Renewals, for Accounts, the COO and the CEO). Add anything paid again and again: ChatGPT, Claude, hosting, internet, office tea, water. Each has an amount, how often (week, month, 3 months, 6 months, year), the date it is next due, how it is usually paid, and who uses it.
+- The page shows what is late, due today and due soon, and the cost of an average month.
+- **Record payment** writes the bill and its payment in the ledger and moves the due date on to the next round. The amount can be changed when the price was different that time. An invoice can be attached.
+- Accounts (and the person who uses it) are reminded a few days before, on the day, and every week while it stays unpaid.
+- A renewal can be stopped with a reason and started again. Each one keeps its history of payments.
+- The Ledger page now shows **Vendor bills and renewals** to Accounts, below the people entries.
+- Travel and fuel requests from **Support and Pre-sales**, as well as Sales, are now checked by the verifier before the COO or CEO approves. Other teams go straight to the COO or CEO.
+- Card added as a way of paying.
+
 ## 1.39.1 — 1 Dec 2026
 
 Travel money: the verifier (Rudrat Kumar Dey) now checks only the **Sales** team's requests. Travel and fuel requests from every other team go straight to the COO or the CEO for approval. The final approval is by the COO or CEO in every case, as before.

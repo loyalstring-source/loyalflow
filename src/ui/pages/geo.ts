@@ -111,7 +111,7 @@ export function tripsPage(v: View, d: { mine: Trip[]; team: Trip[]; canPlan: boo
     actions: html`${when(d.team.length || !d.canPlan, () => button('Field team map', { href: '/track' }))}${when(d.canPlan, () => button('Plan a trip', { modal: '/trips/new', kind: 'primary', icon: 'plus' }))}`,
     body: html`${when(d.canPlan, () => html`<section class="card"><h2>My plans</h2>${d.mine.length ? html`<ul class="list trips">${d.mine.map((t) => tripCard(t, d.today, { own: true }))}</ul>` : html`<p class="small muted" style="margin-top:8px">You have no travel plans. Press “Plan a trip” before your next journey.</p>`}</section>`)}
       ${when(d.team.length || !d.canPlan, () => html`<section class="card"><div class="card-head"><h2>My team, next 60 days</h2><b class="num">${d.team.length}</b></div>${d.team.length ? html`<ul class="list trips">${d.team.map((t) => tripCard(t, d.today, { own: false }))}</ul>` : html`<p class="small muted" style="margin-top:8px">Nobody in your team has a trip planned.</p>`}</section>`)}
-      <p class="xs muted">Travel and fuel money is approved by the COO or the CEO. For the sales team it is checked by the verifier first.</p>` });
+      <p class="xs muted">Travel and fuel money is approved by the COO or the CEO. Requests from Sales, Support and Pre-sales are checked by the verifier first.</p>` });
 }
 export function tripModal(today: string, cities: string[]): Raw {
   return modal({ title: 'Plan a trip', body: html`<form class="form" data-ajax action="/trips">

@@ -17,6 +17,14 @@ const PAYERS = ['Kalyani Jewellers', 'Shree Gold House', 'Omkar Ornaments', 'Tan
 
 export function seedDemoExtras(app: App, now = new Date()): void {
   try { seedDemoLeads(app, now); } catch (e) { console.error(`sample leads skipped: ${(e as Error).message}`); }
+  // Sample renewals for the demo only: the real ones are entered by Accounts.
+  try {
+    if (!app.db.get('SELECT id FROM recurring_payments LIMIT 1')) {
+      const day = (n: number) => localDateString(new Date(now.getTime() + n * 86_400_000)); const at = now.toISOString(); const it = app.db.get<{ id: string }>("SELECT id FROM departments WHERE code = 'DEV'")?.id ?? null;
+      const rows: [string, string, string, number, string, number, string, string, string | null][] = [['ChatGPT Team', 'OpenAI', 'Software', 10400, 'monthly', 2, 'Card', 'Company card ending 4321', it], ['Claude Team', 'Anthropic', 'Software', 12600, 'monthly', 9, 'Card', 'Company card ending 4321', it], ['Office tea and snacks', 'Sai Tea Stall', 'Office', 4200, 'monthly', 0, 'Cash', 'Petty cash', null], ['Internet (office)', 'Airtel', 'Office', 2360, 'monthly', -3, 'Bank transfer', 'HDFC current account', null], ['Hosting', 'Hostinger', 'Software', 14990, 'yearly', 142, 'Card', 'Company card ending 4321', it], ['Drinking water', 'Bisleri dealer', 'Office', 900, 'weekly', 4, 'Cash', 'Petty cash', null]];
+      for (const [name, vendor, category, amount, freq, due, mode, from, dept] of rows) { const nd = day(due); app.db.run('INSERT INTO recurring_payments (id, name, vendor, category, department_id, amount, frequency, next_due, anchor_day, remind_days, pay_mode, paid_from, notes, status, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 3, ?, ?, ?, ?, ?, ?, ?)', [app.db.nextId('RP'), name, vendor, category, dept, amount, freq, nd, Number(nd.slice(8, 10)), mode, from, '', 'active', 'LS002', at, at]); }
+    }
+  } catch (e) { console.error(`sample renewals skipped: ${(e as Error).message}`); }
   const { db } = app;
   // Automated tests check people in themselves, so today's sample check-ins are left out for them.
   const fillToday = app.cfg.databasePath !== ':memory:' && process.env.LOYALFLOW_DEMO_FILL_TODAY !== '0'; const rand = rng(20261124); const pick = <T>(xs: T[]): T => xs[Math.floor(rand() * xs.length)];
