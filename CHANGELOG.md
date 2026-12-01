@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.38.0 — 1 Dec 2026
+
+**Leads by state (Sales → Pre-sales leads → Map by state).** A map of India with one square per state, darker where there are more leads; a ranked table beside it; click a state for its towns (leads, open, never called, interested, demo, passed to sales, won, customers). Filters: caller, source, dates. The state is worked out from what was typed, the PIN code, or the town; towns whose state is not known are listed and set once.
+
+**Where field staff were (Home → Field team / My trail).** For Sales and Support (the leadership can change the teams): the position is recorded at check-in, at each visit, at check-out, and every few minutes while LoyalFlow is open on the phone between check-in and check-out. Each person is shown a notice first and sees their own trail. Managers see their own people; executives see everyone. Any past day can be opened: positions in order with times, the shop or town, the distance, a map, and the month's days in a list. Executives are never tracked; nothing is recorded after check-out.
+
+**Near me (Home → Near me, and on the phone home page).** Reads the phone's position and lists customers, the person's open deals and leads within 2 to 50 km, nearest first, with Call and Directions. Records in the same town with no position yet are listed separately. Support staff see customers and their open tickets.
+
+**Positions.** A shop's exact position is saved whenever someone saves a visit there, or ticks "I am at this customer's place now". A PIN list gives the middle of the PIN area: upload a small list on the Map page, or the developer puts India Post's full list on the server as `pincodes.csv` in the data folder. With `GOOGLE_MAPS_KEY` set on the server, Google's address lookup fills street-level positions (button for the next 100, and up to 300 each night). A better position is never replaced by a rougher one.
+
+**Customers** now have Area, State, PIN code and a position (Customer page → Place).
+
+Maps use OpenStreetMap tiles loaded in the browser; where they cannot load, the lists carry everything.
+
+Database: migration `0031_geo`.
+
 ## 1.37.0 — 1 Dec 2026
 
 **Pre-sales daily activity log (Sales → Reports → "Pre-sales: daily activity log").** The sheet the team kept by hand in Excel, one line per person per day: Calls made, Potential clients, Details shared, Appointments booked, Deals closed, Status, Notes. LoyalFlow now fills it from what callers record on leads (calls, Interested, collateral sent, demos planned, won deals that began as that person's lead), with Status from attendance and leave and Notes from the day's Daily review lines. Exports to Excel like every report.

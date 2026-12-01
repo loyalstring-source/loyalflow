@@ -47,6 +47,8 @@ import * as assess from './routes/assess.ts';
 import * as hireExtra from './routes/hire-extra.ts';
 import * as hirePlus from './routes/hire-plus.ts';
 import * as presales from './routes/presales.ts';
+import * as geoRoutes from './routes/geo.ts';
+import { loadPinFile, fillStates, fillFromPins } from './modules/geo/service.ts';
 import * as attendanceRoutes from './routes/attendance.ts';
 import { registerApi, registerPublicApi } from './routes/api.ts';
 import { html } from './lib/html.ts';
@@ -96,6 +98,8 @@ export function buildView(app: App, user: Employee, csrf: string, path: string):
 export interface ServerHandle { server: Server; app: App; close(): Promise<void>; scheduler: ReturnType<typeof createScheduler> }
 
 export function createServer(app: App, opts: { log?: (line: string) => void } = {}): ServerHandle {
+  // Places: the PIN list (if the file is on the server), then states and PIN-area positions for anything still missing them.
+  try { const p = loadPinFile(app); if (p) console.log(`PIN list loaded: ${p.pins} codes`); fillStates(app); fillFromPins(app); } catch (e) { console.error(`places not refreshed: ${(e as Error).message}`); }
   loadPapers(app);          // English test papers HR has written
   refreshPhotoIndex(app);   // which people have a profile photo, for avatars everywhere
   const log = opts.log || ((line: string) => console.log(`[${new Date().toISOString()}] ${line}`));
@@ -136,6 +140,7 @@ export function createServer(app: App, opts: { log?: (line: string) => void } = 
   hireExtra.register(auth, app);
   hirePlus.register(auth, app);
   presales.register(auth, app);
+  geoRoutes.register(auth, app);
   attendanceRoutes.register(auth, app);
   registerApi(auth, app);
   auth.get('/search', (ctx) => {

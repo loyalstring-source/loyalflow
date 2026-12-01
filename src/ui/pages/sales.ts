@@ -124,7 +124,7 @@ export function customersPage(v: View, o: { customers: (Customer & { deals: numb
 }
 
 export function customerPage(v: View, o: { c: Customer; deals: Deal[]; tickets: TicketView[]; orders: WorkOrder[]; activities: Activity[] }): Raw {
-  return page(v, { title: o.c.name, subtitle: html`${o.c.city} · ${o.c.segment || 'segment not set'} · ${o.c.contact_name} ${o.c.phone} ${o.c.email}`, actions: button('Customers', { href: '/customers', kind: 'ghost' }),
+  return page(v, { title: o.c.name, subtitle: html`${[o.c.area, o.c.city, o.c.state, o.c.pincode].filter(Boolean).join(', ')} · ${o.c.segment || 'segment not set'} · ${o.c.contact_name} ${o.c.phone} ${o.c.email}`, actions: html`${button('Place', { modal: `/customers/${o.c.id}/place`, icon: 'pin' })}${when(o.c.lat != null, () => html`<a class="btn" href="https://www.google.com/maps/dir/?api=1&destination=${o.c.lat},${o.c.lng}" target="_blank" rel="noopener">Directions</a>`)}${button('Customers', { href: '/customers', kind: 'ghost' })}`,
     body: html`<div class="cols"><div class="col-main">
       <section class="card"><h2>Deals</h2>${table(['Deal', 'Stage', 'Value', 'Owner', 'Updated'], o.deals.map((d) => [html`<a href="/deals/${d.id}">${d.title || d.id}</a>`, pill(STAGE_LABEL[d.stage], d.stage === 'won' ? 'good' : d.stage === 'lost' ? 'crit' : 'accent'), money(d.value, d.currency), d.owner_name, fmtDate(d.updated_at)]), { emptyText: 'No deals.' })}</section>
       <section class="card"><h2>Tickets</h2>${table(['Ticket', 'Subject', 'Priority', 'Status', 'Raised'], o.tickets.map((t) => [html`<a href="/tickets/${t.id}">${t.id}</a>`, t.subject, t.priority, t.status.replace('_', ' '), fmtDate(t.created_at)]), { emptyText: 'No tickets.' })}</section>

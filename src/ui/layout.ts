@@ -9,6 +9,7 @@ import { fmtDateFull } from '../lib/time.ts';
 import { buildWall } from '../modules/wins/service.ts';
 import { winsStrip } from './wins-strip.ts';
 import { canWork as canWorkLeads } from '../modules/presales/service.ts';
+import { isTracked, hasAcked, watchable, canUseNear } from '../modules/geo/service.ts';
 
 /** Per-request view context handed to every page renderer. */
 export interface View {
@@ -83,12 +84,12 @@ const HEAD = (title: string) => html`<meta charset="utf-8"><meta name="viewport"
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600&family=Inter:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="/static/theme.css?v=${ASSET_V}">`;
 
-export const ASSET_V = '43';
+export const ASSET_V = '44';
 
 /** The modules of the app, each with its own tabs. A person sees a module when their role lets them into at least one of its tabs. */
 interface ModuleDef { key: string; name: string; icon: string; tone: string; tabs: string[] }
 const MODULES: ModuleDef[] = [
-  { key: 'home', name: 'Home', icon: 'home', tone: 'blue', tabs: ['overview', 'today', 'wins', 'dsr', 'approvals', 'tasks', 'money', 'notifications'] },
+  { key: 'home', name: 'Home', icon: 'home', tone: 'blue', tabs: ['overview', 'today', 'near', 'track', 'wins', 'dsr', 'approvals', 'tasks', 'money', 'notifications'] },
   { key: 'sales', name: 'Sales', icon: 'star', tone: 'orange', tabs: ['pipeline', 'presales', 'estimates', 'products', 'customers', 'reports:sales'] },
   { key: 'support', name: 'Support', icon: 'ticket', tone: 'blue', tabs: ['desk', 'reports:support'] },
   { key: 'dev', name: 'Development', icon: 'code', tone: 'violet', tabs: ['dev', 'reports:dev'] },
@@ -116,6 +117,8 @@ export function modulesFor(v: View): ModuleNav[] {
   if (leads || v.app.db.get('SELECT 1 AS x FROM target_setters WHERE employee_id = ?', [v.user.id])) byKey.set('targets', { key: 'targets', label: 'Targets', href: '/targets', icon: 'target' });
   if (companyLevel) byKey.set('admins', { key: 'admins', label: 'Administrators', href: '/admins', icon: 'user' });
   byKey.set('wins', { key: 'wins', label: 'Wins', href: '/wins', icon: 'star' });
+  if (canUseNear(v.app, v.user)) byKey.set('near', { key: 'near', label: 'Near me', href: '/near', icon: 'pin' });
+  { const tracked = isTracked(v.app, v.user); const team = watchable(v.app, v.user).some((p) => p.id !== v.user.id); if (team) byKey.set('track', { key: 'track', label: 'Field team', href: '/track', icon: 'pin' }); else if (tracked) byKey.set('track', { key: 'track', label: 'My trail', href: `/track/${v.user.id}`, icon: 'pin' }); }
   byKey.set('money', { key: 'money', label: 'Expenses', href: '/money', icon: 'rupee' });
   byKey.set('notifications', { key: 'notifications', label: 'Notifications', href: '/notifications', icon: 'bell', badge: v.unread });
   const rename: Record<string, string> = { today: companyLevel ? 'My day' : 'Today', pipeline: 'Deals', desk: 'Tickets', dev: 'Board', production: 'Work orders', people: 'Directory', company: 'Dashboard', settings: 'General' };
@@ -129,7 +132,7 @@ export function menuPrefs(v: View): { order: string[]; pins: string[] } {
 /** Which tab a page belongs to. */
 export function tabKey(path: string): string {
   const seg = path.split('/')[1] || '';
-  if (['estimates', 'products', 'customers', 'lists', 'roles', 'notifications', 'dsr', 'overview', 'targets', 'admins', 'money', 'wins', 'presales'].includes(seg)) return seg;
+  if (['estimates', 'products', 'customers', 'lists', 'roles', 'notifications', 'dsr', 'overview', 'targets', 'admins', 'money', 'wins', 'presales', 'near', 'track'].includes(seg)) return seg;
   return activeKey(path);
 }
 
@@ -143,7 +146,8 @@ export function page(v: View, o: PageOpts): Raw {
   const pref = menuPrefs(v); const pins = pref.pins;
   const ordered = [...modules].sort((a, b) => { const i = pref.order.indexOf(a.key), j = pref.order.indexOf(b.key); return (i < 0 ? 999 : i) - (j < 0 ? 999 : j); });
   const pinned = pins.map((k) => { for (const m of modules) { const t = m.tabs.find((x) => x.key === k); if (t) return { ...t, tone: m.tone }; } return null; }).filter((x): x is NavItem & { tone: string } => !!x);
-  const cfg = { user: { id: v.user.id, name: v.user.full_name, lang: v.lang, dept: v.deptCode }, csrf: v.csrf };
+  const tracked = isTracked(v.app, v.user); const acked = tracked && hasAcked(v.app, v.user.id);
+  const cfg = { user: { id: v.user.id, name: v.user.full_name, lang: v.lang, dept: v.deptCode }, csrf: v.csrf, track: acked };
   return html`<!doctype html><html lang="${v.lang}"><head>${HEAD(`${o.docTitle || o.title} · LoyalFlow`)}${o.headExtra}</head>
 <body data-path="${v.path}"${when(o.autoRefresh, () => html` data-autorefresh="${o.autoRefresh}"`)}>
 <div class="app">
@@ -179,7 +183,7 @@ ${when(!o.bare, () => html`      <section class="card page-head">
         <div class="page-head-id">${when(current, () => html`<span class="sq sq-${current!.tone}">${icon(current!.icon, 20)}</span>`)}<div class="title"><h1>${o.title}</h1>${when(o.subtitle, () => html`<div class="sub">${o.subtitle}</div>`)}</div></div>
         ${when(o.actions, () => html`<div class="row page-head-actions">${o.actions}</div>`)}
       </section>`)}
-      ${when(v.path === '/' || v.path === '/my-day', () => winsStrip(buildWall(v.app, v.user)))}${o.body}
+      ${when(tracked && !acked && (v.path === '/' || v.path === '/my-day' || v.path === '/near' || v.path.startsWith('/presales')), () => html`<section class="card track-note"><h2>Your position during working hours</h2><p class="small" style="margin:6px 0 10px">LoyalFlow records where you are when you check in, each time you save a visit, when you check out, and every few minutes while LoyalFlow is open on your phone between check-in and check-out. Nothing is recorded after you check out. Your manager can see it, and you can see exactly the same under <b>My trail</b>.</p><button class="btn btn-primary btn-sm" data-post="/track/ack">I have read this</button></section>`)}${when(v.path === '/' || v.path === '/my-day', () => winsStrip(buildWall(v.app, v.user)))}${o.body}
     </main>
     <nav class="mobile-nav" aria-label="Mobile">${mobile.map((n) => html`<a href="${n.href}" class="${n.key === active ? 'active' : ''}">${icon(n.icon)}<span>${n.label}</span>${when(n.badge, () => html`<span class="badge" style="position:absolute;margin-left:28px;margin-top:-2px">${n.badge}</span>`)}</a>`)}</nav>
   </div>

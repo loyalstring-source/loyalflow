@@ -678,3 +678,67 @@ document.addEventListener('click', function (ev) {
   var b = ev.target.closest && ev.target.closest('[data-set-value]'); if (!b) return;
   var f = b.closest('form'); var i = f && f.querySelector('[name="' + b.getAttribute('data-set-value') + '"]'); if (i) i.value = b.getAttribute('data-value');
 });
+
+/* ---------- Places: the phone's position while LoyalFlow is open, the trail map, and Near me ---------- */
+(function () {
+  var cfg = {}; try { cfg = JSON.parse((document.getElementById('lf-config') || {}).textContent || '{}'); } catch (e) { /* no config on public pages */ }
+  function where(ms) { return new Promise(function (resolve) { if (!navigator.geolocation) { resolve(null); return; } var done = false; var t = setTimeout(function () { if (!done) { done = true; resolve(null); } }, ms || 10000);
+    navigator.geolocation.getCurrentPosition(function (p) { if (done) return; done = true; clearTimeout(t); resolve({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }); }, function () { if (done) return; done = true; clearTimeout(t); resolve(null); }, { enableHighAccuracy: true, timeout: ms || 10000, maximumAge: 60000 }); }); }
+
+  // Tracked field staff: send the position every five minutes while this page is on screen. The server keeps it only
+  // between check-in and check-out, and tells the phone to stop asking when the person is off duty.
+  if (cfg.track && navigator.geolocation) {
+    var KEY = 'lf-ping', quietUntil = 0;
+    var ping = function () {
+      if (document.visibilityState !== 'visible' || Date.now() < quietUntil) return;
+      var last = 0; try { last = Number(localStorage.getItem(KEY)) || 0; } catch (e) { /* private mode */ }
+      if (Date.now() - last < 4.5 * 60000) return;
+      try { localStorage.setItem(KEY, String(Date.now())); } catch (e) { /* private mode */ }
+      where(15000).then(function (p) { if (!p) return; window.LF.post('/track/ping', p).then(function (r) { if (r && r.ok && !r.on) quietUntil = Date.now() + 20 * 60000; }); });
+    };
+    setTimeout(ping, 4000); setInterval(ping, 60000); document.addEventListener('visibilitychange', ping);
+  }
+
+  // The map needs the internet for its tiles. If it cannot load, the empty box is taken away and the list below still tells everything.
+  function whenLeaflet(fn, tries) { if (window.L) { fn(); return; } if ((tries || 0) > 50) { document.querySelectorAll('.geo-map').forEach(function (m) { var s = m.closest('section'); if (s) s.hidden = true; }); return; } setTimeout(function () { whenLeaflet(fn, (tries || 0) + 1); }, 150); }
+  function baseMap(el) { var m = window.L.map(el, { scrollWheelZoom: false }); window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(m); return m; }
+  var dotIcon = function (colour, size) { return window.L.divIcon({ className: '', iconSize: [size, size], html: '<span style="display:block;width:' + size + 'px;height:' + size + 'px;border-radius:50%;background:' + colour + ';border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.35)"></span>' }); };
+
+  // The day's trail: a line through the positions, larger dots for check-in, visits and check-out.
+  var trail = document.getElementById('trail-map'), tdata = document.getElementById('trail-data');
+  if (trail && tdata) whenLeaflet(function () {
+    var pts = []; try { pts = JSON.parse(tdata.textContent || '[]'); } catch (e) { return; } if (!pts.length) return;
+    var m = baseMap(trail); var line = pts.map(function (p) { return [p.lat, p.lng]; });
+    if (line.length > 1) window.L.polyline(line, { color: '#0B5CAB', weight: 3, opacity: 0.8 }).addTo(m);
+    pts.forEach(function (p, i) { var mk = window.L.marker([p.lat, p.lng], { icon: dotIcon(i === 0 ? '#2E6B4A' : i === pts.length - 1 ? '#181818' : p.stop ? '#0B5CAB' : '#8FBBE6', p.stop || i === 0 || i === pts.length - 1 ? 16 : 10) }).addTo(m); var d = document.createElement('div'); var b = document.createElement('b'); b.textContent = p.t + ' · ' + p.s; d.appendChild(b); if (p.n) { d.appendChild(document.createElement('br')); d.appendChild(document.createTextNode(p.n)); } mk.bindPopup(d); });
+    if (line.length > 1) m.fitBounds(line, { padding: [30, 30], maxZoom: 16 }); else m.setView(line[0], 15);
+  });
+
+  // Near me: read the position, ask the server what is around, show the list and a small map.
+  var near = document.querySelector('[data-near]');
+  if (near) {
+    var out = document.getElementById('near-out'), radius = 5, pos = null;
+    var draw = function () {
+      var el = document.getElementById('near-map'), dj = document.getElementById('near-data'); if (!el || !dj) return;
+      whenLeaflet(function () { var d; try { d = JSON.parse(dj.textContent || '{}'); } catch (e) { return; } var m = baseMap(el); var all = [[d.me.lat, d.me.lng]];
+        window.L.marker([d.me.lat, d.me.lng], { icon: dotIcon('#B3261E', 18) }).addTo(m).bindPopup('You are here');
+        (d.pins || []).forEach(function (p) { var mk = window.L.marker([p.lat, p.lng], { icon: dotIcon(p.k === 'customer' ? '#2E6B4A' : p.k === 'deal' ? '#5B4B9E' : '#0B5CAB', 14) }).addTo(m); var s = document.createElement('span'); s.textContent = p.n; mk.bindPopup(s); all.push([p.lat, p.lng]); });
+        if (all.length > 1) m.fitBounds(all, { padding: [28, 28], maxZoom: 16 }); else m.setView(all[0], 14); });
+    };
+    var load = function () {
+      if (!pos) return; out.style.opacity = '0.5';
+      fetch('/near/list?lat=' + pos.lat + '&lng=' + pos.lng + '&r=' + radius, { credentials: 'same-origin', headers: { Accept: 'text/html' } }).then(function (r) { return r.text(); }).then(function (t) { out.innerHTML = t; out.style.opacity = '1'; draw(); }, function () { out.style.opacity = '1'; window.LF.toast({ kind: 'warn', title: 'Could not load', body: 'Check the signal and press Find again.' }); });
+    };
+    var find = function () {
+      where(15000).then(function (p) {
+        if (!p) { out.innerHTML = ''; var s = document.createElement('section'); s.className = 'card'; var q = document.createElement('p'); q.className = 'small'; q.textContent = 'Your position could not be read. Allow location for LoyalFlow in the phone’s browser settings, go outdoors or near a window, then press Find again.'; s.appendChild(q); out.appendChild(s); return; }
+        pos = p; load(); if (cfg.track) window.LF.post('/track/ping', p);
+      });
+    };
+    near.addEventListener('click', function (ev) {
+      var c = ev.target.closest && ev.target.closest('[data-r]'); if (c) { radius = Number(c.getAttribute('data-r')) || 5; near.querySelectorAll('[data-r]').forEach(function (x) { x.classList.toggle('on', x === c); }); load(); return; }
+      if (ev.target.closest && ev.target.closest('[data-near-refresh]')) find();
+    });
+    find();
+  }
+})();

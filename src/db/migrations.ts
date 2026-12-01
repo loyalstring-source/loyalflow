@@ -1456,5 +1456,28 @@ ALTER TABLE lead_batches ADD COLUMN no_location INTEGER NOT NULL DEFAULT 0;
     sql: `
 CREATE TABLE presales_history (day TEXT NOT NULL, member TEXT NOT NULL, employee_id TEXT, calls INTEGER, potential INTEGER, shared INTEGER, appointments INTEGER, closed INTEGER, status TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', created_by TEXT, created_at TEXT NOT NULL, PRIMARY KEY (day, member));
 `
+  },
+  {
+    id: '0031_geo',
+    sql: `
+ALTER TABLE customers ADD COLUMN area TEXT NOT NULL DEFAULT '';
+ALTER TABLE customers ADD COLUMN state TEXT NOT NULL DEFAULT '';
+ALTER TABLE customers ADD COLUMN pincode TEXT NOT NULL DEFAULT '';
+ALTER TABLE customers ADD COLUMN lat REAL;
+ALTER TABLE customers ADD COLUMN lng REAL;
+ALTER TABLE customers ADD COLUMN geo_source TEXT NOT NULL DEFAULT '';
+ALTER TABLE leads ADD COLUMN geo_source TEXT NOT NULL DEFAULT '';
+UPDATE leads SET geo_source = 'visit' WHERE lat IS NOT NULL;
+CREATE TABLE pin_codes (pin TEXT PRIMARY KEY, lat REAL NOT NULL, lng REAL NOT NULL, district TEXT NOT NULL DEFAULT '', state TEXT NOT NULL DEFAULT '');
+-- Where a person was: one row each time a position is recorded (check-in, check-out, a visit, or while LoyalFlow is open).
+CREATE TABLE location_pings (id INTEGER PRIMARY KEY AUTOINCREMENT, employee_id TEXT NOT NULL REFERENCES employees(id), at TEXT NOT NULL, day TEXT NOT NULL, lat REAL NOT NULL, lng REAL NOT NULL, accuracy REAL, source TEXT NOT NULL, ref TEXT NOT NULL DEFAULT '', label TEXT NOT NULL DEFAULT '');
+CREATE INDEX idx_pings_person_day ON location_pings (employee_id, day, at);
+CREATE INDEX idx_pings_day ON location_pings (day);
+CREATE TABLE tracking_ack (employee_id TEXT PRIMARY KEY, at TEXT NOT NULL);
+CREATE TABLE geo_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+-- Visits already recorded with a position become the start of each person's history.
+INSERT INTO location_pings (employee_id, at, day, lat, lng, source, ref) SELECT actor_id, at, date(at, '+330 minutes'), lat, lng, 'deal_visit', COALESCE(deal_id, '') FROM activities WHERE kind = 'visit' AND lat IS NOT NULL AND lng IS NOT NULL;
+INSERT INTO location_pings (employee_id, at, day, lat, lng, source, ref) SELECT actor_id, at, date(at, '+330 minutes'), lat, lng, 'visit', lead_id FROM lead_events WHERE kind = 'visit' AND lat IS NOT NULL AND lng IS NOT NULL;
+`
   }
 ];

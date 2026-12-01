@@ -13,6 +13,7 @@ import { parseTable, mapRows } from '../../lib/tabular.ts';
 import { buildXlsx } from '../../lib/xlsx.ts';
 import { localDateString } from '../../lib/time.ts';
 import { getEmployee, type Employee } from '../people/model.ts';
+import { stateFor, recordPing } from '../geo/service.ts';
 import { createCustomer, createDeal, moveDeal, addActivity, getDeal, STAGE_LABEL as DEAL_LABEL } from '../sales/service.ts';
 
 export type LeadStage = 'new' | 'trying' | 'interested' | 'collateral' | 'demo' | 'demo_done' | 'handed' | 'closed';
@@ -30,7 +31,7 @@ export interface Lead {
   owner_id: string | null; stage: LeadStage; stage_since: string; next_follow_up: string | null; last_call_at: string | null; calls: number; last_outcome: string; last_remark: string;
   collateral_sent_at: string | null; demo_mode: string; demo_at: string | null; demo_done_at: string | null; closed_reason: string; deal_id: string | null; handed_to: string | null; handed_at: string | null;
   created_by: string | null; created_at: string; updated_at: string; owner_name?: string | null; handed_name?: string | null;
-  area: string; pincode: string; lat: number | null; lng: number | null; photo: string; visits: number; last_visit_at: string | null;
+  area: string; pincode: string; lat: number | null; lng: number | null; geo_source?: string; photo: string; visits: number; last_visit_at: string | null;
 }
 export interface LeadEvent { id: number; lead_id: string; kind: string; outcome: string; remark: string; next_follow_up: string | null; actor_id: string; at: string; actor_name?: string; lat?: number | null; lng?: number | null }
 export interface Collateral { id: number; title: string; kind: 'link' | 'file'; url: string; file_name: string; token: string; active: number; created_at: string }
@@ -142,7 +143,7 @@ export function importLeads(app: App, actor: Employee, filename: string, buf: Bu
       if (have.has(phone)) { duplicates++; continue; } have.add(phone);
       const contact = clean(o.contact_name, 120); const name = clean(o.name, 160) || contact || `Lead ${phone}`;
       app.db.run(`INSERT INTO leads (id, batch_id, name, contact_name, phone, alt_phone, email, city, state, language, segment, source, interest, notes, area, pincode, stage, stage_since, created_by, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?, ?, ?)`, [app.db.nextId('LD'), id, name, contact, phone, phoneKey(o.alt_phone), clean(o.email, 160).toLowerCase(), title(clean(o.city, 80)), title(clean(o.state, 80)), title(clean(o.language, 40)), clean(o.segment, 80), clean(o.source, 80), clean(o.interest, 160), clean(o.notes, 1000), clean(o.area, 160), clean(o.pincode, 10).replace(/\D/g, '').slice(0, 6), at, actor.id, at, at]);
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?, ?, ?)`, [app.db.nextId('LD'), id, name, contact, phone, phoneKey(o.alt_phone), clean(o.email, 160).toLowerCase(), title(clean(o.city, 80)), stateFor(app, { state: o.state, pincode: o.pincode, city: o.city }) || title(clean(o.state, 80)), title(clean(o.language, 40)), clean(o.segment, 80), clean(o.source, 80), clean(o.interest, 160), clean(o.notes, 1000), clean(o.area, 160), clean(o.pincode, 10).replace(/\D/g, '').slice(0, 6), at, actor.id, at, at]);
       added++;
     }
     app.db.run('UPDATE lead_batches SET added = ?, duplicates = ?, no_phone = ?, no_location = ? WHERE id = ?', [added, duplicates, noPhone, noLocation, id]);
@@ -165,7 +166,8 @@ export function addLead(app: App, actor: Employee, input: Record<string, unknown
   if (!clean(input.city, 80)) throw new HttpError(400, 'Enter the location (city or town). Every lead needs one.');
   const id = app.db.nextId('LD'); const at = now();
   app.db.run(`INSERT INTO leads (id, name, contact_name, phone, email, city, state, language, segment, source, interest, notes, owner_id, stage, stage_since, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?, ?, ?)`,
-    [id, name, contact, phone, clean(input.email, 160).toLowerCase(), title(clean(input.city, 80)), title(clean(input.state, 80)), title(clean(input.language, 40)), clean(input.segment, 80), clean(input.source, 80), clean(input.interest, 160), clean(input.notes, 1000), actor.id, at, actor.id, at, at]);
+    [id, name, contact, phone, clean(input.email, 160).toLowerCase(), title(clean(input.city, 80)), stateFor(app, input) || title(clean(input.state, 80)), title(clean(input.language, 40)), clean(input.segment, 80), clean(input.source, 80), clean(input.interest, 160), clean(input.notes, 1000), actor.id, at, actor.id, at, at]);
+  if ('area' in input || 'pincode' in input) app.db.run('UPDATE leads SET area = ?, pincode = ? WHERE id = ?', [clean(input.area, 160), clean(input.pincode, 10).replace(/\D/g, '').slice(0, 6), id]);
   return getLead(app, id)!;
 }
 
@@ -269,7 +271,8 @@ export function editLead(app: App, actor: Employee, id: string, input: Record<st
   const l = requireLead(app, actor, id); const f: string[] = []; const p: (string | null)[] = [];
   const set = (col: string, v: string): void => { f.push(`${col} = ?`); p.push(v); };
   for (const k of ['name', 'contact_name', 'segment', 'source', 'interest'] as const) if (k in input) set(k, clean(input[k], 160));
-  for (const k of ['city', 'state', 'language'] as const) if (k in input) set(k, title(clean(input[k], 80)));
+  for (const k of ['city', 'language'] as const) if (k in input) set(k, title(clean(input[k], 80)));
+  if ('state' in input || 'city' in input || 'pincode' in input) { const st = stateFor(app, { state: input.state, pincode: 'pincode' in input ? input.pincode : l.pincode, city: 'city' in input ? input.city : l.city }); if (st || 'state' in input) set('state', st || title(clean(input.state, 80))); }
   if ('city' in input && !clean(input.city, 80)) throw new HttpError(400, 'The location cannot be empty.');
   if ('area' in input) set('area', clean(input.area, 160)); if ('pincode' in input) set('pincode', clean(input.pincode, 10).replace(/\D/g, '').slice(0, 6));
   if ('email' in input) set('email', clean(input.email, 160).toLowerCase()); if ('notes' in input) set('notes', clean(input.notes, 1000));
@@ -289,7 +292,7 @@ export const VISIT_OUTCOMES: { value: VisitOutcome; label: string }[] = [{ value
 export const VISIT_LABEL: Record<string, string> = Object.fromEntries(VISIT_OUTCOMES.map((o) => [o.value, o.label]));
 const photoDir = (app: App): string => join(app.cfg.dataDir, 'vault', 'leads');
 const isJpegOrPng = (b: Buffer): string => (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 ? 'jpg' : b.length > 8 && b[0] === 0x89 && b[1] === 0x50 ? 'png' : '');
-export interface VisitInput { name?: unknown; contact_name?: unknown; phone?: unknown; city?: unknown; area?: unknown; outcome?: unknown; remark?: unknown; next?: unknown; lat?: unknown; lng?: unknown; photo?: Buffer | null; interest?: unknown }
+export interface VisitInput { state?: unknown; name?: unknown; contact_name?: unknown; phone?: unknown; city?: unknown; area?: unknown; outcome?: unknown; remark?: unknown; next?: unknown; lat?: unknown; lng?: unknown; photo?: Buffer | null; interest?: unknown }
 /**
  * Record a visit. If the phone number is already on the list the visit is added to that lead; otherwise a new lead is
  * made, owned by the visitor. Location (city or town) is always needed; the phone's position is kept when it is given.
@@ -310,14 +313,15 @@ export function logVisit(app: App, actor: Employee, input: VisitInput): { lead: 
   app.db.transaction(() => {
     if (!id) {
       id = app.db.nextId('LD');
-      app.db.run(`INSERT INTO leads (id, name, contact_name, phone, city, area, interest, source, owner_id, stage, stage_since, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'Field visit', ?, 'new', ?, ?, ?, ?)`, [id, name || contact, contact, phone, city, clean(input.area, 160), clean(input.interest, 160), actor.id, at, actor.id, at, at]);
+      app.db.run(`INSERT INTO leads (id, name, contact_name, phone, city, state, area, interest, source, owner_id, stage, stage_since, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Field visit', ?, 'new', ?, ?, ?, ?)`, [id, name || contact, contact, phone, city, stateFor(app, { state: input.state, city }), clean(input.area, 160), clean(input.interest, 160), actor.id, at, actor.id, at, at]);
     }
     const l = getLead(app, id)!;
     if (l.stage === 'handed') throw new HttpError(400, `${l.name} is already a deal with ${l.handed_name || 'field sales'} (${l.deal_id}). Log the visit on the deal.`);
     app.db.run(`UPDATE leads SET visits = visits + 1, last_visit_at = ?, last_outcome = ?, last_remark = CASE WHEN ? <> '' THEN ? ELSE last_remark END, next_follow_up = ?, owner_id = COALESCE(owner_id, ?), closed_reason = ?,
-      lat = COALESCE(?, lat), lng = COALESCE(?, lng), photo = CASE WHEN ? <> '' THEN ? ELSE photo END, area = CASE WHEN area = '' THEN ? ELSE area END, updated_at = ? WHERE id = ?`,
-      [at, o.value, remark, remark, closes ? null : next, actor.id, closes ? 'Not interested' : '', here ? lat : null, here ? lng : null, photo, photo, clean(input.area, 160), at, id]);
+      lat = COALESCE(?, lat), lng = COALESCE(?, lng), geo_source = CASE WHEN ? IS NOT NULL THEN 'visit' ELSE geo_source END, photo = CASE WHEN ? <> '' THEN ? ELSE photo END, area = CASE WHEN area = '' THEN ? ELSE area END, updated_at = ? WHERE id = ?`,
+      [at, o.value, remark, remark, closes ? null : next, actor.id, closes ? 'Not interested' : '', here ? lat : null, here ? lng : null, here ? lat : null, photo, photo, clean(input.area, 160), at, id]);
     app.db.run('INSERT INTO lead_events (lead_id, kind, outcome, remark, next_follow_up, actor_id, at, lat, lng) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', [id, 'visit', o.value, remark, closes ? null : next, actor.id, at, here ? lat : null, here ? lng : null]);
+    if (here) recordPing(app, actor, { lat, lng, source: 'visit', ref: id, label: l.name, at: new Date(at) });
     if (closes) setStage(app, l, 'closed'); else if (o.value === 'interested' || o.value === 'wants_demo') { if (['new', 'trying', 'closed'].includes(l.stage)) setStage(app, l, 'interested'); } else if (l.stage === 'new' || l.stage === 'closed') setStage(app, l, 'trying');
   });
   return { lead: getLead(app, id)!, existing };
@@ -398,6 +402,7 @@ export function handToSales(app: App, actor: Employee, id: string, input: { toId
   app.db.transaction(() => {
     const cust = createCustomer(app, actor, { name: l.name, city: l.city, segment: l.segment, contact_name: l.contact_name, phone: l.phone, email: l.email, source: l.source || 'Pre-sales', owner_id: to.id });
     const deal = createDeal(app, actor, { customerId: cust.id, title: clean(input.title, 160) || l.interest || 'Enquiry from Pre-sales', value, source: l.source || 'Pre-sales', ownerId: to.id, nextStep: note || 'Call the customer: passed on by Pre-sales' });
+    app.db.run("UPDATE customers SET area = CASE WHEN area = '' THEN ? ELSE area END, state = CASE WHEN state = '' THEN ? ELSE state END, pincode = CASE WHEN pincode = '' THEN ? ELSE pincode END, lat = COALESCE(lat, ?), lng = COALESCE(lng, ?), geo_source = CASE WHEN lat IS NULL THEN ? ELSE geo_source END WHERE id = ?", [l.area, l.state, l.pincode, l.lat, l.lng, l.geo_source || '', cust.id]);
     moveDeal(app, actor, deal.id, 'contacted');
     addActivity(app, actor, { dealId: deal.id, kind: 'note', notes: `Passed on by Pre-sales (${actor.full_name}), lead ${l.id}. ${l.contact_name ? `Contact: ${l.contact_name}, ` : ''}${l.phone}${l.language ? `, speaks ${l.language}` : ''}.${note ? `\n${note}` : ''}${history ? `\n\nWhat happened so far:\n${history}` : ''}` });
     app.db.run('UPDATE leads SET deal_id = ?, handed_to = ?, handed_at = ?, next_follow_up = NULL, updated_at = ? WHERE id = ?', [deal.id, to.id, now(), now(), id]);

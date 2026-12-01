@@ -1,5 +1,6 @@
 import type { App } from '../../app.ts';
 import { announceDeal } from '../wins/service.ts';
+import { recordPing, learnPosition } from '../geo/service.ts';
 import { audit } from '../../lib/audit.ts';
 import { HttpError } from '../../lib/http.ts';
 import { getSetting } from '../../lib/settings.ts';
@@ -20,7 +21,7 @@ setDefaults('sales.stages', ([...STAGES, 'lost'] as Stage[]).map((s) => ({ value
 onList('sales.stages', (items) => { for (const i of items) if (i.value in STAGE_LABEL) { STAGE_LABEL[i.value as Stage] = i.label; WIN_CHANCE[i.value as Stage] = i.value === 'won' ? 100 : i.value === 'lost' ? 0 : i.n ?? WIN_CHANCE[i.value as Stage]; } });
 onList('sales.lostReasons', (items) => { LOST_REASONS.length = 0; LOST_REASONS.push(...items.filter((i) => i.active).map((i) => i.label)); });
 
-export interface Customer { id: string; name: string; city: string; segment: string; contact_name: string; phone: string; email: string; source: string; owner_id: string | null; created_at: string }
+export interface Customer { id: string; name: string; city: string; segment: string; contact_name: string; phone: string; email: string; source: string; owner_id: string | null; created_at: string; area?: string; state?: string; pincode?: string; lat?: number | null; lng?: number | null; geo_source?: string }
 export interface Deal {
   id: string; customer_id: string; title: string; stage: Stage; value: number; currency: string; owner_id: string; source: string; next_step: string; next_step_due: string | null; expected_close: string | null;
   stage_since: string; quote_attached: number; discount_pct: number; discount_status: string; po_received: number; qualified_need: string; qualified_budget: string; qualified_timeline: string;
@@ -176,6 +177,11 @@ export function addActivity(app: App, actor: Employee, a: NewActivity): Activity
   const r = app.db.run('INSERT INTO activities (deal_id, customer_id, kind, notes, outcome, actor_id, at, lat, lng, km) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     [a.dealId || null, a.customerId || deal?.customer_id || null, a.kind, a.notes || '', a.outcome || '', actor.id, a.at || new Date().toISOString(), a.lat ?? null, a.lng ?? null, km]);
   if (a.dealId && ['call', 'visit', 'demo', 'email'].includes(a.kind)) app.db.run('UPDATE deals SET updated_at = ? WHERE id = ?', [new Date().toISOString(), a.dealId]);
+  // A visit with a position adds to the person's trail, and teaches LoyalFlow where that customer is.
+  if (a.kind === 'visit' && a.lat != null && a.lng != null) {
+    const cid = a.customerId || deal?.customer_id || null; recordPing(app, actor, { lat: a.lat, lng: a.lng, source: 'deal_visit', ref: a.dealId || cid || '' });
+    if (cid && app.db.get("SELECT 1 AS x FROM customers WHERE id = ? AND geo_source <> 'visit'", [cid])) learnPosition(app, 'customers', cid, a.lat, a.lng);
+  }
   return app.db.get<Activity>('SELECT a.*, e.full_name AS actor_name FROM activities a JOIN employees e ON e.id = a.actor_id WHERE a.id = ?', [r.lastInsertRowid])!;
 }
 

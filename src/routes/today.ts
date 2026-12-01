@@ -4,6 +4,7 @@ import { overviewResponse } from './brief.ts';
 import { myItems, styleOf, today as dsrToday } from '../modules/dsr/service.ts';
 import { pendingFor, openSession } from '../modules/work/service.ts';
 import type { App } from '../app.ts';
+import { recordPing } from '../modules/geo/service.ts';
 import { buildWall, cheer } from '../modules/wins/service.ts';
 import { winsPage } from '../ui/pages/wins.ts';
 import { Router, htmlResponse, json, HttpError } from '../lib/http.ts';
@@ -183,6 +184,7 @@ async function attendance(ctx: RCtx, app: App, kind: 'in' | 'out') {
     else app.db.run('INSERT INTO attendance (employee_id, date, check_in, source, status, minutes_late, day_value) VALUES (?, ?, ?, ?, ?, ?, ?)', [me.id, today, now.toISOString(), lat ? 'gps' : 'self', 'present', dv.late, dv.value]);
     recomputeMonth(app, me.id, today.slice(0, 7));
     audit(app.db, { entity: 'attendance', entityId: `${me.id}:${today}`, action: 'check_in', actorId: me.id, after: { lat, lng } });
+    recordPing(app, me, { lat, lng, accuracy: body.accuracy, source: 'checkin', at: now });
     return done(ctx, { reload: true, toast: { title: 'Checked in', body: dv.late ? `${dv.late} minutes after your shift start.` : `Have a good day, ${me.full_name.split(' ')[0]}!`, kind: dv.late ? 'warn' : 'success' } });
   }
   if (!existing?.check_in) return done(ctx, { toast: { title: 'Check in first', kind: 'warn' } });
@@ -191,5 +193,6 @@ async function attendance(ctx: RCtx, app: App, kind: 'in' | 'out') {
   app.db.run('UPDATE attendance SET check_out = ?, day_value = ? WHERE id = ?', [now.toISOString(), dvOut.value, existing.id]);
   recomputeMonth(app, me.id, today.slice(0, 7));
   audit(app.db, { entity: 'attendance', entityId: `${me.id}:${today}`, action: 'check_out', actorId: me.id, after: { lat, lng } });
+  recordPing(app, me, { lat, lng, accuracy: body.accuracy, source: 'checkout', at: now });
   return done(ctx, { reload: true, toast: { title: 'Checked out', body: 'See you tomorrow.', kind: 'success' } });
 }

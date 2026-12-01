@@ -11,6 +11,8 @@ import { listEmployees } from './modules/people/model.ts';
 import { advanceReminders } from './modules/money/service.ts';
 import { overdueReminders } from './modules/hr/hire-plus.ts';
 import { morningSummary, idleNudges } from './modules/nudges/service.ts';
+import { googleKey, googleLookup, fillFromPins, fillStates } from './modules/geo/service.ts';
+import { claim } from './modules/nudges/service.ts';
 import { toLocal, weekLabelShort, isoWeek } from './lib/time.ts';
 
 export interface JobResult { job: string; detail: string; at: string }
@@ -99,6 +101,8 @@ export function createScheduler(app: App, log: (msg: string) => void): { start()
     if (local.minuteOfDay >= 570 && local.minuteOfDay < 720) safe('morning', () => record('morning', `${morningSummary(app, now)} morning summaries`));
     if (local.minuteOfDay >= 660 && local.minuteOfDay < 780) safe('idle', () => record('idle', `${idleNudges(app, now, 'self')} reminders`));
     if (local.minuteOfDay >= 705 && local.minuteOfDay < 780) safe('idle-lead', () => record('idle-lead', `${idleNudges(app, now, 'lead')} lead reminders`));
+    // Early morning: work out states and PIN positions for new records, and ask Google for up to 300 addresses when a key is set.
+    if (local.hh === 3 && claim(app, `geo:${day}`)) { safe('places', () => record('places', `${fillStates(app)} states, ${fillFromPins(app)} PIN positions`)); if (googleKey()) googleLookup(app, 300).then((r) => log(`job google lookup: ${r.found} of ${r.looked} found${r.stopped ? `; ${r.stopped}` : ''}`)).catch((e) => log(`job google lookup failed: ${(e as Error).message}`)); }
     if (lastBackupDay !== day && local.hh === 2) { lastBackupDay = day; safe('backup', () => jobBackup(app)); }
     const week = isoWeek(now);
     if (local.dow === 1 && local.hh === 8 && lastDigestWeek !== week) { lastDigestWeek = week; safe('digest', () => jobDigest(app, now)); }

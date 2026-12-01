@@ -8,7 +8,7 @@ import { STAGES, STAGE_LABEL, OUTCOMES, OUTCOME_LABEL, COLUMNS, VISIT_OUTCOMES, 
 const TONE: Record<string, 'ink' | 'accent' | 'good' | 'warn' | 'crit' | 'violet' | 'coral'> = { new: 'accent', trying: 'warn', interested: 'good', collateral: 'violet', demo: 'coral', demo_done: 'coral', handed: 'good', closed: 'ink' };
 const stagePill = (l: { stage: string }): Raw => pill(STAGE_LABEL[l.stage as keyof typeof STAGE_LABEL] || l.stage, TONE[l.stage] || 'ink');
 const phone = (p: string): string => (p.length === 10 ? `${p.slice(0, 5)} ${p.slice(5)}` : p);
-const sub = (v: View): Raw => html`<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:12px"><a class="chip ${v.path === '/presales' ? 'on' : ''}" href="/presales">Leads</a><a class="chip ${v.path.startsWith('/presales/import') ? 'on' : ''}" href="/presales/import">Import from Excel</a><a class="chip ${v.path.startsWith('/presales/share') ? 'on' : ''}" href="/presales/share">Share out</a><a class="chip ${v.path.startsWith('/presales/collateral') ? 'on' : ''}" href="/presales/collateral">Collateral</a></div>`;
+const sub = (v: View): Raw => html`<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:12px"><a class="chip ${v.path === '/presales' ? 'on' : ''}" href="/presales">Leads</a><a class="chip ${v.path.startsWith('/presales/import') ? 'on' : ''}" href="/presales/import">Import from Excel</a><a class="chip ${v.path.startsWith('/presales/share') ? 'on' : ''}" href="/presales/share">Share out</a><a class="chip ${v.path.startsWith('/presales/collateral') ? 'on' : ''}" href="/presales/collateral">Collateral</a><a class="chip" href="/presales/map">Map by state</a><a class="chip" href="/near">Near me</a></div>`;
 function followCell(l: Lead, today: string): Raw {
   if (!l.next_follow_up) return html`<span class="muted">—</span>`;
   const late = l.next_follow_up < today, now = l.next_follow_up === today;
@@ -23,7 +23,7 @@ export function leadsPage(v: View, d: LeadsData): Raw {
   return page(v, {
     title: 'Pre-sales leads', navTab: 'presales', wide: true,
     subtitle: 'Call the list one by one, send the company material on WhatsApp, follow up, give the demo, then pass the lead to field sales.',
-    actions: html`${button('Quick visit', { href: '/presales/visit', icon: 'pin' })}${button('Add a lead', { modal: '/presales/new', icon: 'plus' })}${when(d.next, () => button('Start calling', { href: `/presales/lead/${d.next}`, kind: 'primary', icon: 'phone' }))}`,
+    actions: html`${when(!d.run, () => html`${button('Map by state', { href: '/presales/map' })}${button('Near me', { href: '/near', icon: 'pin' })}`)}${button('Quick visit', { href: '/presales/visit', icon: 'pin' })}${button('Add a lead', { modal: '/presales/new', icon: 'plus' })}${when(d.next, () => button('Start calling', { href: `/presales/lead/${d.next}`, kind: 'primary', icon: 'phone' }))}`,
     body: html`${when(d.run, () => sub(v))}
       ${when(d.run && d.unassigned > 0, () => notice('warn', html`<b>${d.unassigned}</b> lead${d.unassigned === 1 ? ' is' : 's are'} not given to anyone yet. <a href="/presales/share">Share them out</a>`))}
       ${when(d.run && d.board.length, () => html`<section class="card"><div class="card-head"><h2>The team today</h2><span class="small muted">Calls, collateral, demos and leads passed on are for this month</span></div>
