@@ -1,18 +1,17 @@
-// Monthly targets for one person (a salesperson's sales and collections, a caller's calls and leads passed on).
+// Monthly targets for one person (a salesperson's collections, a caller's calls and leads passed on).
 // A person with no target set has none: nothing is assumed. A target carries on from the last month it was set, like team targets.
 import type { App } from '../../app.ts';
 import { HttpError } from '../../lib/http.ts';
 import { audit } from '../../lib/audit.ts';
-import { localDateString } from '../../lib/time.ts';
+import { localDateString, addDays, weekStart } from '../../lib/time.ts';
 import type { Employee } from '../people/model.ts';
-import { canSetTargets, isCompanyLevel, addMonths, measures, targetFor, type Unit } from './service.ts';
+import { canSetTargets, isCompanyLevel, addMonths, measures, targetFor, workingDays, type Unit } from './service.ts';
 
 const TZ = "'+330 minutes'"; const ld = (c: string): string => `date(${c}, ${TZ})`;
 export interface PersonMeasure { key: string; dept: string; name: string; unit: Unit; help: string; actual(app: App, employeeId: string, from: string, to: string): number }
 const v = (app: App, sql: string, p: (string | number)[]): number => app.db.get<{ v: number | null }>(sql, p)?.v || 0;
 export const PERSON_MEASURES: PersonMeasure[] = [
-  { key: 'sales_won', dept: 'SAL', name: 'Sales won', unit: 'inr', help: 'Deals this person owns that were won in the month, after discount.',
-    actual: (a, e, f, t) => v(a, `SELECT COALESCE(SUM(value * (1 - COALESCE(discount_pct, 0) / 100.0)), 0) AS v FROM deals WHERE stage = 'won' AND owner_id = ? AND ${ld('won_at')} BETWEEN ? AND ?`, [e, f, t]) },
+  // Sales people are measured on money collected only (the COO's decision, 1 Dec 2026): no target for sales won.
   { key: 'collections', dept: 'SAL', name: 'Collections', unit: 'inr', help: 'Money this person recorded as received in the Sales daily review.',
     actual: (a, e, f, t) => v(a, "SELECT COALESCE(SUM(COALESCE(amount_actual, self_amount, 0)), 0) AS v FROM dsr_items WHERE kind = 'collection' AND employee_id = ? AND day BETWEEN ? AND ?", [e, f, t]) },
   { key: 'presales_calls', dept: 'PRE', name: 'Calls made', unit: 'count', help: 'Calls this person recorded on leads.',
@@ -77,4 +76,33 @@ export function savePersonTargets(app: App, actor: Employee, month: string, valu
     n++;
   }
   return n;
+}
+
+// ---------- target against achieved for today, this week, this month and the last three months ----------
+export interface PeriodCell { target: number | null; actual: number }
+export interface PeriodRow { id: string; name: string; cells: PeriodCell[] }
+export const PERIODS = ['Today', 'This week', 'This month', 'Last 3 months'];
+/**
+ * One line per person in the measure's team. The monthly target is spread evenly over the month's working days, so
+ * today's target is one working day's share and the week's target is the share for the working days of this week (Monday to Sunday).
+ * Three months is this month and the two before it. A month with no target adds nothing, and a person with no target shows none.
+ */
+export function periodBoard(app: App, key: string, now = new Date()): PeriodRow[] {
+  const pm = PERSON_MEASURES.find((m) => m.key === key); if (!pm) return [];
+  const today = localDateString(now); const month = today.slice(0, 7); const months = [addMonths(month, -2), addMonths(month, -1), month];
+  const monday = localDateString(weekStart(now)); const week: string[] = []; for (let i = 0; i < 7; i++) week.push(localDateString(addDays(weekStart(now), i)));
+  const wd = new Map<string, number>(); const daysIn = (m: string): number => { if (!wd.has(m)) wd.set(m, workingDays(app, `${m}-01`, monthEnd(m))); return wd.get(m)!; };
+  const isWorking = (d: string): boolean => workingDays(app, d, d) > 0; const weekWorking = week.filter(isWorking); const todayWorking = isWorking(today);
+  const people = app.db.all<{ id: string; full_name: string }>("SELECT e.id, e.full_name FROM employees e JOIN departments d ON d.id = e.department_id WHERE d.code = ? AND e.status = 'active' ORDER BY e.full_name", [pm.dept]);
+  return people.map((p) => {
+    const t = new Map<string, number | null>(); const of = (m: string): number | null => { if (!t.has(m)) t.set(m, personTarget(app, key, p.id, m)?.value ?? null); return t.get(m)!; };
+    const perDay = (d: string): number | null => { const m = d.slice(0, 7); const v = of(m); return v == null ? null : daysIn(m) ? v / daysIn(m) : 0; };
+    const add = (xs: (number | null)[]): number | null => (xs.every((x) => x == null) ? null : Math.round(xs.reduce<number>((n, x) => n + (x || 0), 0)));
+    const dayT = of(month) == null ? null : todayWorking ? Math.round(perDay(today) || 0) : 0;
+    return { id: p.id, name: p.full_name, cells: [
+      { target: dayT, actual: pm.actual(app, p.id, today, today) },
+      { target: add(weekWorking.map(perDay)), actual: pm.actual(app, p.id, monday, week[6] < today ? week[6] : today) },
+      { target: of(month), actual: pm.actual(app, p.id, `${month}-01`, today) },
+      { target: add(months.map(of)), actual: pm.actual(app, p.id, `${months[0]}-01`, today) }] };
+  });
 }

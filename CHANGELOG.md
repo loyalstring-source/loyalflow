@@ -1,8 +1,13 @@
 # Changelog
 
+## 1.43.0 — 1 Dec 2026
+
+- **Sales report: Target against collected, by person.** One line per salesperson with target, collected and percentage for today, this week, this month and the last three months, a total line, a chart, and Excel download. Under Sales → Reports, and linked from Home and the Targets page.
+- The monthly target is spread evenly over the month's working days to give the day and week targets. Three months is this month and the two before it. A person or month with no target shows none; nothing is assumed.
+
 ## 1.42.0 — 1 Dec 2026
 
-- **A target for each person.** On the Targets page, under the team targets, Sales has a table with one row per salesperson: Sales won and Collections for the month. Pre-sales has the same for Calls made and Leads passed to field sales. Each row shows the target, what is achieved so far and the percentage.
+- **A target for each person.** On the Targets page, under the team targets, Sales has a table with one row per salesperson: the Collections target for the month (collections only; there is no individual target for sales won). Pre-sales has the same for Calls made and Leads passed to field sales. Each row shows the target, what is achieved so far and the percentage.
 - Set by the COO, the CEO, the team's head, and anyone given the right to set that team's targets. A target carries on to later months until it is changed. Enter 0 to remove one. An empty box means no target; nothing is assumed.
 - The foot of the table adds up the people and shows it against the team target, so a mismatch is seen at once.
 - The person is told when their target is set, and sees **Your targets** with progress at the top of their day.
