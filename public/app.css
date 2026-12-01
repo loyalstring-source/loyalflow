@@ -148,3 +148,35 @@ table th{font-weight:600;color:var(--muted);font-size:12px;letter-spacing:.01em;
 ::selection{background:rgba(10,110,222,.18)}
 @media (max-width:900px){.sidebar{position:sticky;top:0;z-index:25}.topbar{position:static;background:var(--surface)}.tabs{display:flex;overflow-x:auto;align-self:stretch}.tabs a{white-space:nowrap}}
 .topbar form .input{width:auto;min-height:38px}.topbar form{gap:6px}
+
+/* ---------- Wins wall ---------- */
+.wins{display:flex;flex-direction:column;gap:14px}
+.wins-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;margin-top:14px}
+.wins-none{margin:12px 0 2px;color:var(--muted);font-size:13px;max-width:70ch}
+.win{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px;padding:18px 14px 14px;border:1px solid var(--line2);border-radius:10px;background:var(--surface);min-width:0;animation:win-in .5s cubic-bezier(.2,.9,.3,1.2) both;animation-delay:calc(var(--i,0)*60ms)}
+.win-deal{background:linear-gradient(180deg,#FFF8E6 0,var(--surface) 62%);border-color:#EBD9A6}
+.win-full{background:linear-gradient(180deg,var(--good-soft) 0,var(--surface) 62%)}
+.win-birthday,.win-anniversary{background:linear-gradient(180deg,var(--violet-soft) 0,var(--surface) 62%)}
+.win-face{position:relative;margin-bottom:8px}
+.win-face .avatar{width:68px;height:68px;font-size:20px;box-shadow:0 0 0 3px var(--surface),0 0 0 5px var(--gold)}
+.win-full .win-face .avatar{box-shadow:0 0 0 3px var(--surface),0 0 0 5px var(--good)}
+.win-birthday .win-face .avatar,.win-anniversary .win-face .avatar{box-shadow:0 0 0 3px var(--surface),0 0 0 5px var(--violet)}
+.win-mark{position:absolute;right:-8px;bottom:-6px;font-size:20px;line-height:1;animation:win-bob 2.4s ease-in-out infinite}
+.win-name{font-weight:700;font-size:14px;color:var(--ink);overflow-wrap:anywhere}
+.win-role{font-size:11px;color:var(--muted)}
+.win-what{margin:8px 0 0;font-size:13px;font-weight:600;overflow-wrap:anywhere}
+.win-when{font-size:11px;color:var(--muted);margin-bottom:10px}
+.win-cheer{margin-top:auto}.win-cheer.is-on{background:var(--good-soft);border-color:var(--good);color:var(--good-ink);opacity:1}
+.win-cheer.pop{animation:win-pop .45s ease}
+.win-by,.win-mine{font-size:11px;color:var(--muted);margin-top:6px;min-height:15px}.win-mine{margin-top:auto;color:var(--good-ink);font-weight:600}
+.wins-strip{display:flex;align-items:center;gap:10px;padding:10px 14px;margin-bottom:14px;border-radius:10px;border:1px solid #EBD9A6;background:linear-gradient(90deg,#FFF8E6,var(--surface) 70%);color:var(--ink);min-width:0;animation:win-in .5s ease both}
+.wins-strip:hover{color:var(--ink);border-color:var(--gold-deep)}
+.wins-strip-mark{font-size:20px;animation:win-bob 2.4s ease-in-out infinite}
+.wins-faces{display:flex;flex:none}.wins-faces .avatar{margin-left:-8px;box-shadow:0 0 0 2px var(--surface)}.wins-faces .avatar:first-child{margin-left:0}
+.wins-strip-text{flex:1;min-width:0;font-weight:600;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wins-strip-go{flex:none;font-size:12px;font-weight:700;color:var(--accent)}
+@keyframes win-in{from{opacity:0;transform:translateY(10px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes win-bob{0%,100%{transform:translateY(0) rotate(-6deg)}50%{transform:translateY(-4px) rotate(8deg)}}
+@keyframes win-pop{0%{transform:scale(1)}40%{transform:scale(1.18)}100%{transform:scale(1)}}
+@media (max-width:640px){.wins-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.wins-strip-text{white-space:normal}.wins-strip-go{display:none}}
+@media (prefers-reduced-motion:reduce){.win,.win-mark,.wins-strip,.wins-strip-mark,.win-cheer.pop{animation:none}}

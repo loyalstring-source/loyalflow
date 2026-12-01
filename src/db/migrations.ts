@@ -1403,6 +1403,9 @@ ALTER TABLE employees ADD COLUMN photo_at TEXT;
     id: '0027_final_build',
     sql: `
 CREATE TABLE job_marks (key TEXT PRIMARY KEY, at TEXT NOT NULL);
+CREATE TABLE cheers (win_key TEXT NOT NULL, to_id TEXT NOT NULL, from_id TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (win_key, from_id));
+CREATE INDEX idx_cheers_to ON cheers (to_id);
+CREATE INDEX idx_dsr_items_dayonly ON dsr_items (day);
 `
   }
 ];

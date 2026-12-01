@@ -277,7 +277,7 @@ export function closeDay(app: App, actor: Employee, deptId: string, day: string,
   audit(app.db, { entity: 'dsr_day', entityId: `${deptId}:${day}`, action: 'close', after: { counts, carried, to }, actorId: actor.id });
   const byPerson = new Map<string, { done: number; all: number; carried: number }>();
   for (const it of listItems(app, deptId, day)) { const p = byPerson.get(it.employee_id) || { done: 0, all: 0, carried: 0 }; p.all++; if (it.status === 'done') p.done++; if (it.carried_to) p.carried++; byPerson.set(it.employee_id, p); }
-  for (const [id, p] of byPerson) if (id !== actor.id) app.notify.send({ employeeId: id, title: `${d.name} daily review closed`, body: `${p.done} of ${p.all} done${p.carried ? `, ${p.carried} moved to ${to}` : ''}.`, link: `/dsr?team=${deptId}&day=${day}`, kind: 'info' });
+  for (const [id, p] of byPerson) if (id !== actor.id) app.notify.send(p.all > 0 && p.done === p.all ? { employeeId: id, title: `All ${p.all} done: you are on the Wins wall`, body: `${d.name} daily review for ${day} is closed and everything you planned is done. Well done.`, link: '/wins', kind: 'success' } : { employeeId: id, title: `${d.name} daily review closed`, body: `${p.done} of ${p.all} done${p.carried ? `, ${p.carried} moved to ${to}` : ''}.`, link: `/dsr?team=${deptId}&day=${day}`, kind: 'info' });
   return { carried, to, counts };
 }
 

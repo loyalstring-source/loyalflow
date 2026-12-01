@@ -4,7 +4,9 @@ import { overviewResponse } from './brief.ts';
 import { myItems, styleOf, today as dsrToday } from '../modules/dsr/service.ts';
 import { pendingFor, openSession } from '../modules/work/service.ts';
 import type { App } from '../app.ts';
-import { Router, htmlResponse, json } from '../lib/http.ts';
+import { buildWall, cheer } from '../modules/wins/service.ts';
+import { winsPage } from '../ui/pages/wins.ts';
+import { Router, htmlResponse, json, HttpError } from '../lib/http.ts';
 import type { Employee } from '../modules/people/model.ts';
 import { listInstances, instanceSteps } from '../modules/sops/service.ts';
 import { listTickets, slaState, listDevIssues } from '../modules/desk/service.ts';
@@ -118,6 +120,14 @@ export function register(r: Router<Employee>, app: App): void {
   // The people who run the company land on the company overview; their own day is one tab along.
   r.get('/', (ctx) => (isCompanyLevel(user(ctx)) && ctx.query.get('pw') !== '1' ? overviewResponse(app, view(ctx), ctx.query.get('view')) : myDay(ctx)));
   r.get('/my-day', myDay);
+
+  // The Wins wall: open to everyone.
+  r.get('/wins', (ctx) => { const v = view(ctx); return htmlResponse(winsPage(v, buildWall(app, v.user))); });
+  r.post('/wins/cheer', async (ctx) => {
+    const b = await ctx.body();
+    try { const w = cheer(app, user(ctx), str(b, 'key')); return json({ ok: true, cheers: w.cheers, by: w.cheers === 1 ? 'You congratulated' : `You and ${w.cheers - 1} more congratulated` }); }
+    catch (e) { if (e instanceof HttpError) return fail(ctx, e.status, e.message); throw e; }
+  });
 
   r.post('/attendance/check-in', async (ctx) => attendance(ctx, app, 'in'));
   r.post('/attendance/check-out', async (ctx) => attendance(ctx, app, 'out'));

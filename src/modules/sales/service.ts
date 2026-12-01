@@ -1,4 +1,5 @@
 import type { App } from '../../app.ts';
+import { announceDeal } from '../wins/service.ts';
 import { audit } from '../../lib/audit.ts';
 import { HttpError } from '../../lib/http.ts';
 import { getSetting } from '../../lib/settings.ts';
@@ -131,6 +132,7 @@ export function winDeal(app: App, actor: Employee, id: string): Deal {
     audit(app.db, { entity: 'deal', entityId: id, action: 'won', actorId: actor.id, after: { workOrder: wo.id } });
   });
   app.notify.sendMany([company.salesHeadId, company.cooId].filter((x) => x !== actor.id), { title: `Deal won: ${d.customer_name}`, body: `${actor.full_name} closed ${d.currency} ${Math.round(d.value).toLocaleString('en-IN')}. Work order, invoice request and implementation ticket created.`, link: `/sales/${id}`, kind: 'success' });
+  announceDeal(app, actor, d.customer_name || 'a customer', [company.salesHeadId, company.cooId]);
   return getDeal(app, id)!;
 }
 

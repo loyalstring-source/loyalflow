@@ -632,3 +632,26 @@
     img.src = src; inp.value = '';
   });
 })();
+
+/* ---------- Wins: celebrate once for each new win, and congratulate ---------- */
+(function () {
+  function start() {
+    var el = document.querySelector('[data-win-key]'); var key = el && el.getAttribute('data-win-key');
+    if (key) {
+      var seen = ''; try { seen = localStorage.getItem('lf-wins-seen') || ''; } catch (e) { /* private mode */ }
+      if (seen !== key) { try { localStorage.setItem('lf-wins-seen', key); } catch (e) { /* private mode */ } setTimeout(function () { window.LF.confetti(); }, 350); }
+    }
+  }
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest && ev.target.closest('[data-cheer]'); if (!b || b.disabled) return;
+    b.disabled = true;
+    window.LF.post('/wins/cheer', { key: b.getAttribute('data-cheer') }).then(function (res) {
+      if (!res || !res.ok) { b.disabled = false; window.LF.toast({ title: (res && res.error) || 'That did not go through', kind: 'warn' }); return; }
+      b.classList.add('is-on', 'pop'); var l = b.querySelector('[data-cheer-label]'); if (l) l.textContent = 'Congratulated';
+      var by = b.parentNode.querySelector('[data-cheer-by]'); if (by) by.textContent = res.by;
+      var r = b.getBoundingClientRect(); var cols = ['#D4B45A', '#2E6B4A', '#5B4B9E', '#0B5CAB'];
+      for (var i = 0; i < 3; i++) window.LF.burst(r.left + r.width / 2, r.top + r.height / 2, cols[i % cols.length]);
+    }, function () { b.disabled = false; });
+  });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();
