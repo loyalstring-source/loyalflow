@@ -10,6 +10,7 @@ import { getSetting } from './lib/settings.ts';
 import { listEmployees } from './modules/people/model.ts';
 import { advanceReminders } from './modules/money/service.ts';
 import { overdueReminders } from './modules/hr/hire-plus.ts';
+import { morningSummary, idleNudges } from './modules/nudges/service.ts';
 import { toLocal, weekLabelShort, isoWeek } from './lib/time.ts';
 
 export interface JobResult { job: string; detail: string; at: string }
@@ -77,7 +78,8 @@ export function jobDigest(app: App, now = new Date()): JobResult {
 export function createScheduler(app: App, log: (msg: string) => void): { start(): void; stop(): void; tick(now?: Date): void } {
   let timer: ReturnType<typeof setInterval> | null = null;
   let lastSnapshot = 0, lastSopDay = '', lastBackupDay = '', lastDigestWeek = '', lastEscalation = 0, lastAssess = 0, assessBusy = false, lastMoneyDay = '';
-  const safe = (name: string, fn: () => JobResult) => { try { const r = fn(); if (name !== 'sla') log(`job ${r.job}: ${r.detail}`); } catch (e) { log(`job ${name} failed: ${(e as Error).message}`); } };
+  const quiet = new Set(['morning', 'idle', 'idle-lead']);
+  const safe = (name: string, fn: () => JobResult) => { try { const r = fn(); if (name !== 'sla' && !(quiet.has(name) && /^0 /.test(r.detail))) log(`job ${r.job}: ${r.detail}`); } catch (e) { log(`job ${name} failed: ${(e as Error).message}`); } };
   const tick = (now = new Date()) => {
     const local = toLocal(now);
     const day = `${local.y}-${local.m}-${local.d}`;
@@ -93,6 +95,10 @@ export function createScheduler(app: App, log: (msg: string) => void): { start()
         .catch((e) => log(`job assessments failed: ${(e as Error).message}`)).finally(() => { assessBusy = false; });
     }
     if (lastMoneyDay !== day && local.hh >= 9) { lastMoneyDay = day; safe('advances', () => record('advances', `${advanceReminders(app, now)} advance reminders`)); safe('hiring-overdue', () => record('hiring-overdue', `${overdueReminders(app, now)} overdue reminders`)); }
+    // Morning summary at 9:30 and the "no task started" reminders at 11:00 and 11:45. Each is claimed in the database, so it goes once a day.
+    if (local.minuteOfDay >= 570 && local.minuteOfDay < 720) safe('morning', () => record('morning', `${morningSummary(app, now)} morning summaries`));
+    if (local.minuteOfDay >= 660 && local.minuteOfDay < 780) safe('idle', () => record('idle', `${idleNudges(app, now, 'self')} reminders`));
+    if (local.minuteOfDay >= 705 && local.minuteOfDay < 780) safe('idle-lead', () => record('idle-lead', `${idleNudges(app, now, 'lead')} lead reminders`));
     if (lastBackupDay !== day && local.hh === 2) { lastBackupDay = day; safe('backup', () => jobBackup(app)); }
     const week = isoWeek(now);
     if (local.dow === 1 && local.hh === 8 && lastDigestWeek !== week) { lastDigestWeek = week; safe('digest', () => jobDigest(app, now)); }

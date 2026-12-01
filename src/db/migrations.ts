@@ -1398,5 +1398,11 @@ UPDATE settings SET value = json_set(value, '$.hrOwnerId', 'LS002') WHERE key = 
 ALTER TABLE employees ADD COLUMN photo_path TEXT;
 ALTER TABLE employees ADD COLUMN photo_at TEXT;
 `
+  },
+  {
+    id: '0027_final_build',
+    sql: `
+CREATE TABLE job_marks (key TEXT PRIMARY KEY, at TEXT NOT NULL);
+`
   }
 ];

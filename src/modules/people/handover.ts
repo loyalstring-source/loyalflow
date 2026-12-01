@@ -62,6 +62,6 @@ export function handOver(app: App, actor: Employee, fromId: string, to: Record<s
     }
     audit(app.db, { actorId: actor.id, entity: 'employee', entityId: from.id, action: 'work.handed_over', after: { moved, to: Object.fromEntries(plan.map((p) => [p.k.key, p.target.id])), note: String(note).slice(0, 300) } });
   });
-  for (const [id, parts] of perOwner) app.notify.send({ employeeId: id, title: `${from.full_name}'s work is now yours`, body: `${parts.join(', ')}. Handed over by ${actor.full_name}.${note ? ` Note: ${String(note).slice(0, 200)}` : ''}`, link: '/today', kind: 'info' });
+  for (const [id, parts] of perOwner) app.notify.send({ employeeId: id, title: `${from.full_name}'s work is now yours`, body: `${parts.join(', ')}. Handed over by ${actor.full_name}.${note ? ` Note: ${String(note).slice(0, 200)}` : ''}`, link: '/tasks', kind: 'info' });
   return { moved, total: Object.values(moved).reduce((a, b) => a + b, 0) };
 }
