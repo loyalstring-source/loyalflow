@@ -742,3 +742,15 @@ document.addEventListener('click', function (ev) {
     find();
   }
 })();
+
+// Left menu: shrink to icons and back (remembered on this device); keep it and the right panel just below the top bar.
+(function () {
+  var bar = document.querySelector('.shellbar');
+  function fit() { if (bar) document.documentElement.style.setProperty('--shell-h', bar.offsetHeight + 'px'); }
+  fit(); window.addEventListener('resize', fit); window.addEventListener('load', fit);
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest && ev.target.closest('[data-side-toggle]'); if (!b) return;
+    var min = document.documentElement.classList.toggle('side-min');
+    try { localStorage.setItem('lf-side', min ? '1' : '0'); } catch (e) { /* private window */ }
+  });
+})();

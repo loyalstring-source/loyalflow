@@ -48,7 +48,9 @@ test('support lead: sign in, raise a P1, reply, resolve with confetti, see it on
 
 test('COO: approvals from Today, targets, Excel and PowerPoint downloads', async ({ page }) => {
   await login(page, COO);
-  // The COO lands on the company overview; approvals with an Approve button are on My day.
+  // The COO lands on Home (today across the company); the overview is one click along in the left menu.
+  await expect(page.locator('.hm-kpis')).toBeVisible();
+  await page.locator('.side-link', { hasText: 'Company overview' }).click();
   await expect(page.locator('h1')).toHaveText('Company overview');
   await expect(page.locator('.rx-lrow').first()).toBeVisible();
   // Clicking a department floats its report over the page; Esc closes it and the overview is still there.

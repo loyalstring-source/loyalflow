@@ -1,4 +1,6 @@
 import * as lists from '../lib/lists.ts';
+import { buildHome } from '../modules/brief/home.ts';
+import { homePage } from '../ui/pages/home.ts';
 import { isCompanyLevel } from '../modules/brief/service.ts';
 import { overviewResponse } from './brief.ts';
 import { myItems, styleOf, today as dsrToday } from '../modules/dsr/service.ts';
@@ -119,7 +121,12 @@ export function register(r: Router<Employee>, app: App): void {
     return htmlResponse(todayPage(v, d));
   };
   // The people who run the company land on the company overview; their own day is one tab along.
-  r.get('/', (ctx) => (isCompanyLevel(user(ctx)) && ctx.query.get('pw') !== '1' ? overviewResponse(app, view(ctx), ctx.query.get('view'), ctx.query) : myDay(ctx)));
+  // The people who run the company land on Home: today across every team. Older links to the overview at this address (with a month or a view) still open it.
+  r.get('/', (ctx) => {
+    if (!isCompanyLevel(user(ctx)) || ctx.query.get('pw') === '1') return myDay(ctx);
+    if (ctx.query.get('view') || ctx.query.get('month') || ctx.query.get('compare') || ctx.query.get('range')) return overviewResponse(app, view(ctx), ctx.query.get('view'), ctx.query);
+    const now = new Date(); return htmlResponse(homePage(view(ctx), buildHome(app, now), now));
+  });
   r.get('/my-day', myDay);
 
   // The Wins wall: open to everyone.

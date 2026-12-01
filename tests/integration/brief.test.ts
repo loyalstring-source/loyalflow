@@ -97,8 +97,11 @@ describe('the overview', () => {
 
 describe('over HTTP', () => {
   test('executives land on the overview; managers get their team; everyone else keeps their own day', async () => {
-    const coo = await login(COO); const front = await (await coo.get('/')).text();
-    // Home is the reporting overview: each department against its own target, opening as a floating panel.
+    const coo = await login(COO);
+    // Home is today across the company; the overview is one step along in the left menu.
+    const today = await (await coo.get('/')).text(); assert.match(today, /Attendance today/); assert.match(today, /Today&#39;s tasks|Today's tasks/); assert.match(today, /Collections today/); assert.match(today, /class="side"/); assert.match(today, /href="\/overview"/);
+    const front = await (await coo.get('/overview')).text();
+    // The reporting overview: each department against its own target, opening as a floating panel.
     assert.match(front, /Company overview/); assert.match(front, /departments on track/); assert.match(front, /Departments against their own targets/); assert.match(front, /href="\/reports\/dept\/SAL" data-rx-pop/);
     assert.match(front, /Needs attention/); assert.match(front, /static\/reports\.css/); assert.match(front, /id="rx-pop"/); assert.ok(!front.includes('bf-cards'));
     assert.match(front, /No data yet/); assert.ok(!/departments on track[^<]*score/i.test(front));

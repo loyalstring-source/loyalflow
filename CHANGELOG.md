@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.41.0 — 1 Dec 2026
+
+- **Left menu on computers.** Home, Company overview, My day, Wins, Daily review, Approvals, Tasks, Expenses and Notifications are always in view on the left, with their counts. Near me, Field team and Travel plans follow below a line for people who have them. A button at the bottom shrinks the menu to icons; the choice is remembered on that device.
+- **Pages use the whole screen.** The empty margins on wide screens are gone. Forms keep a comfortable width.
+- **Top bar unchanged.** The grid icon still opens every team area, and each team area keeps its row of tabs.
+- **Panel on the right** of the Home pages on large screens: approvals waiting for you, your open tasks, new notifications and your day.
+- **New Home for the COO and CEO: today across the company.** Attendance by team with who is not in, today's tasks by team from the daily review, collections expected and received today, and one card each for Sales, Pre-sales, Support, Production, Development, Accounts and the field team. The Company overview (the month against targets) is the next item in the menu.
+- Phones are unchanged.
+
 ## 1.40.0 — 1 Dec 2026
 
 - **Renewals and repeating payments** (Expenses → Renewals, for Accounts, the COO and the CEO). Add anything paid again and again: ChatGPT, Claude, hosting, internet, office tea, water. Each has an amount, how often (week, month, 3 months, 6 months, year), the date it is next due, how it is usually paid, and who uses it.

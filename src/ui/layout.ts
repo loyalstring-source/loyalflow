@@ -5,7 +5,7 @@ import type { App } from '../app.ts';
 import type { Employee } from '../modules/people/model.ts';
 import { can, hrRestricted, type Action } from '../lib/scope.ts';
 import { icon, avatar, brand } from './components.ts';
-import { fmtDateFull } from '../lib/time.ts';
+import { fmtDateFull, fmtDate, localDateString } from '../lib/time.ts';
 import { buildWall } from '../modules/wins/service.ts';
 import { winsStrip } from './wins-strip.ts';
 import { canWork as canWorkLeads } from '../modules/presales/service.ts';
@@ -74,6 +74,8 @@ export interface PageOpts {
   navTab?: string;
   /** Reload the page every N seconds while nothing is open or focused (boards). */
   autoRefresh?: number;
+  /** Leave out the panel on the right (pages that need the whole width). Wide pages never have it. */
+  noRail?: boolean;
   /** Leave out the standard title card: the page draws its own heading (the reporting pages). */
   bare?: boolean;
 }
@@ -84,12 +86,12 @@ const HEAD = (title: string) => html`<meta charset="utf-8"><meta name="viewport"
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600&family=Inter:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="/static/theme.css?v=${ASSET_V}">`;
 
-export const ASSET_V = '46';
+export const ASSET_V = '47';
 
 /** The modules of the app, each with its own tabs. A person sees a module when their role lets them into at least one of its tabs. */
 interface ModuleDef { key: string; name: string; icon: string; tone: string; tabs: string[] }
 const MODULES: ModuleDef[] = [
-  { key: 'home', name: 'Home', icon: 'home', tone: 'blue', tabs: ['overview', 'today', 'near', 'track', 'trips', 'wins', 'dsr', 'approvals', 'tasks', 'money', 'notifications'] },
+  { key: 'home', name: 'Home', icon: 'home', tone: 'blue', tabs: ['home', 'overview', 'today', 'near', 'track', 'trips', 'wins', 'dsr', 'approvals', 'tasks', 'money', 'notifications'] },
   { key: 'sales', name: 'Sales', icon: 'star', tone: 'orange', tabs: ['pipeline', 'presales', 'estimates', 'products', 'customers', 'reports:sales'] },
   { key: 'support', name: 'Support', icon: 'ticket', tone: 'blue', tabs: ['desk', 'reports:support'] },
   { key: 'dev', name: 'Development', icon: 'code', tone: 'violet', tabs: ['dev', 'reports:dev'] },
@@ -112,7 +114,8 @@ export function modulesFor(v: View): ModuleNav[] {
   // The overview: the whole company for executives and administrators, their own teams for team managers.
   const companyLevel = !!v.user.is_admin || v.user.functional_role === 'executive';
   const leads = companyLevel || v.user.functional_role === 'hod' || v.user.functional_role === 'team_lead' || !!v.app.db.get('SELECT 1 AS x FROM departments WHERE hod_id = ?', [v.user.id]);
-  if (leads) byKey.set('overview', { key: 'overview', label: companyLevel ? 'Company overview' : 'Team overview', href: companyLevel ? '/' : '/overview', icon: 'chart' });
+  if (leads) byKey.set('overview', { key: 'overview', label: companyLevel ? 'Company overview' : 'Team overview', href: '/overview', icon: 'chart' });
+  if (companyLevel) byKey.set('home', { key: 'home', label: 'Home', href: '/', icon: 'home' });
   if (companyLevel && byKey.has('today')) byKey.set('today', { ...byKey.get('today')!, href: '/my-day' });
   if (leads || v.app.db.get('SELECT 1 AS x FROM target_setters WHERE employee_id = ?', [v.user.id])) byKey.set('targets', { key: 'targets', label: 'Targets', href: '/targets', icon: 'target' });
   if (companyLevel) byKey.set('admins', { key: 'admins', label: 'Administrators', href: '/admins', icon: 'user' });
@@ -136,6 +139,29 @@ export function tabKey(path: string): string {
   return activeKey(path);
 }
 
+/** The panel on the right of narrower pages (large screens only): what is waiting for this person. */
+function rail(v: View): Raw | null {
+  const db = v.app.db; const me = v.user.id; const today = localDateString(new Date()); const blocks: Raw[] = [];
+  if (!v.path.startsWith('/approvals')) {
+    const rows = db.all<{ id: string; title: string; created_at: string }>("SELECT id, title, created_at FROM tasks WHERE kind = 'approval' AND status = 'open' AND assignee_id = ? ORDER BY created_at LIMIT 5", [me]);
+    if (rows.length) blocks.push(html`<section class="card rail-card"><div class="card-head"><h2>Waiting for your approval</h2><a class="small" href="/approvals">${v.approvalsPending > rows.length ? `All ${v.approvalsPending}` : 'Open'}</a></div><ul class="rail-list">${rows.map((t) => html`<li><a href="/approvals#${t.id}"><b>${t.title}</b><span class="xs muted">Asked ${fmtDate(t.created_at)}</span></a></li>`)}</ul></section>`);
+  }
+  if (!v.path.startsWith('/tasks')) {
+    const rows = db.all<{ id: string; title: string; due_at: string | null }>("SELECT id, title, due_at FROM tasks WHERE kind = 'task' AND status IN ('open', 'in_progress') AND assignee_id = ? ORDER BY CASE WHEN due_at IS NULL THEN 1 ELSE 0 END, due_at LIMIT 5", [me]);
+    if (rows.length) blocks.push(html`<section class="card rail-card"><div class="card-head"><h2>Your open tasks</h2><a class="small" href="/tasks">Open</a></div><ul class="rail-list">${rows.map((t) => { const late = !!t.due_at && t.due_at.slice(0, 10) < today; return html`<li><a href="/tasks#${t.id}"><b>${t.title}</b><span class="xs ${late ? 'rail-late' : 'muted'}">${t.due_at ? `${late ? 'Was due' : 'Due'} ${fmtDate(t.due_at)}` : 'No due date'}</span></a></li>`; })}</ul></section>`);
+  }
+  if (!v.path.startsWith('/notifications')) {
+    const rows = db.all<{ id: number; title: string; link: string; created_at: string }>('SELECT id, title, link, created_at FROM notifications WHERE employee_id = ? AND read_at IS NULL ORDER BY id DESC LIMIT 5', [me]);
+    if (rows.length) blocks.push(html`<section class="card rail-card"><div class="card-head"><h2>New for you</h2><a class="small" href="/notifications">${v.unread > rows.length ? `All ${v.unread}` : 'Open'}</a></div><ul class="rail-list">${rows.map((n) => html`<li><a href="${n.link || '/notifications'}"><b>${n.title}</b><span class="xs muted">${fmtDate(n.created_at)}</span></a></li>`)}</ul></section>`);
+  }
+  {
+    const w = db.get<{ check_in: string | null; check_out: string | null }>('SELECT check_in, check_out FROM attendance WHERE employee_id = ? AND date = ?', [me, today]);
+    const d = db.get<{ n: number; ok: number }>("SELECT COUNT(*) AS n, SUM(CASE WHEN (CASE WHEN status <> 'planned' THEN status ELSE self_status END) = 'done' THEN 1 ELSE 0 END) AS ok FROM dsr_items WHERE employee_id = ? AND day = ?", [me, today]);
+    blocks.push(html`<section class="card rail-card"><div class="card-head"><h2>Your day</h2><a class="small" href="/my-day">Open</a></div><dl class="rail-dl"><div><dt>Attendance</dt><dd>${w?.check_out ? 'Checked out' : w?.check_in ? 'Checked in' : 'Not checked in'}</dd></div><div><dt>Today's plan</dt><dd>${d?.n ? `${d.ok || 0} of ${d.n} done` : 'Nothing planned'}</dd></div></dl></section>`);
+  }
+  return blocks.length ? html`<aside class="rail" aria-label="For you">${blocks}</aside>` : null;
+}
+
 export function page(v: View, o: PageOpts): Raw {
   const nav = navFor(v);
   const active = activeKey(v.path); const tab = o.navTab || tabKey(v.path);
@@ -147,9 +173,16 @@ export function page(v: View, o: PageOpts): Raw {
   const ordered = [...modules].sort((a, b) => { const i = pref.order.indexOf(a.key), j = pref.order.indexOf(b.key); return (i < 0 ? 999 : i) - (j < 0 ? 999 : j); });
   const pinned = pins.map((k) => { for (const m of modules) { const t = m.tabs.find((x) => x.key === k); if (t) return { ...t, tone: m.tone }; } return null; }).filter((x): x is NavItem & { tone: string } => !!x);
   const tracked = isTracked(v.app, v.user); const acked = tracked && hasAcked(v.app, v.user.id);
+  // The left menu (computers only): the Home pages, always in view. The row of tabs above stays for the team areas.
+  const homeMod = modules.find((m) => m.key === 'home'); const FIELD = new Set(['near', 'track', 'trips']);
+  const sideMain = (homeMod?.tabs || []).filter((t) => !FIELD.has(t.key)); const sideField = (homeMod?.tabs || []).filter((t) => FIELD.has(t.key));
+  const sideLink = (t: NavItem): Raw => html`<a class="side-link ${t.key === tab ? 'on' : ''}" href="${t.href}" title="${t.label}"${when(t.key === tab, () => html` aria-current="page"`)}><span class="side-ico">${icon(t.icon, 18)}</span><span class="side-label">${t.label}</span>${when(t.badge, () => html`<span class="side-badge">${t.badge}</span>`)}</a>`;
+  // The panel on the right is for the Home pages, which are short lists. Team pages (boards, tables) keep the whole width.
+  const side = (o.wide || o.noRail || current?.key !== 'home') ? null : rail(v);
   const cfg = { user: { id: v.user.id, name: v.user.full_name, lang: v.lang, dept: v.deptCode }, csrf: v.csrf, track: acked };
   return html`<!doctype html><html lang="${v.lang}"><head>${HEAD(`${o.docTitle || o.title} · LoyalFlow`)}${o.headExtra}</head>
 <body data-path="${v.path}"${when(o.autoRefresh, () => html` data-autorefresh="${o.autoRefresh}"`)}>
+<script>try{if(localStorage.getItem('lf-side')==='1')document.documentElement.classList.add('side-min')}catch(e){}</script>
 <div class="app">
   <header class="shellbar">
     <div class="shellbar-top">
@@ -174,17 +207,22 @@ export function page(v: View, o: PageOpts): Raw {
         </div>
       </details>
       <span class="shellbar-module">${current ? current.name : 'Loyal Flow'}</span>
-      <div class="shellbar-tabs">${(current ? current.tabs : []).map((t) => html`<a href="${t.href}" class="${t.key === tab || (t.key === active && !current!.tabs.some((x) => x.key === tab)) ? 'active' : ''}">${t.label}${when(t.badge, () => html`<span class="badge">${t.badge}</span>`)}</a>`)}</div>
+      <div class="shellbar-tabs ${current?.key === 'home' ? 'is-home' : ''}">${(current ? current.tabs : []).map((t) => html`<a href="${t.href}" class="${t.key === tab || (t.key === active && !current!.tabs.some((x) => x.key === tab)) ? 'active' : ''}">${t.label}${when(t.badge, () => html`<span class="badge">${t.badge}</span>`)}</a>`)}</div>
     </nav>
   </header>
   <div class="main">
-    <main class="content ${o.wide ? 'content-wide' : ''}">
+    <nav class="side" aria-label="Main pages">
+      ${sideMain.map(sideLink)}${when(sideField.length, () => html`<span class="side-sep" aria-hidden="true"></span>${sideField.map(sideLink)}`)}
+      <button class="side-toggle" type="button" data-side-toggle aria-label="Shrink or widen the menu" title="Shrink or widen the menu"><span class="side-ico">${icon('arrow', 18)}</span><span class="side-label">Shrink menu</span></button>
+    </nav>
+    <main class="content ${o.wide ? 'content-wide' : ''} ${side ? 'has-rail' : ''}">
 ${when(!o.bare, () => html`      <section class="card page-head">
         <div class="page-head-id">${when(current, () => html`<span class="sq sq-${current!.tone}">${icon(current!.icon, 20)}</span>`)}<div class="title"><h1>${o.title}</h1>${when(o.subtitle, () => html`<div class="sub">${o.subtitle}</div>`)}</div></div>
         ${when(o.actions, () => html`<div class="row page-head-actions">${o.actions}</div>`)}
       </section>`)}
       ${when(tracked && !acked && (v.path === '/' || v.path === '/my-day' || v.path === '/near' || v.path.startsWith('/presales')), () => html`<section class="card track-note"><h2>Your position during working hours</h2><p class="small" style="margin:6px 0 10px">LoyalFlow records where you are when you check in, each time you save a visit, when you check out, and every few minutes while LoyalFlow is open on your phone between check-in and check-out. Nothing is recorded after you check out. Your manager can see it, and you can see exactly the same under <b>My trail</b>.</p><button class="btn btn-primary btn-sm" data-post="/track/ack">I have read this</button></section>`)}${when(v.path === '/' || v.path === '/my-day', () => winsStrip(buildWall(v.app, v.user)))}${o.body}
     </main>
+    ${side}
     <nav class="mobile-nav" aria-label="Mobile">${mobile.map((n) => html`<a href="${n.href}" class="${n.key === active ? 'active' : ''}">${icon(n.icon)}<span>${n.label}</span>${when(n.badge, () => html`<span class="badge" style="position:absolute;margin-left:28px;margin-top:-2px">${n.badge}</span>`)}</a>`)}</nav>
   </div>
 </div>
