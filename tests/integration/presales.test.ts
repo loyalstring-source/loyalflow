@@ -163,3 +163,30 @@ describe('location is needed, and the quick visit', () => {
     assert.equal((await c.postJson('/presales/visit', { name: 'Bad', city: 'Pune', outcome: 'interested', photo: Buffer.from('not a picture').toString('base64') })).status, 400);
   });
 });
+
+describe('the daily activity log', () => {
+  const LOG = ['Daily Pre-sales Activity Log,,,,,,,,,', '"Source: Daily Report files. ""NA"" means not tracked.",,,,,,,,,', ',,,,,,,,,', 'Date,Day,Pre-sales Member,Calls Made,Potential Clients,Details Shared,Appointments Booked,Deals Closed,Status,Notes',
+    '22-Aug-2026,Sat,Arindam,35,NA,NA,1,NA,Worked,NA', '22-Aug-2026,Sat,Madhuri,25,NA,NA,1,NA,Worked,NA', '23-Sep-2026,Wed,Madhuri,29,13,6,2,0,Worked,NA', '28-Oct-2026,Wed,Arindam,A,A,A,A,A,Absent,NA', '30-Nov-2026,MON,Madhuri,absent,absent,absent,absent,absent,absent,NA', '21-Nov-2026,Sat,Madhuri,Drive,Drive,Drive,Drive,Drive,Drive,Drive', '12-Oct-2026,Mon,Krishna,0,0,NA,0,0,Worked,Due to phone is broken'].join('\r\n');
+  test('the old Excel log loads with its title rows; NA, A and absent stay empty, never zero; names not in People are kept as written', async () => {
+    const { importHistory, dailyLog, historySpan } = await import('../../src/modules/presales/daily.ts'); const a = emp(s.app, PRE1);
+    assert.throws(() => importHistory(s.app, emp(s.app, BDM), 'log.csv', Buffer.from(LOG)), /Pre-sales team/);
+    assert.throws(() => importHistory(s.app, a, 'x.csv', Buffer.from('Name,City\nA,B')), /does not look like the daily activity log/);
+    const r = importHistory(s.app, a, 'log.csv', Buffer.concat([Buffer.from(LOG), Buffer.from([0x0d, 0x0a, 0x96])])); assert.equal(r.saved, 7); assert.equal(r.from, '2026-08-22'); assert.equal(r.to, '2026-11-30');
+    assert.equal(r.members.find((m) => m.name === 'Madhuri')!.matched, a.full_name); assert.equal(r.members.find((m) => m.name === 'Arindam')!.matched, null);
+    assert.equal(importHistory(s.app, a, 'log.csv', Buffer.from(LOG)).saved, 7); assert.equal(historySpan(s.app).n, 7, 'loading again replaces, it does not double');
+    const rows = dailyLog(s.app, '2026-08-01', '2026-11-30'); const find = (day: string, m: string) => rows.find((x) => x.day === day && x.member.startsWith(m))!;
+    assert.deepEqual([find('2026-09-23', 'Madhuri').calls, find('2026-09-23', 'Madhuri').potential, find('2026-09-23', 'Madhuri').shared, find('2026-09-23', 'Madhuri').appointments, find('2026-09-23', 'Madhuri').closed], [29, 13, 6, 2, 0]);
+    assert.equal(find('2026-08-22', 'Arindam').potential, null); assert.equal(find('2026-10-28', 'Arindam').calls, null); assert.equal(find('2026-10-28', 'Arindam').status, 'Absent'); assert.equal(find('2026-11-30', 'Madhuri').status, 'Absent');
+    assert.equal(find('2026-11-21', 'Madhuri').status, 'Drive'); assert.equal(find('2026-11-21', 'Madhuri').notes, ''); assert.equal(find('2026-10-12', 'Krishna').calls, 0); assert.equal(find('2026-10-12', 'Krishna').notes, 'Due to phone is broken');
+  });
+  test('today’s line is worked out from the leads: calls, interested, collateral, demos planned', async () => {
+    const { dailyLog } = await import('../../src/modules/presales/daily.ts'); const a = emp(s.app, PRE1);
+    const mine = dailyLog(s.app, today, today, a.id); assert.equal(mine.length, 1); const r = mine[0]; assert.equal(r.source, 'live'); assert.equal(r.status, 'Worked');
+    const n = (sql: string) => s.app.db.get<{ n: number }>(sql, [a.id])!.n;
+    assert.equal(r.calls, n("SELECT count(*) AS n FROM lead_events WHERE actor_id = ? AND kind = 'call'")); assert.equal(r.potential, n("SELECT count(*) AS n FROM lead_events WHERE actor_id = ? AND kind = 'call' AND outcome = 'interested'"));
+    assert.equal(r.shared, n("SELECT count(*) AS n FROM lead_events WHERE actor_id = ? AND kind = 'whatsapp'")); assert.equal(r.appointments, 1);
+    const rep = runReport(s.app, emp(s.app, COO), getReport('presales-daily')!, { from: '2026-08-01', to: today }).result; assert.equal(rep.columns[3].header, 'Calls made'); assert.ok(rep.rows.some((x) => x[10] === 'Old Excel log') && rep.rows.some((x) => x[10] === 'LoyalFlow'));
+    const c = await login(PRE1); const up = await c.postJson('/presales/history', { file: Buffer.from(LOG).toString('base64'), fileName: 'log.csv' }); assert.equal(up.status, 200); assert.match(up.json.redirect, /^\/reports\/presales-daily\?from=2026-08-22&to=2026-11-30$/); assert.match(up.json.toast.body, /Arindam, Krishna are not in People/);
+    assert.equal((await c.get(up.json.redirect)).status, 200);
+  });
+});

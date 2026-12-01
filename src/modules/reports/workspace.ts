@@ -32,7 +32,7 @@ const CONFIG: Record<string, DeptConfig> = {
     actions: [['Open pipeline', '/pipeline'], ['Estimates', '/estimates'], ['Customers', '/customers'], ['Why deals were lost', '/reports/sales-lost-reasons']],
     missing: ['A forecast by expected close date (the close date is optional on a deal)', 'Receivables: collections are typed into the daily review, not calculated from invoices'] },
   PRE: { modules: ['sales'], breakdown: { report: 'presales-callers', title: 'Calls, by caller', label: 0, value: 1 },
-    actions: [['Open the lead list', '/presales'], ['Leads by source', '/reports/presales-sources'], ['Share out leads', '/presales/share'], ['Collateral', '/presales/collateral']],
+    actions: [['Open the lead list', '/presales'], ['Daily activity log', '/reports/presales-daily'], ['Leads by source', '/reports/presales-sources'], ['Share out leads', '/presales/share'], ['Collateral', '/presales/collateral']],
     missing: ['How long each call lasted (calls are made from the caller’s own phone, so only the result is recorded)', 'Whether the customer opened the collateral'] },
   DM: { modules: ['sales'], breakdown: { report: 'sales-sources', title: 'By source of lead', label: 0, value: 1 },
     actions: [['Tasks', '/tasks'], ['Where deals come from', '/reports/sales-sources'], ['Daily review', '/dsr']],

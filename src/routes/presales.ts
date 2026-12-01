@@ -5,6 +5,7 @@ import type { Employee } from '../modules/people/model.ts';
 import * as ps from '../modules/presales/service.ts';
 import { leadsPage, leadPage, importPage, sharePage, collateralPage, handoverModal, addLeadModal, editLeadModal, visitPage } from '../ui/pages/presales.ts';
 import { done, fail, view, user, str, num } from './helpers.ts';
+import { importHistory, historySpan } from '../modules/presales/daily.ts';
 
 const MIME: Record<string, string> = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', mp4: 'video/mp4', ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' };
 
@@ -75,7 +76,12 @@ export function register(r: Router<Employee>, app: App): void {
   }));
 
   // ----- import, share out, move -----
-  r.get('/presales/import', (ctx) => { const v = view(ctx); runner(v.user); return htmlResponse(importPage(v, { batches: ps.listBatches(app), last: Number(ctx.query.get('batch')) || 0 })); });
+  r.get('/presales/import', (ctx) => { const v = view(ctx); runner(v.user); return htmlResponse(importPage(v, { batches: ps.listBatches(app), last: Number(ctx.query.get('batch')) || 0, history: historySpan(app) })); });
+  r.post('/presales/history', async (ctx) => guard(ctx, async () => {
+    const b = await ctx.body(); const b64 = str(b, 'file'); if (!b64) throw new HttpError(400, 'Choose a file first.');
+    const res = importHistory(app, user(ctx), str(b, 'fileName') || 'log.csv', Buffer.from(b64.replace(/^data:[^;]+;base64,/, ''), 'base64')); const unknown = res.members.filter((m) => !m.matched).map((m) => m.name);
+    return done(ctx, { redirect: `/reports/presales-daily?from=${res.from}&to=${res.to}`, toast: { title: `${res.saved} daily lines loaded`, body: unknown.length ? `${unknown.join(', ')} ${unknown.length === 1 ? 'is' : 'are'} not in People, so ${unknown.length === 1 ? 'the name is' : 'the names are'} kept as written.` : undefined, kind: 'success' } });
+  }));
   r.get('/presales/template.xlsx', (ctx) => { runner(user(ctx)); return file(ps.template(), 'loyalflow-leads-template.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); });
   r.post('/presales/import', async (ctx) => guard(ctx, async () => {
     const b = await ctx.body(); const b64 = str(b, 'file'); if (!b64) throw new HttpError(400, 'Choose a file first.');

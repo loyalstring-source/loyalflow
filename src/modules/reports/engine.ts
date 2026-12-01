@@ -13,6 +13,7 @@ import { STAGES as DEAL_STAGES, STAGE_LABEL as DEAL_LABEL, WIN_CHANCE } from '..
 import { STAGES as HIRE_STAGES, STAGE_LABEL as HIRE_LABEL } from '../hr/recruiting.ts';
 import { RATINGS } from '../hr/appraisal.ts';
 import * as lists from '../../lib/lists.ts';
+import { dailyLog } from '../presales/daily.ts';
 import { localDateString, addDays, fiscalYear } from '../../lib/time.ts';
 
 export type Fmt = 'text' | 'int' | 'money' | 'pct' | 'num' | 'date' | 'link';
@@ -148,6 +149,17 @@ export const REPORTS: ReportDef[] = [
       return { columns: [{ header: 'Caller' }, { header: 'Calls made', fmt: 'int' }, { header: 'Spoke to the person', fmt: 'int' }, { header: 'Reached', fmt: 'pct' }, { header: 'Said interested', fmt: 'int' }, { header: 'Collateral sent', fmt: 'int' }, { header: 'Demos given', fmt: 'int' }, { header: 'Passed to field sales', fmt: 'int' }], rows,
         totals: ['Total', sum(rows, 1), sum(rows, 2), pct(sum(rows, 2), sum(rows, 1)), sum(rows, 4), sum(rows, 5), sum(rows, 6), sum(rows, 7)], chart: { title: 'Calls made', labels: rows.map((r) => String(r[0])), values: rows.map((r) => Number(r[1])) },
         note: '“Spoke to the person” counts calls marked Interested, Asked to call back or Not interested. No answer, busy and wrong number are calls made but not reached.' };
+    } },
+  { key: 'presales-daily', module: 'sales', title: 'Pre-sales: daily activity log', about: 'One line per person per day: calls made, potential clients, details shared, appointments booked and deals closed. The same sheet the team kept in Excel, now worked out from what is recorded on leads.', filters: ['person'], allowed: sales,
+    run(app, c) {
+      const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+      const list = dailyLog(app, c.from, c.to, c.personId).filter((r) => !c.people || (r.employeeId && c.people.has(r.employeeId)) || (!r.employeeId && c.viewer.functional_role !== 'ic'));
+      const rows = list.map((r): Cell[] => [r.day, DOW[new Date(`${r.day}T06:00:00Z`).getUTCDay()], r.member, r.calls, r.potential, r.shared, r.appointments, r.closed, r.status, r.notes, r.source === 'excel' ? 'Old Excel log' : 'LoyalFlow']);
+      const worked = list.filter((r) => r.calls !== null); const excel = list.filter((r) => r.source === 'excel').length; const byDay = [...new Set(list.map((r) => r.day))];
+      return { columns: [{ header: 'Date', fmt: 'date' }, { header: 'Day' }, { header: 'Pre-sales member' }, { header: 'Calls made', fmt: 'int' }, { header: 'Potential clients', fmt: 'int' }, { header: 'Details shared', fmt: 'int' }, { header: 'Appointments booked', fmt: 'int' }, { header: 'Deals closed', fmt: 'int' }, { header: 'Status' }, { header: 'Notes' }, { header: 'From' }], rows,
+        totals: [`${worked.length} days worked`, null, null, sum(rows, 3), sum(rows, 4), sum(rows, 5), sum(rows, 6), sum(rows, 7), null, null, null],
+        chart: byDay.length > 1 ? { title: 'Calls made per day, whole team', labels: byDay.map((d) => d.slice(5)), values: byDay.map((d) => list.filter((r) => r.day === d).reduce((n, r) => n + (r.calls || 0), 0)) } : undefined,
+        note: `Potential clients are calls and visits marked Interested. Details shared are collateral sent on WhatsApp. Appointments booked are demos planned. Deals closed are won deals that began as that person’s lead. An empty figure means it was not recorded or the person was away; it is not a zero.${excel ? ` ${excel} line${excel === 1 ? ' comes' : 's come'} from the old Excel log.` : ''}` };
     } },
   { key: 'presales-sources', module: 'sales', title: 'Pre-sales: leads by source', about: 'Leads added in the period by where they came from, and how far they have gone: reached, interested, passed to field sales, won.', filters: [], allowed: sales,
     run(app, c) {

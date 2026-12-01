@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.37.0 — 1 Dec 2026
+
+**Pre-sales daily activity log (Sales → Reports → "Pre-sales: daily activity log").** The sheet the team kept by hand in Excel, one line per person per day: Calls made, Potential clients, Details shared, Appointments booked, Deals closed, Status, Notes. LoyalFlow now fills it from what callers record on leads (calls, Interested, collateral sent, demos planned, won deals that began as that person's lead), with Status from attendance and leave and Notes from the day's Daily review lines. Exports to Excel like every report.
+
+**Load the old log.** Pre-sales → Import from Excel → "The old daily activity log" takes the existing Excel or CSV sheet, title rows and all. NA, A, absent and other words in a figure column are kept as empty, never as zero. Names that are not in People are kept as written. Loading the same file again replaces the same days.
+
+Database: migration `0030_presales_history`.
+
 ## 1.36.0 — 1 Dec 2026
 
 **Quick visit (Sales → Pre-sales leads → Quick visit, and on the phone home page for Sales and Pre-sales).** One screen to fill at the shop: shop name, location, what happened. Optional: area, person met, phone, remark, follow-up date (one tap), and a photo of the visiting card or shop board (shrunk on the phone before sending). The phone's position is saved when allowed. The last location used is filled in already. If the phone number is already on the list, the visit is added to that lead. Visits show on the lead's history with a map link, in the team table, and in the note written on the deal when the lead is passed on.

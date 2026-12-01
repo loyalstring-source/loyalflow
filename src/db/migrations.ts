@@ -1450,5 +1450,11 @@ ALTER TABLE lead_events ADD COLUMN lat REAL;
 ALTER TABLE lead_events ADD COLUMN lng REAL;
 ALTER TABLE lead_batches ADD COLUMN no_location INTEGER NOT NULL DEFAULT 0;
 `
+  },
+  {
+    id: '0030_presales_history',
+    sql: `
+CREATE TABLE presales_history (day TEXT NOT NULL, member TEXT NOT NULL, employee_id TEXT, calls INTEGER, potential INTEGER, shared INTEGER, appointments INTEGER, closed INTEGER, status TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', created_by TEXT, created_at TEXT NOT NULL, PRIMARY KEY (day, member));
+`
   }
 ];
