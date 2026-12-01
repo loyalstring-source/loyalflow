@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.34.1 — 1 Dec 2026
+
+Fix for "redirected you too many times" on the hosted site.
+
+- Every page, redirect and data response now says `Cache-Control: no-store, private` (plus the CDN and LiteSpeed equivalents), so a CDN or the host's page cache can no longer store a "go to sign-in" or "go to home" answer and serve it to the next visitor. Static files are still cached as before.
+- A sign-in cookie the server does not recognise (expired, or issued by another copy of the app) is now removed on the way to the sign-in page, which ends the back-and-forth.
+- `/health` now reports the real version, an `instance` value that changes on each start, and the number of people on record, so it is easy to see whether the new version is live and whether two copies are running.
+
 ## 1.34.0 — 1 Dec 2026
 
 **Wins wall (new, for everyone).** Home → Wins shows deals won in the last 14 days, people whose every planned task was confirmed Done on the last reviewed day (with "days in a row"), and today's birthdays and work anniversaries, each with the person's photo. Anyone can press Congratulate (once per win; the person is told). A strip on the home page shows the latest wins, and confetti plays once for each new win. When a deal is marked Won, every active employee gets a notification. Deal amounts are never shown on the wall or in that notification; only the day and month of a birthday are used.

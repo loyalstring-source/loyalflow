@@ -12,7 +12,8 @@ import { fmtDateTime } from '../lib/time.ts';
 import { done, fail, view, user, str, num, bool } from './helpers.ts';
 import { html } from '../lib/html.ts';
 
-export const VERSION = '1.2.0';
+import { VERSION } from '../lib/version.ts';
+export { VERSION };
 
 export function register(r: Router<Employee>, app: App): void {
   r.get('/settings', (ctx) => {

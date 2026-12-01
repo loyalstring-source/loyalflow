@@ -207,6 +207,9 @@ export function send(res: ServerResponse, r: Response, setCookies: string[] = []
   const headers: Record<string, string | string[]> = { ...r.headers };
   if (setCookies.length) headers['set-cookie'] = setCookies;
   headers['x-content-type-options'] = 'nosniff';
+  // Pages, redirects and data belong to the person signed in. Nothing in front of the app (a CDN, the host's page cache,
+  // a browser) may keep a copy: a stored "go to /login" or "go to /" served to the next visitor sends them round in circles.
+  if (!headers['cache-control']) { headers['cache-control'] = 'no-store, private, max-age=0'; headers['cdn-cache-control'] = 'no-store'; headers['x-litespeed-cache-control'] = 'no-cache'; headers['pragma'] = 'no-cache'; }
   // Every page refuses to be shown inside another site, except one that asks to be (the public careers list, for the company website).
   if (headers['x-frame-options'] === 'ALLOW') delete headers['x-frame-options']; else headers['x-frame-options'] = 'SAMEORIGIN';
   headers['referrer-policy'] = headers['referrer-policy'] || 'same-origin';

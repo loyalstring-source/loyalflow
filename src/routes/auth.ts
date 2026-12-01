@@ -1,4 +1,5 @@
 import type { App } from '../app.ts';
+import { VERSION } from '../lib/version.ts';
 import { Router, htmlResponse, redirect, cookie, json } from '../lib/http.ts';
 import { login, logout, accountMailChannel, requestPasswordReset, completePasswordReset, setPassword, csrfToken } from '../lib/auth.ts';
 import { randomToken, safeEqual, verifyPassword } from '../lib/crypto.ts';
@@ -24,7 +25,8 @@ function loginCsrf(ctx: RCtx, app: App): string {
 function safeNext(n: string): string { return n && n.startsWith('/') && !n.startsWith('//') ? n : '/'; }
 
 export function registerPublic(r: Router<Employee>, app: App): void {
-  r.get('/health', () => json({ ok: true, uptimeSeconds: Math.round((Date.now() - app.startedAt.getTime()) / 1000), version: '1.2.0' }));
+  // `instance` changes each time the app starts. If repeated visits show two different values, two copies of the app are running.
+  r.get('/health', () => json({ ok: true, uptimeSeconds: Math.round((Date.now() - app.startedAt.getTime()) / 1000), version: VERSION, instance: `${process.pid}-${app.startedAt.getTime().toString(36)}`, people: app.db.get<{ n: number }>('SELECT count(*) AS n FROM employees')?.n ?? 0 }));
   r.get('/offline', () => htmlResponse(publicPage({ title: 'Offline', body: html`<div class="card" style="max-width:480px;margin:60px auto;text-align:center"><span style="font-size:36px">📡</span><h2 style="margin-top:8px">You are offline</h2><p class="muted" style="margin-top:6px">LoyalFlow needs a connection to load live data. Check your network and try again.</p><a class="btn btn-primary" href="/" style="margin-top:16px">Retry</a></div>` })));
 
   r.get('/login', (ctx) => {

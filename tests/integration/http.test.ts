@@ -265,3 +265,20 @@ describe('profile photos', () => {
     } finally { await s2.close(); }
   });
 });
+
+test('pages and redirects are never stored by a cache, and a stale sign-in cookie is cleared instead of looping', async () => {
+  const { startServer, Client, COO } = await import('../helpers.ts');
+  const s2 = await startServer();
+  try {
+    const raw = (path: string, cookie = '') => fetch(s2.base + path, { redirect: 'manual', headers: cookie ? { cookie } : {} });
+    const r1 = await raw('/'); assert.equal(r1.status, 303); assert.match(r1.headers.get('cache-control') || '', /no-store/); assert.equal(r1.headers.get('cdn-cache-control'), 'no-store');
+    const login = await raw('/login'); assert.equal(login.status, 200); assert.match(login.headers.get('cache-control') || '', /no-store/);
+    // A cookie this server has never issued: sent to sign-in, and told to drop the cookie.
+    const stale = await raw('/', 'lf_session=not-a-real-session'); assert.equal(stale.status, 303);
+    const name = (stale.headers.get('set-cookie') || '').split('=')[0]; assert.ok(name.length > 0 && /Max-Age=0/i.test(stale.headers.get('set-cookie') || ''), 'the unknown cookie is cleared');
+    assert.equal((await raw('/login', `${name}=not-a-real-session`)).status, 200, 'the sign-in page shows; it does not bounce back');
+    const st = await raw('/static/app.css'); assert.match(st.headers.get('cache-control') || '', /max-age|immutable/);
+    const c = new Client(s2.base); await c.login(COO); const page = await c.get('/'); assert.match(page.headers.get('cache-control') || '', /no-store/);
+    const h = await (await raw('/health')).json() as { version: string; instance: string }; assert.match(h.version, /^\d+\.\d+\.\d+$/); assert.ok(h.instance.length > 3);
+  } finally { await s2.close(); }
+});

@@ -7,7 +7,7 @@ import { gzipSync } from 'node:zlib';
 import { refreshPhotoIndex } from './modules/people/photo.ts';
 import { loadPapers } from './modules/hr/english.ts';
 import { createApp, type App } from './app.ts';
-import { Router, makeCtx, send, redirect, json, htmlResponse, HttpError, type Response, type Ctx } from './lib/http.ts';
+import { Router, makeCtx, send, redirect, json, htmlResponse, HttpError, cookie, type Response, type Ctx } from './lib/http.ts';
 import { userForToken, csrfToken, csrfValid } from './lib/auth.ts';
 import { can, scopeFor, hrRestricted } from './lib/scope.ts';
 import { blockedModule } from './lib/roles.ts';
@@ -177,7 +177,12 @@ export function createServer(app: App, opts: { log?: (line: string) => void } = 
       if (!out) {
         if (!ctx.user) {
           if (ctx.wantsJson || ctx.path.startsWith('/api/')) out = json({ ok: false, error: 'Please sign in', login: '/login' }, 401);
-          else out = redirect(`/login?next=${encodeURIComponent(ctx.url.pathname + ctx.url.search)}`);
+          else {
+            // A sign-in cookie this server does not know (expired, or issued by another copy of the app) is removed here,
+            // so the browser lands on the sign-in page instead of being sent back and forth.
+            if (ctx.cookies[SESSION_COOKIE]) ctx.setCookies.push(cookie(SESSION_COOKIE, '', { maxAge: 0, secure: app.cfg.cookieSecure }));
+            out = redirect(`/login?next=${encodeURIComponent(ctx.url.pathname + ctx.url.search)}`);
+          }
         } else {
           const csrf = csrfToken(app, ctx.sessionToken!);
           // 4. CSRF for cookie sessions on state-changing requests (bearer sessions are not cookie-replayable)
