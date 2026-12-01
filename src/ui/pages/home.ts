@@ -4,6 +4,8 @@ import { page, greeting, todayLine, type View } from '../layout.ts';
 import { icon, pill, avatar } from '../components.ts';
 import { inr } from '../../lib/time.ts';
 import type { Home, AttRow, TaskRow } from '../../modules/brief/home.ts';
+import type { PersonTeam } from '../../modules/brief/people-targets.ts';
+import { fmt } from '../../modules/brief/service.ts';
 
 const pct = (a: number, b: number): number => (b > 0 ? Math.round((a / b) * 100) : 0);
 const bar = (parts: { n: number; cls: string; label: string }[], total: number): Raw => html`<span class="hm-bar" role="img" aria-label="${parts.map((p) => `${p.label} ${p.n}`).join(', ')}">${parts.filter((p) => p.n > 0).map((p) => html`<i class="${p.cls}" style="width:${total ? (p.n / total) * 100 : 0}%" title="${p.label}: ${p.n}"></i>`)}</span>`;
@@ -15,7 +17,7 @@ const taskRow = (t: TaskRow): Raw => (t.style === 'hourly'
     ? html`<tr><td><a href="/dsr?team=${t.id}"><b>${t.name}</b></a></td><td class="num">${t.lines}</td><td class="num">${t.done}</td><td class="num">${t.partial || ''}</td><td class="num">${t.notDone ? html`<b class="hm-crit">${t.notDone}</b>` : ''}</td><td class="hm-barcell">${bar([{ n: t.done, cls: 'hm-good', label: 'Done' }, { n: t.partial, cls: 'hm-leave', label: 'Partly done' }, { n: t.notDone, cls: 'hm-miss', label: 'Not done or blocked' }, { n: t.waiting, cls: 'hm-wait', label: 'Not updated yet' }], t.lines)}</td></tr>`
     : html`<tr><td><a href="/dsr?team=${t.id}"><b>${t.name}</b></a></td><td colspan="5"><span class="muted">No tasks planned for today</span></td></tr>`);
 
-export function homePage(v: View, h: Home, now: Date): Raw {
+export function homePage(v: View, h: Home, now: Date, people: PersonTeam[] = []): Raw {
   const a = h.att; const t = h.tasks; const c = h.coll; const names = (xs: { name: string }[], max = 12): string => xs.slice(0, max).map((x) => x.name).join(', ') + (xs.length > max ? ` and ${xs.length - max} more` : '');
   return page(v, { title: greeting(now, v.user.full_name), navTab: 'home', wide: true, subtitle: html`${todayLine(now)} · today across the company${when(!h.working, () => html` · ${pill('Not a working day', 'ink')}`)}`,
     actions: html`<a class="btn" href="/overview">${icon('chart', 16)} Company overview</a><a class="btn" href="/my-day">My day</a>`,
@@ -42,6 +44,10 @@ export function homePage(v: View, h: Home, now: Date): Raw {
         ${c.any ? html`<div class="hm-coll"><div><span class="kpi-label">Expected today</span><b class="num">${inr(c.expected)}</b></div><div><span class="kpi-label">Received so far</span><b class="num" style="color:var(--good)">${inr(c.got)}</b></div><div><span class="kpi-label">Still to come</span><b class="num">${inr(Math.max(0, c.expected - c.got))}</b></div><div class="hm-collbar">${bar([{ n: c.got, cls: 'hm-good', label: 'Received' }, { n: Math.max(0, c.expected - c.got), cls: 'hm-wait', label: 'Still to come' }], Math.max(c.expected, c.got))}</div></div>
           <div class="table-wrap"><table class="hm-t"><thead><tr><th>Customer</th><th>For</th><th>By</th><th class="num">Expected</th><th class="num">Received</th></tr></thead><tbody>${c.lines.map((l) => html`<tr><td><b>${l.customer || '—'}</b></td><td>${l.title}</td><td>${l.who}</td><td class="num">${l.expected != null ? inr(l.expected) : ''}</td><td class="num">${l.got != null ? inr(l.got) : html`<span class="muted">Not yet</span>`}</td></tr>`)}</tbody></table></div>`
           : html`<p class="small muted" style="margin-top:8px">No collection is planned for today in the Sales daily review.</p>`}</section>
+      ${people.map((t) => html`<section class="card"><div class="card-head"><h2>${t.team}: each person against their target this month</h2><a class="small" href="/targets#people-${t.code}">Set targets</a></div>
+        <div class="table-wrap"><table class="hm-t"><thead><tr><th>Person</th>${t.measures.map((m) => html`<th class="num">${m.name}</th><th class="num">Target</th><th></th>`)}</tr></thead><tbody>
+        ${t.rows.filter((r) => r.cells.some((c) => c.target)).map((r) => html`<tr><td><span class="row" style="gap:8px;flex-wrap:nowrap">${avatar(r.name, r.id)}<b>${r.name}</b></span></td>${r.cells.map((c) => (c.target ? html`<td class="num">${fmt(c.unit, c.actual)}</td><td class="num muted">${fmt(c.unit, c.target.value)}</td><td class="hm-barcell"><span class="row" style="gap:8px;flex-wrap:nowrap">${bar([{ n: Math.min(c.actual, c.target.value), cls: 'hm-good', label: 'Achieved' }, { n: Math.max(0, c.target.value - c.actual), cls: 'hm-wait', label: 'To go' }], Math.max(c.target.value, 1))}<span class="small ${(c.pct || 0) >= 100 ? 'hm-good' : ''}" style="min-width:38px;text-align:right">${c.pct}%</span></span></td>` : html`<td class="num">${fmt(c.unit, c.actual)}</td><td class="muted small" colspan="2">No target</td>`))}</tr>`)}
+        </tbody></table></div></section>`)}
       <div class="hm-cards">${h.cards.map((x) => html`<section class="card hm-card"><div class="card-head"><h2>${x.name}</h2><a class="small" href="${x.href}">Open</a></div>
         ${x.empty ? html`<p class="small muted">${x.empty}</p>` : html`<dl class="hm-facts">${x.facts.map((f) => html`<div><dt>${f.label}</dt><dd class="${f.tone ? `hm-${f.tone}` : ''}">${f.value}</dd></div>`)}</dl>`}</section>`)}</div>
       <p class="xs muted">Figures are for today and are worked out when the page opens. Tasks and collections come from each team's daily review. For the month and targets, open the Company overview.</p>` });

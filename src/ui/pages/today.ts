@@ -1,4 +1,5 @@
 import { html, when, type Raw } from '../../lib/html.ts';
+import { fmt as fmtTarget } from '../../modules/brief/service.ts';
 import { modulesFor, page, greeting, todayLine, type View } from '../layout.ts';
 import { icon, pill, avatar, slaChip, tileCard, statCard, empty, emptyRich, checkMark, priorityPill, ring, button } from '../components.ts';
 import { sopChecklist, quickAction } from './shared.ts';
@@ -34,6 +35,8 @@ export interface TodayData {
   leave: { code: string; label: string; quota: number; used: number; active: boolean }[];
   /** My team keeps an hour-by-hour work log. */
   dsrHourly?: boolean;
+  targets?: { name: string; unit: 'inr' | 'count' | 'pct'; target: { value: number } | null; actual: number; pct: number | null }[];
+  targetMonth?: string;
   /** Everything assigned to the person and still open, and what they are on now. */
   work?: { pending: PendingItem[]; current: Session | null };
   /** My lines on today's daily review. */
@@ -170,6 +173,7 @@ export function todayPage(v: View, d: TodayData): Raw {
     subtitle: html`${todayLine(d.now)} · ${v.user.designation}${when(waiting, () => html` · <b>${waiting} thing${waiting === 1 ? '' : 's'} waiting for you</b>`)}${when(stepsTotal, () => html` · checklist ${stepsDone} of ${stepsTotal} done`)}${when(d.streak >= 2, () => html` · ${d.streak}-day streak`)}`,
     actions: html`${attendance}${when(dept === 'PRD', () => html`<div class="lang"><button type="button" class="${v.lang === 'en' ? 'on' : ''}" data-lang="en">English</button><button type="button" class="${v.lang === 'hi' ? 'on' : ''}" data-lang="hi">हिन्दी</button></div>`)}`,
     body: html`${when(d.pwChanged, () => html`<div class="notice notice-good">${icon('check')} Password saved. You are all set.</div>`)}
+      ${when(d.targets?.length, () => html`<section class="card my-targets"><div class="card-head"><h2>Your targets for ${d.targetMonth}</h2><span class="small muted">Achieved so far this month</span></div><div class="mt-grid">${d.targets!.map((t) => html`<div class="mt-item"><span class="kpi-label">${t.name}</span><b class="num">${fmtTarget(t.unit, t.actual)}<span class="mt-of"> of ${fmtTarget(t.unit, t.target!.value)}</span></b><span class="mt-bar"><i style="width:${Math.min(100, t.pct || 0)}%" class="${(t.pct || 0) >= 100 ? 'mt-done' : ''}"></i></span><span class="small muted">${t.pct}%${(t.pct || 0) >= 100 ? ' · target met' : ` · ${fmtTarget(t.unit, Math.max(0, t.target!.value - t.actual))} to go`}</span></div>`)}</div></section>`)}
       <div class="grid grid-actions stagger-grid">${actions}</div>
       <div class="cols">
         <div class="col-main">

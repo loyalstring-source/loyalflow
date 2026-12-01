@@ -16,7 +16,7 @@ export function settingsPage(v: View, d: SettingsData): Raw {
   const sec = d.section;
   return page(v, {
     title: 'Settings', subtitle: 'Every change is audited. Thresholds take effect for new requests immediately.',
-    body: html`<div class="tabs">${sections.map((x) => html`<a href="/settings?section=${x.key}" class="${sec === x.key ? 'active' : ''}">${x.label}</a>`)}</div>
+    body: html`<div class="tabs">${sections.map((x) => html`<a href="/settings?section=${x.key}" class="${sec === x.key ? 'active' : ''}">${x.label}</a>`)}<a href="/targets">Targets</a></div>
       ${sec === 'company' ? html`<form class="card form" data-ajax action="/settings/company" style="max-width:760px"><h2>Who holds which role</h2><p class="small muted">Approvals, escalations and the company page use these people.</p>
         <div class="grid grid-2">${field('CEO', people('ceoId', s.company.ceoId))}${field('COO', people('cooId', s.company.cooId))}${field('Sales Head', people('salesHeadId', s.company.salesHeadId))}${field('HR owner', people('hrOwnerId', s.company.hrOwnerId))}${field('Accounts owner (invoice requests)', people('accountsOwnerId', s.company.accountsOwnerId))}${field('Production HOD', people('productionHodId', s.company.productionHodId))}</div>
         <div class="grid grid-2">${field('Company name', input('name', { value: s.company.name }))}${field('Currency', input('currency', { value: s.company.currency }))}</div>

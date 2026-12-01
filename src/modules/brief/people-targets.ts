@@ -1,0 +1,80 @@
+// Monthly targets for one person (a salesperson's sales and collections, a caller's calls and leads passed on).
+// A person with no target set has none: nothing is assumed. A target carries on from the last month it was set, like team targets.
+import type { App } from '../../app.ts';
+import { HttpError } from '../../lib/http.ts';
+import { audit } from '../../lib/audit.ts';
+import { localDateString } from '../../lib/time.ts';
+import type { Employee } from '../people/model.ts';
+import { canSetTargets, isCompanyLevel, addMonths, measures, targetFor, type Unit } from './service.ts';
+
+const TZ = "'+330 minutes'"; const ld = (c: string): string => `date(${c}, ${TZ})`;
+export interface PersonMeasure { key: string; dept: string; name: string; unit: Unit; help: string; actual(app: App, employeeId: string, from: string, to: string): number }
+const v = (app: App, sql: string, p: (string | number)[]): number => app.db.get<{ v: number | null }>(sql, p)?.v || 0;
+export const PERSON_MEASURES: PersonMeasure[] = [
+  { key: 'sales_won', dept: 'SAL', name: 'Sales won', unit: 'inr', help: 'Deals this person owns that were won in the month, after discount.',
+    actual: (a, e, f, t) => v(a, `SELECT COALESCE(SUM(value * (1 - COALESCE(discount_pct, 0) / 100.0)), 0) AS v FROM deals WHERE stage = 'won' AND owner_id = ? AND ${ld('won_at')} BETWEEN ? AND ?`, [e, f, t]) },
+  { key: 'collections', dept: 'SAL', name: 'Collections', unit: 'inr', help: 'Money this person recorded as received in the Sales daily review.',
+    actual: (a, e, f, t) => v(a, "SELECT COALESCE(SUM(COALESCE(amount_actual, self_amount, 0)), 0) AS v FROM dsr_items WHERE kind = 'collection' AND employee_id = ? AND day BETWEEN ? AND ?", [e, f, t]) },
+  { key: 'presales_calls', dept: 'PRE', name: 'Calls made', unit: 'count', help: 'Calls this person recorded on leads.',
+    actual: (a, e, f, t) => v(a, `SELECT COUNT(*) AS v FROM lead_events WHERE kind = 'call' AND actor_id = ? AND ${ld('at')} BETWEEN ? AND ?`, [e, f, t]) },
+  { key: 'leads_to_sales', dept: 'PRE', name: 'Leads passed to field sales', unit: 'count', help: 'Leads this person owned that were passed to field sales.',
+    actual: (a, e, f, t) => v(a, `SELECT COUNT(*) AS v FROM leads WHERE handed_at IS NOT NULL AND owner_id = ? AND ${ld('handed_at')} BETWEEN ? AND ?`, [e, f, t]) }
+];
+const isMonth = (s: string): boolean => /^\d{4}-(0[1-9]|1[0-2])$/.test(s);
+const monthEnd = (m: string): string => `${m}-31`;
+
+export interface PersonTarget { value: number; source: 'set' | 'carried'; from: string; setBy: string | null }
+/** The person's target for the month, or null when none was ever set (or it was removed with a zero). */
+export function personTarget(app: App, key: string, employeeId: string, month: string): PersonTarget | null {
+  const r = app.db.get<{ value: number; month: string; by: string | null }>('SELECT t.value, t.month, e.full_name AS by FROM person_targets t LEFT JOIN employees e ON e.id = t.set_by WHERE t.measure = ? AND t.employee_id = ? AND t.month <= ? ORDER BY t.month DESC LIMIT 1', [key, employeeId, month]);
+  return r && r.value > 0 ? { value: r.value, source: r.month === month ? 'set' : 'carried', from: r.month, setBy: r.by } : null;
+}
+export interface PersonCell { key: string; name: string; unit: Unit; target: PersonTarget | null; actual: number; pct: number | null }
+export interface PersonRow { id: string; name: string; designation: string; cells: PersonCell[] }
+export interface PersonTeam { code: string; deptId: string; team: string; editable: boolean; measures: PersonMeasure[]; rows: PersonRow[]; totals: { key: string; people: number; team: number | null; set: number }[] }
+
+function cellsFor(app: App, employeeId: string, ms: PersonMeasure[], month: string): PersonCell[] {
+  const today = localDateString(new Date()); const to = monthEnd(month) < today ? monthEnd(month) : today; const future = `${month}-01` > today;
+  return ms.map((m) => { const target = personTarget(app, m.key, employeeId, month); const actual = future ? 0 : m.actual(app, employeeId, `${month}-01`, to); return { key: m.key, name: m.name, unit: m.unit, target, actual, pct: target ? Math.round((actual / target.value) * 100) : null }; });
+}
+/** The teams whose people have targets, for someone who may set them. */
+export function personTeams(app: App, viewer: Employee, month: string): PersonTeam[] {
+  const out: PersonTeam[] = []; const team = measures(app);
+  for (const code of [...new Set(PERSON_MEASURES.map((m) => m.dept))]) {
+    const d = app.db.get<{ id: string; name: string }>('SELECT id, name FROM departments WHERE code = ?', [code]); if (!d || !canSetTargets(app, viewer, d.id)) continue;
+    const ms = PERSON_MEASURES.filter((m) => m.dept === code);
+    const people = app.db.all<{ id: string; full_name: string; designation: string }>("SELECT id, full_name, designation FROM employees WHERE department_id = ? AND status = 'active' ORDER BY full_name", [d.id]);
+    const rows = people.map((p) => ({ id: p.id, name: p.full_name, designation: p.designation, cells: cellsFor(app, p.id, ms, month) }));
+    const totals = ms.map((m) => { const tm = team.find((x) => x.key === m.key); const withT = rows.map((r) => r.cells.find((c) => c.key === m.key)!.target).filter((t): t is PersonTarget => !!t); return { key: m.key, people: withT.reduce((n, t) => n + t.value, 0), team: tm ? targetFor(app, tm, month).value : null, set: withT.length }; });
+    out.push({ code, deptId: d.id, team: d.name, editable: true, measures: ms, rows, totals });
+  }
+  return out;
+}
+/** One person's own targets for the month: only the measures that have a target. */
+export function myTargets(app: App, u: Employee, month = localDateString(new Date()).slice(0, 7)): PersonCell[] {
+  const code = app.db.get<{ code: string }>('SELECT code FROM departments WHERE id = ?', [u.department_id])?.code; const ms = PERSON_MEASURES.filter((m) => m.dept === code); if (!ms.length) return [];
+  return cellsFor(app, u.id, ms, month).filter((c) => c.target);
+}
+/** Save the targets typed for people. Field names are p:<measure>:<employee>. Empty leaves it as it is; 0 removes the target from this month on. */
+export function savePersonTargets(app: App, actor: Employee, month: string, values: Record<string, unknown>): number {
+  if (!isMonth(month)) throw new HttpError(400, 'Choose a month.');
+  const cur = localDateString(new Date()).slice(0, 7);
+  if (month < cur && !isCompanyLevel(actor)) throw new HttpError(403, 'Targets for a past month can be changed only by an administrator or an executive.');
+  if (month > addMonths(cur, 12)) throw new HttpError(400, 'Set targets at most a year ahead.');
+  let n = 0; const at = new Date().toISOString();
+  for (const [k, raw] of Object.entries(values)) {
+    const m = /^p:([a-z_]+):(.+)$/.exec(k); if (!m || raw === '' || raw === null || raw === undefined) continue;
+    const pm = PERSON_MEASURES.find((x) => x.key === m[1]); if (!pm) continue;
+    const e = app.db.get<{ id: string; full_name: string; department_id: string; code: string }>("SELECT e.id, e.full_name, e.department_id, d.code FROM employees e JOIN departments d ON d.id = e.department_id WHERE e.id = ? AND e.status = 'active'", [m[2]]);
+    if (!e || e.code !== pm.dept) throw new HttpError(400, `${pm.name} is not a target for that person's team.`);
+    const val = Number(raw); if (!Number.isFinite(val) || val < 0 || val > 1e11) throw new HttpError(400, `${e.full_name}, ${pm.name}: enter a number, or 0 to remove the target.`);
+    if (!canSetTargets(app, actor, e.department_id)) throw new HttpError(403, `You cannot set targets for ${e.full_name}.`);
+    const before = personTarget(app, pm.key, e.id, month); if ((before?.value || 0) === val && (val === 0 || before?.source === 'set')) continue;
+    if (val === 0 && !before) continue;
+    app.db.run('INSERT INTO person_targets (measure, employee_id, month, value, set_by, set_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(measure, employee_id, month) DO UPDATE SET value = excluded.value, set_by = excluded.set_by, set_at = excluded.set_at', [pm.key, e.id, month, val, actor.id, at]);
+    audit(app.db, { entity: 'person_target', entityId: `${pm.key}:${e.id}:${month}`, action: val ? 'set' : 'removed', before: { value: before?.value ?? null }, after: { value: val }, actorId: actor.id });
+    if (val && e.id !== actor.id && month >= cur) app.notify.send({ employeeId: e.id, title: `Your ${pm.name.toLowerCase()} target for ${month}`, body: `${pm.unit === 'inr' ? '₹' + Math.round(val).toLocaleString('en-IN') : val}, set by ${actor.full_name}.`, link: '/my-day', kind: 'info', email: false });
+    n++;
+  }
+  return n;
+}

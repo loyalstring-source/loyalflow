@@ -1,4 +1,5 @@
 // Company overview, monthly targets, and administrators.
+import { personTeams, savePersonTargets } from '../modules/brief/people-targets.ts';
 import type { App } from '../app.ts';
 import { listViews } from '../modules/reports/views.ts';
 import { Router, htmlResponse, HttpError, type Response } from '../lib/http.ts';
@@ -54,9 +55,10 @@ export function register(r: Router<Employee>, app: App): void {
     const pastLocked = month < cur && !manage;
     const rows: TargetRow[] = measures(app).filter((m) => ids.has(m.deptId)).map((m) => ({ m, team: dept.get(m.deptId)!.name, head: dept.get(m.deptId)!.head, target: targetFor(app, m, month), last: m.actual(app, `${prev}-01`, `${prev}-31`), editable: !pastLocked && canSetTargets(app, v.user, m.deptId) }));
     return htmlResponse(targetsPage(v, { month, months: months.sort(), rows, canEdit: rows.some((x) => x.editable), pastLocked, manage, setters: manage ? listSetters(app) : [],
-      people: manage ? listEmployees(app.db, { status: 'active' }).map((e) => ({ id: e.id, full_name: e.full_name, designation: e.designation })) : [], teams: [...new Map(measures(app).map((m) => [m.deptId, { id: m.deptId, name: dept.get(m.deptId)!.name }])).values()], settings: briefSettings(app) }));
+      people: manage ? listEmployees(app.db, { status: 'active' }).map((e) => ({ id: e.id, full_name: e.full_name, designation: e.designation })) : [], teams: [...new Map(measures(app).map((m) => [m.deptId, { id: m.deptId, name: dept.get(m.deptId)!.name }])).values()], settings: briefSettings(app), personTeams: personTeams(app, v.user, month) }));
   });
   r.post('/targets/save', (ctx) => attempt(ctx, (b) => { const n = saveTargets(app, user(ctx), str(b, 'month'), b); return { reload: true, toast: { title: n ? `${n} target${n === 1 ? '' : 's'} saved` : 'Nothing changed', kind: n ? 'success' : 'info' } }; }));
+  r.post('/targets/people/save', (ctx) => attempt(ctx, (b) => { const n = savePersonTargets(app, user(ctx), str(b, 'month'), b); return { reload: true, toast: { title: n ? `${n} target${n === 1 ? '' : 's'} saved` : 'Nothing changed', kind: n ? 'success' : 'info' } }; }));
   r.post('/targets/access/grant', (ctx) => attempt(ctx, (b) => { grantSetter(app, user(ctx), str(b, 'employeeId'), str(b, 'team')); return { reload: true, toast: { title: 'Added', kind: 'success' } }; }));
   r.post('/targets/access/revoke', (ctx) => attempt(ctx, (b) => { revokeSetter(app, user(ctx), str(b, 'employeeId'), str(b, 'team')); return { reload: true, toast: { title: 'Removed', kind: 'info' } }; }));
   r.post('/targets/display', (ctx) => attempt(ctx, (b) => { saveBriefSettings(app, user(ctx), { seconds: b.seconds, rotate: b.rotate }); return { reload: true, toast: { title: 'Saved', kind: 'success' } }; }));

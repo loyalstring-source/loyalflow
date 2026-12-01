@@ -1,4 +1,6 @@
 import * as lists from '../lib/lists.ts';
+import { myTargets, personTeams } from '../modules/brief/people-targets.ts';
+import { monthName } from '../modules/brief/service.ts';
 import { buildHome } from '../modules/brief/home.ts';
 import { homePage } from '../ui/pages/home.ts';
 import { isCompanyLevel } from '../modules/brief/service.ts';
@@ -117,6 +119,7 @@ export function register(r: Router<Employee>, app: App): void {
     d.pwChanged = ctx.query.get('pw') === '1';
     d.dsr = myItems(app, v.user.id, dsrToday());
     d.dsrHourly = styleOf(app, v.user.department_id) === 'hourly';
+    d.targets = myTargets(app, v.user); d.targetMonth = monthName(dsrToday().slice(0, 7), true);
     d.work = { pending: pendingFor(app, v.user.id, dsrToday()), current: openSession(app, v.user.id) || null };
     return htmlResponse(todayPage(v, d));
   };
@@ -125,7 +128,7 @@ export function register(r: Router<Employee>, app: App): void {
   r.get('/', (ctx) => {
     if (!isCompanyLevel(user(ctx)) || ctx.query.get('pw') === '1') return myDay(ctx);
     if (ctx.query.get('view') || ctx.query.get('month') || ctx.query.get('compare') || ctx.query.get('range')) return overviewResponse(app, view(ctx), ctx.query.get('view'), ctx.query);
-    const now = new Date(); return htmlResponse(homePage(view(ctx), buildHome(app, now), now));
+    const now = new Date(); return htmlResponse(homePage(view(ctx), buildHome(app, now), now, personTeams(app, user(ctx), dsrToday().slice(0, 7)).filter((t) => t.totals.some((x) => x.set > 0))));
   });
   r.get('/my-day', myDay);
 

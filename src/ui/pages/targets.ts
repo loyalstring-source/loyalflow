@@ -2,12 +2,14 @@
 import { html, when, type Raw } from '../../lib/html.ts';
 import { page, type View } from '../layout.ts';
 import { button, notice, avatar, pill, empty } from '../components.ts';
+import type { PersonTeam, PersonCell } from '../../modules/brief/people-targets.ts';
 import { fmt, monthName, type Measure, type TargetInfo, type Setter, type AdminRow, type BriefSettings } from '../../modules/brief/service.ts';
 
 export interface TargetRow { m: Measure; team: string; head: string | null; target: TargetInfo; last: number | null; editable: boolean }
 export interface TargetsData {
-  month: string; months: string[]; rows: TargetRow[]; canEdit: boolean; pastLocked: boolean; manage: boolean; setters: Setter[]; people: { id: string; full_name: string; designation: string }[]; teams: { id: string; name: string }[]; settings: BriefSettings;
+  month: string; months: string[]; rows: TargetRow[]; canEdit: boolean; pastLocked: boolean; manage: boolean; setters: Setter[]; people: { id: string; full_name: string; designation: string }[]; teams: { id: string; name: string }[]; settings: BriefSettings; personTeams?: PersonTeam[];
 }
+const pctPill = (c: PersonCell): Raw | string => (c.pct == null ? '' : pill(`${c.pct}%`, c.pct >= 100 ? 'good' : c.pct >= 60 ? 'accent' : 'warn'));
 const unitHint = (m: Measure): string => (m.unit === 'inr' ? 'rupees' : m.unit === 'pct' ? 'percent' : 'number');
 
 export function targetsPage(v: View, d: TargetsData): Raw {
@@ -25,6 +27,13 @@ export function targetsPage(v: View, d: TargetsData): Raw {
           <td class="small muted">${r.target.source === 'set' ? `Set by ${r.target.setBy || 'someone'}` : r.target.source === 'carried' ? `Carried on from ${monthName(r.target.from!, true)}` : 'Starting figure, not set yet'}</td></tr>`))}
         </tbody></table></div>
         ${when(d.canEdit, () => html`<div style="margin-top:12px"><button class="btn btn-primary" type="submit">Save targets</button></div>`)}</form>` : empty('You do not set targets for any team.', '🎯')}
+
+      ${(d.personTeams || []).map((t) => html`<form class="card" id="people-${t.code}" data-ajax data-wide action="/targets/people/save"><input type="hidden" name="month" value="${d.month}">
+        <div class="card-head"><h2>${t.team}: target for each person</h2><span class="small muted">${monthName(d.month, true)} · leave a box empty for no target · enter 0 to remove one</span></div>
+        <div class="table-wrap"><table class="pt-t"><thead><tr><th rowspan="2">Person</th>${t.measures.map((m) => html`<th colspan="3" class="pt-grp">${m.name}</th>`)}</tr><tr>${t.measures.map(() => html`<th>Target</th><th class="num">Achieved</th><th class="num">%</th>`)}</tr></thead><tbody>
+        ${t.rows.map((r) => html`<tr><td><span class="row" style="gap:8px;flex-wrap:nowrap">${avatar(r.name, r.id)}<span><b>${r.name}</b><br><span class="small muted">${r.designation}</span></span></span></td>${r.cells.map((c) => html`<td>${d.pastLocked ? html`<b class="num">${c.target ? fmt(c.unit, c.target.value) : '—'}</b>` : html`<input class="input" type="number" name="p:${c.key}:${r.id}" value="${c.target ? c.target.value : ''}" min="0" step="any" placeholder="No target" aria-label="${c.name} target for ${r.name}" style="max-width:140px">`}${when(c.target?.source === 'carried', () => html`<br><span class="xs muted">from ${monthName(c.target!.from)}</span>`)}</td><td class="num">${fmt(c.unit, c.actual)}</td><td class="num">${pctPill(c)}</td>`)}</tr>`)}
+        </tbody><tfoot><tr><td><b>All ${t.rows.length} people</b></td>${t.measures.map((m) => { const x = t.totals.find((z) => z.key === m.key)!; const diff = x.team != null && x.set > 0 && Math.abs(x.people - x.team) > 0.5; return html`<td colspan="3"><b class="num">${x.set ? fmt(m.unit, x.people) : 'None set'}</b>${when(x.team != null, () => html` <span class="small ${diff ? 'pt-diff' : 'muted'}">team target ${fmt(m.unit, x.team)}${diff ? (x.people > x.team! ? `, people add up to ${fmt(m.unit, x.people - x.team!)} more` : `, people add up to ${fmt(m.unit, x.team! - x.people)} less`) : ''}</span>`)}</td>`; })}</tr></tfoot></table></div>
+        ${when(!d.pastLocked, () => html`<div style="margin-top:12px"><button class="btn btn-primary" type="submit">Save ${t.team} targets</button></div>`)}</form>`)}
 
       ${when(d.manage, () => html`<section class="card"><div class="card-head"><h2>Who else can set targets</h2><span class="small muted">Team heads and team leads can always set their own team's targets</span></div>
         ${d.setters.length ? html`<ul class="list">${d.setters.map((s) => html`<li class="row" style="justify-content:space-between;gap:10px"><span class="row" style="gap:10px">${avatar(s.full_name, s.employee_id)}<span><b>${s.full_name}</b><br><span class="small muted">${s.designation}</span></span></span><span class="row" style="gap:10px">${pill(s.team, s.department_id === '*' ? 'warn' : 'accent')}${button('Remove', { post: '/targets/access/revoke', body: { employeeId: s.employee_id, team: s.department_id }, size: 'sm', confirm: `Stop ${s.full_name} setting targets for ${s.team}?` })}</span></li>`)}</ul>` : html`<p class="small muted" style="margin:0 0 10px">No one extra has been added yet.</p>`}

@@ -1508,5 +1508,12 @@ CREATE INDEX idx_recurring_due ON recurring_payments (status, next_due);
 ALTER TABLE expenses ADD COLUMN recurring_id TEXT;
 CREATE INDEX idx_expenses_recurring ON expenses (recurring_id);
 `
+  },
+  {
+    id: '0034_person_targets',
+    sql: `
+CREATE TABLE person_targets (measure TEXT NOT NULL, employee_id TEXT NOT NULL REFERENCES employees(id), month TEXT NOT NULL, value REAL NOT NULL, set_by TEXT REFERENCES employees(id), set_at TEXT NOT NULL, PRIMARY KEY (measure, employee_id, month));
+CREATE INDEX idx_person_targets_emp ON person_targets (employee_id, month);
+`
   }
 ];

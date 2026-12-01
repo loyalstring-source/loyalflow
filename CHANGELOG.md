@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.42.0 — 1 Dec 2026
+
+- **A target for each person.** On the Targets page, under the team targets, Sales has a table with one row per salesperson: Sales won and Collections for the month. Pre-sales has the same for Calls made and Leads passed to field sales. Each row shows the target, what is achieved so far and the percentage.
+- Set by the COO, the CEO, the team's head, and anyone given the right to set that team's targets. A target carries on to later months until it is changed. Enter 0 to remove one. An empty box means no target; nothing is assumed.
+- The foot of the table adds up the people and shows it against the team target, so a mismatch is seen at once.
+- The person is told when their target is set, and sees **Your targets** with progress at the top of their day.
+- The COO and CEO see each person against their target on Home.
+- **Settings** now has a Targets link beside its sections.
+
 ## 1.41.0 — 1 Dec 2026
 
 - **Left menu on computers.** Home, Company overview, My day, Wins, Daily review, Approvals, Tasks, Expenses and Notifications are always in view on the left, with their counts. Near me, Field team and Travel plans follow below a line for people who have them. A button at the bottom shrinks the menu to icons; the choice is remembered on that device.

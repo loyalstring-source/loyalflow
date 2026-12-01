@@ -17,6 +17,14 @@ const PAYERS = ['Kalyani Jewellers', 'Shree Gold House', 'Omkar Ornaments', 'Tan
 
 export function seedDemoExtras(app: App, now = new Date()): void {
   try { seedDemoLeads(app, now); } catch (e) { console.error(`sample leads skipped: ${(e as Error).message}`); }
+  // Sample targets for each salesperson and caller, for the demo only.
+  try {
+    if (!app.db.get('SELECT 1 AS x FROM person_targets LIMIT 1')) {
+      const month = localDateString(now).slice(0, 7); const at = now.toISOString();
+      const put = (code: string, key: string, vals: number[]) => { app.db.all<{ id: string }>("SELECT e.id FROM employees e JOIN departments d ON d.id = e.department_id WHERE d.code = ? AND e.status = 'active' ORDER BY e.id", [code]).slice(0, vals.length).forEach((e, i) => app.db.run('INSERT OR IGNORE INTO person_targets (measure, employee_id, month, value, set_by, set_at) VALUES (?, ?, ?, ?, ?, ?)', [key, e.id, month, vals[i], 'LS002', at])); };
+      put('SAL', 'sales_won', [1500000, 1200000, 1000000, 800000, 800000, 700000]); put('SAL', 'collections', [1000000, 800000, 700000, 500000, 500000, 500000]); put('PRE', 'presales_calls', [1000, 1000]); put('PRE', 'leads_to_sales', [10, 10]);
+    }
+  } catch (e) { console.error(`sample person targets skipped: ${(e as Error).message}`); }
   // Sample renewals for the demo only: the real ones are entered by Accounts.
   try {
     if (!app.db.get('SELECT id FROM recurring_payments LIMIT 1')) {

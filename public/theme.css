@@ -628,3 +628,10 @@ button.path-step.done:not(:disabled):hover{background:var(--good-ink);color:#FFF
 .hm-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}
 .hm-facts{margin:4px 0 0}.hm-facts div{display:flex;justify-content:space-between;gap:12px;padding:6px 0;font-size:13px}.hm-facts div + div{border-top:1px solid var(--line2)}.hm-facts dt{color:var(--text2)}.hm-facts dd{margin:0;font-weight:600;text-align:right}
 @media (max-width:900px){.hm-two{grid-template-columns:1fr}.hm-coll{grid-template-columns:1fr 1fr}.hm-collbar{grid-column:1/-1}}
+
+/* ---------- Targets for each person ---------- */
+.pt-t th.pt-grp{text-align:center;border-left:1px solid var(--line2);border-bottom:1px solid var(--line2)}
+.pt-t td{vertical-align:middle}.pt-diff{color:var(--warn);font-weight:600}
+.mt-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px 28px;margin-top:8px}
+.mt-item{display:flex;flex-direction:column;gap:4px}.mt-item b{font-size:19px}.mt-of{font-size:13px;font-weight:500;color:var(--muted)}
+.mt-bar{display:block;height:8px;border-radius:4px;background:var(--line2);overflow:hidden}.mt-bar i{display:block;height:100%;background:var(--accent)}.mt-bar i.mt-done{background:var(--good)}
