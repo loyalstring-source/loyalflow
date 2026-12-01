@@ -31,7 +31,7 @@ export interface Employee {
   created_at: string;
   updated_at: string;
   probation_until: string | null;
-  date_of_birth: string | null;
+  date_of_birth: string | null; left_on?: string | null; leave_reason?: string;
   gender: string;
   hired_from_candidate: string | null;
 }

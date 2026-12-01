@@ -208,7 +208,7 @@ export function setCheck(app: App, actor: Employee, checkId: number, done: boole
 }
 export function deleteCheck(app: App, checkId: number): void { app.db.run('DELETE FROM issue_checks WHERE id = ?', [checkId]); }
 
-export function updateIssue(app: App, actor: Employee, id: string, patch: Partial<Pick<DevIssue, 'title' | 'description' | 'type' | 'priority' | 'points' | 'estimate_hours' | 'component' | 'acceptance' | 'project_id' | 'assignee_id' | 'customer_id' | 'due_date' | 'blocked' | 'blocked_reason'>>): DevIssue {
+export function updateIssue(app: App, actor: Employee, id: string, patch: Partial<Pick<DevIssue, 'title' | 'description' | 'type' | 'priority' | 'points' | 'estimate_hours' | 'component' | 'acceptance' | 'project_id' | 'assignee_id' | 'customer_id' | 'due_date' | 'blocked' | 'blocked_reason' | 'found_after_release'>>): DevIssue {
   const cur = getDevIssue(app, id); if (!cur) throw new HttpError(404, 'Issue not found');
   const fields: string[] = []; const params: (string | number | null)[] = [];
   for (const [k, v] of Object.entries(patch)) { if (v === undefined) continue; fields.push(`${k} = ?`); params.push(v as string | number | null); }

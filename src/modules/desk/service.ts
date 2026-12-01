@@ -188,7 +188,7 @@ export function escalateToDev(app: App, actor: Employee, id: string, title?: str
   const nowIso = new Date().toISOString();
   const devHod = app.db.get<{ hod_id: string }>("SELECT hod_id FROM departments WHERE id = 'DEV'")?.hod_id || null;
   app.db.transaction(() => {
-    app.db.run('INSERT INTO dev_issues (id, title, description, status, priority, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    app.db.run('INSERT INTO dev_issues (id, title, description, status, priority, created_by, created_at, updated_at, found_after_release) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)',
       [issueId, title || t.subject, `Escalated from ${id} (${t.customer_name}).\n\n${t.description}`, 'backlog', t.priority, actor.id, nowIso, nowIso]);
     app.db.run("UPDATE tickets SET dev_issue_id = ?, status = 'waiting_dev', updated_at = ? WHERE id = ?", [issueId, nowIso, id]);
     addEvent(app, id, 'escalated', `Escalated to development as ${issueId}; customer status follows the issue`, actor.id, { issueId });
@@ -287,7 +287,7 @@ export const ISSUE_TYPES: IssueType[] = ['feature', 'bug', 'change', 'tech_debt'
 export interface DevIssue {
   id: string; title: string; description: string; status: DevStatus; priority: Priority; sprint: string; assignee_id: string | null; created_by: string | null; created_at: string; released_at: string | null; updated_at: string;
   project_id: string | null; sprint_id: string | null; release_id: string | null; type: IssueType; points: number | null; estimate_hours: number | null; component: string; acceptance: string; blocked: number; blocked_reason: string;
-  started_at: string | null; qa_at: string | null; reporter_id: string | null; customer_id: string | null; reopen_count: number; due_date: string | null;
+  started_at: string | null; qa_at: string | null; reporter_id: string | null; customer_id: string | null; reopen_count: number; due_date: string | null; found_after_release: number;
   assignee_name?: string | null; linked_tickets?: number; project_name?: string | null; sprint_name?: string | null; customer_name?: string | null; checks_total?: number; checks_done?: number; minutes?: number;
 }
 export const ISSUE_SELECT = `SELECT d.*, e.full_name AS assignee_name, p.name AS project_name, s.name AS sprint_name, c.name AS customer_name,
@@ -311,12 +311,13 @@ export function listDevIssues(app: App, opts: { includeReleased?: boolean; proje
 }
 export function getDevIssue(app: App, id: string): DevIssue | undefined { return app.db.get<DevIssue>(`${ISSUE_SELECT} WHERE d.id = ?`, [id]); }
 
-export function createDevIssue(app: App, actor: Employee, input: { title: string; description?: string; priority?: Priority; sprint?: string; assigneeId?: string | null; type?: string; projectId?: string | null; sprintId?: string | null; points?: number | null; estimateHours?: number | null; component?: string; acceptance?: string; customerId?: string | null; dueDate?: string | null }): DevIssue {
+export function createDevIssue(app: App, actor: Employee, input: { title: string; description?: string; priority?: Priority; sprint?: string; assigneeId?: string | null; type?: string; projectId?: string | null; sprintId?: string | null; points?: number | null; estimateHours?: number | null; component?: string; acceptance?: string; customerId?: string | null; dueDate?: string | null; foundAfterRelease?: boolean }): DevIssue {
   if (!input.title || input.title.trim().length < 3) throw new HttpError(400, 'Give the issue a title.');
   const id = app.db.nextId('D'); const nowIso = new Date().toISOString();
   const type = ISSUE_TYPES.includes(input.type as IssueType) ? input.type! : 'feature';
   app.db.run('INSERT INTO dev_issues (id, title, description, status, priority, sprint, assignee_id, created_by, created_at, updated_at, type, project_id, sprint_id, points, estimate_hours, component, acceptance, reporter_id, customer_id, due_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     [id, input.title.trim(), input.description || '', input.sprintId ? 'planned' : 'backlog', PRIORITIES.includes(input.priority as Priority) ? input.priority! : 'P3', input.sprint || '', input.assigneeId || null, actor.id, nowIso, nowIso, type, input.projectId || null, input.sprintId || null, input.points ?? null, input.estimateHours ?? null, input.component || '', input.acceptance || '', actor.id, input.customerId || null, input.dueDate || null]);
+  if (input.foundAfterRelease) app.db.run('UPDATE dev_issues SET found_after_release = 1 WHERE id = ?', [id]);
   audit(app.db, { entity: 'dev_issue', entityId: id, action: 'create', actorId: actor.id, after: { type, project: input.projectId } });
   if (input.assigneeId && input.assigneeId !== actor.id) app.notify.send({ employeeId: input.assigneeId, title: `${id} assigned to you`, body: input.title.trim(), link: `/dev/${id}`, kind: 'info' });
   return getDevIssue(app, id)!;

@@ -31,7 +31,7 @@ export function register(r: Router<Employee>, app: App): void {
     const me = user(ctx); requireCan(app.db, me, 'dev.write');
     const b = await ctx.body();
     try {
-      const i = createDevIssue(app, me, { title: str(b, 'title'), description: str(b, 'description'), priority: str(b, 'priority') as Priority, type: str(b, 'type'), projectId: str(b, 'projectId') || null, sprintId: str(b, 'sprintId') || null, assigneeId: str(b, 'assigneeId') || null, points: num(b, 'points'), estimateHours: num(b, 'estimateHours'), component: str(b, 'component'), acceptance: str(b, 'acceptance'), customerId: str(b, 'customerId') || null, dueDate: str(b, 'dueDate') || null });
+      const i = createDevIssue(app, me, { title: str(b, 'title'), description: str(b, 'description'), priority: str(b, 'priority') as Priority, type: str(b, 'type'), projectId: str(b, 'projectId') || null, sprintId: str(b, 'sprintId') || null, assigneeId: str(b, 'assigneeId') || null, points: num(b, 'points'), estimateHours: num(b, 'estimateHours'), component: str(b, 'component'), acceptance: str(b, 'acceptance'), customerId: str(b, 'customerId') || null, dueDate: str(b, 'dueDate') || null, foundAfterRelease: str(b, 'found') === 'after' });
       return done(ctx, { reload: true, toast: { title: `${i.id} created`, body: i.title, kind: 'success' } });
     } catch (e) { if (e instanceof HttpError) return fail(ctx, e.status, e.message); throw e; }
   });
@@ -124,7 +124,7 @@ export function register(r: Router<Employee>, app: App): void {
   r.post('/dev/:id/update', async (ctx) => {
     const me = user(ctx); requireCan(app.db, me, 'dev.write'); const b = await ctx.body();
     try {
-      const i = updateIssue(app, me, ctx.params.id, { title: str(b, 'title') || undefined, description: str(b, 'description'), acceptance: str(b, 'acceptance'), type: ISSUE_TYPES.includes(str(b, 'type') as IssueType) ? str(b, 'type') as IssueType : undefined, priority: PRIORITIES.includes(str(b, 'priority') as Priority) ? str(b, 'priority') as Priority : undefined, project_id: str(b, 'project_id') || null, points: num(b, 'points'), estimate_hours: num(b, 'estimate_hours'), component: str(b, 'component'), assignee_id: str(b, 'assignee_id') || null, customer_id: str(b, 'customer_id') || null, due_date: str(b, 'due_date') || null });
+      const i = updateIssue(app, me, ctx.params.id, { title: str(b, 'title') || undefined, description: str(b, 'description'), acceptance: str(b, 'acceptance'), type: ISSUE_TYPES.includes(str(b, 'type') as IssueType) ? str(b, 'type') as IssueType : undefined, priority: PRIORITIES.includes(str(b, 'priority') as Priority) ? str(b, 'priority') as Priority : undefined, project_id: str(b, 'project_id') || null, points: num(b, 'points'), estimate_hours: num(b, 'estimate_hours'), component: str(b, 'component'), assignee_id: str(b, 'assignee_id') || null, customer_id: str(b, 'customer_id') || null, due_date: str(b, 'due_date') || null, found_after_release: str(b, 'found') ? (str(b, 'found') === 'after' ? 1 : 0) : undefined });
       return done(ctx, { reload: true, toast: { title: `${i.id} saved`, kind: 'success' } });
     } catch (e) { if (e instanceof HttpError) return fail(ctx, e.status, e.message); throw e; }
   });

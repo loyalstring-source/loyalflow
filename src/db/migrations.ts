@@ -1405,6 +1405,10 @@ ALTER TABLE employees ADD COLUMN photo_at TEXT;
 CREATE TABLE job_marks (key TEXT PRIMARY KEY, at TEXT NOT NULL);
 CREATE TABLE cheers (win_key TEXT NOT NULL, to_id TEXT NOT NULL, from_id TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (win_key, from_id));
 CREATE INDEX idx_cheers_to ON cheers (to_id);
+ALTER TABLE dev_issues ADD COLUMN found_after_release INTEGER NOT NULL DEFAULT 0;
+UPDATE dev_issues SET found_after_release = 1 WHERE type = 'bug' AND (customer_id IS NOT NULL OR id IN (SELECT dev_issue_id FROM tickets WHERE dev_issue_id IS NOT NULL));
+ALTER TABLE employees ADD COLUMN left_on TEXT;
+ALTER TABLE employees ADD COLUMN leave_reason TEXT NOT NULL DEFAULT '';
 CREATE INDEX idx_dsr_items_dayonly ON dsr_items (day);
 `
   }

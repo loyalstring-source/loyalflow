@@ -9,7 +9,7 @@ import { atLeast } from '../../lib/roles.ts';
 import { rules as attendanceRules } from '../hr/attendance-rules.ts';
 import { monthSheet } from '../hr/attendance.ts';
 import { budgets } from '../ops/service.ts';
-import { STAGES as DEAL_STAGES, STAGE_LABEL as DEAL_LABEL } from '../sales/service.ts';
+import { STAGES as DEAL_STAGES, STAGE_LABEL as DEAL_LABEL, WIN_CHANCE } from '../sales/service.ts';
 import { STAGES as HIRE_STAGES, STAGE_LABEL as HIRE_LABEL } from '../hr/recruiting.ts';
 import { RATINGS } from '../hr/appraisal.ts';
 import * as lists from '../../lib/lists.ts';
@@ -138,6 +138,18 @@ export const REPORTS: ReportDef[] = [
       return { columns: [{ header: 'Product' }, { header: 'Unit' }, { header: 'Quantity quoted', fmt: 'num' }, { header: 'Quoted value', fmt: 'money' }, { header: 'Quantity accepted', fmt: 'num' }, { header: 'Accepted value', fmt: 'money' }], rows, totals: ['Total', null, null, sum(rows, 3), null, sum(rows, 5)],
         chart: { title: 'Accepted value by product', unit: '₹', labels: rows.slice(0, 12).map((r) => String(r[0])), values: rows.slice(0, 12).map((r) => Number(r[5])) } };
     } },
+  { key: 'sales-forecast', module: 'sales', title: 'Sales forecast', about: 'Open deals by the month they are expected to close, at full value and weighted by how far along each deal is.', filters: ['department', 'person'], noRange: true, allowed: sales,
+    run(app, c) {
+      const params: Params = []; const today = localDateString(new Date());
+      const deals = app.db.all<{ m: string | null; stage: string; v: number; late: number }>(`SELECT substr(d.expected_close, 1, 7) AS m, d.stage, ${netValue} AS v, CASE WHEN d.expected_close < '${today}' THEN 1 ELSE 0 END AS late FROM deals d WHERE d.stage NOT IN ('won','lost')${who(c, 'd.owner_id', params)}`, params);
+      const keys = [...new Set(deals.map((d) => d.m || ''))].sort((a, b) => (a === '' ? 1 : b === '' ? -1 : a.localeCompare(b)));
+      const rows = keys.map((k): Cell[] => { const l = deals.filter((d) => (d.m || '') === k);
+        return [k ? monthLabel(k) : 'No close date set', l.length, Math.round(l.reduce((n, d) => n + d.v, 0)), k ? Math.round(l.reduce((n, d) => n + d.v * ((WIN_CHANCE as Record<string, number>)[d.stage] ?? 0) / 100, 0)) : null, k ? l.filter((d) => d.late).length : null]; });
+      const dated = rows.filter((r) => r[0] !== 'No close date set'); const undated = deals.filter((d) => !d.m).length;
+      return { columns: [{ header: 'Expected to close in' }, { header: 'Open deals', fmt: 'int' }, { header: 'Value', fmt: 'money' }, { header: 'Weighted by stage', fmt: 'money' }, { header: 'Already past the date', fmt: 'int' }], rows,
+        totals: ['Total', sum(rows, 1), sum(rows, 2), sum(dated, 3), sum(dated, 4)], chart: dated.length ? { title: 'Weighted forecast by month', labels: dated.map((r) => String(r[0])), values: dated.map((r) => Number(r[3])) } : undefined,
+        note: `Weighted value multiplies each deal by the chance for its stage (set in Lists and options). ${undated ? `${undated} open deal${undated === 1 ? ' has' : 's have'} no expected close date, so ${undated === 1 ? 'it is' : 'they are'} left out of the weighted forecast: open the deal and set the date.` : 'Every open deal has an expected close date.'}` };
+    } },
   { key: 'sales-sources', module: 'sales', title: 'Where deals come from', about: 'Deals created in the period by source, and how many of them were won.', filters: ['department', 'person'], allowed: sales,
     run(app, c) {
       const p: Params = [c.from, c.to]; const w = who(c, 'd.owner_id', p);
@@ -216,6 +228,14 @@ export const REPORTS: ReportDef[] = [
       const rows = app.db.all<{ project: string; comp: string; n: number; open: number; reo: number; fromCust: number }>(`SELECT COALESCE(p.name, 'No project') AS project, COALESCE(NULLIF(i.component, ''), 'Not set') AS comp, COUNT(*) AS n, SUM(CASE WHEN i.status != 'released' THEN 1 ELSE 0 END) AS open, SUM(i.reopen_count) AS reo, SUM(CASE WHEN i.customer_id IS NOT NULL THEN 1 ELSE 0 END) AS fromCust
         FROM dev_issues i LEFT JOIN projects p ON p.id = i.project_id WHERE i.type = 'bug' AND ${ld('i.created_at')} BETWEEN ? AND ? GROUP BY 1, 2 ORDER BY n DESC`, [c.from, c.to]).map((r): Cell[] => [r.project, r.comp, r.n, r.open, r.reo, r.fromCust]);
       return { columns: [{ header: 'Project' }, { header: 'Part of the product' }, { header: 'Bugs raised', fmt: 'int' }, { header: 'Still open', fmt: 'int' }, { header: 'Times reopened', fmt: 'int' }, { header: 'From a customer', fmt: 'int' }], rows, totals: ['Total', null, sum(rows, 2), sum(rows, 3), sum(rows, 4), sum(rows, 5)] };
+    } },
+  { key: 'dev-after-release', module: 'dev', title: 'Bugs found after release', about: 'Bugs raised each month, split by whether our own testing caught them or they were found after release. A measure of the team’s release quality, never of a person.', filters: [], allowed: dev,
+    run(app, c) {
+      const list = app.db.all<{ m: string; after: number }>(`SELECT ${ym('i.created_at')} AS m, i.found_after_release AS after FROM dev_issues i WHERE i.type = 'bug' AND ${ld('i.created_at')} BETWEEN ? AND ?`, [c.from, c.to]);
+      const rows = monthsBetween(c.from, c.to).map((m): Cell[] => { const l = list.filter((x) => x.m === m); const a = l.filter((x) => x.after).length; return [monthLabel(m), l.length, l.length - a, a, pct(a, l.length)]; });
+      return { columns: [{ header: 'Month' }, { header: 'Bugs raised', fmt: 'int' }, { header: 'Caught before release', fmt: 'int' }, { header: 'Found after release', fmt: 'int' }, { header: 'Share found after release', fmt: 'pct' }], rows,
+        totals: ['Total', sum(rows, 1), sum(rows, 2), sum(rows, 3), pct(sum(rows, 3), sum(rows, 1))], chart: { title: 'Bugs found after release', labels: rows.map((r) => String(r[0])), values: rows.map((r) => Number(r[3])) },
+        note: 'A bug counts as found after release when it came from a support ticket, has a customer on it, or was marked so on the issue. Shown for the team as a whole only.' };
     } },
 
   // ===== Production =====
@@ -366,6 +386,19 @@ export const REPORTS: ReportDef[] = [
       const rows = emps.map((e): Cell[] => { const t = types.map((x) => get(taken, e.id, x.value)); const left = types.filter((x) => x.active).reduce((n, x) => n + Math.max(0, (x.n ?? 0) - get(year, e.id, x.value)), 0); return [link(e.name, `/people/${e.id}`), e.dept, ...t, t.reduce((a, b) => a + b, 0), left]; }).filter((r) => c.personId || c.departmentId || Number(r[2 + types.length]) > 0 || emps.length <= 60);
       const tot = 2 + types.length;
       return { columns: [{ header: 'Person', fmt: 'link' }, { header: 'Department' }, ...types.map((t): Column => ({ header: `${t.label} taken`, fmt: 'num' })), { header: 'Total taken', fmt: 'num' }, { header: 'Days left this year', fmt: 'num' }], rows: rows.sort((a, b) => Number(b[tot]) - Number(a[tot])), totals: ['Total', null, ...types.map((_, i) => sum(rows, 2 + i)), sum(rows, tot), null] };
+    } },
+  { key: 'hr-leaving', module: 'attendance', title: 'Staff leaving rate', about: 'People who joined and left each month, and the leaving rate against the headcount at the start of the month.', filters: ['department'], allowed: (app, u) => can(app.db, u, 'people.admin'),
+    run(app, c) {
+      const all = app.db.all<{ id: string; join_date: string | null; left_on: string | null; status: string; department_id: string }>('SELECT id, join_date, left_on, status, department_id FROM employees').filter((e) => !c.departmentId || e.department_id === c.departmentId);
+      const undated = all.filter((e) => e.status !== 'active' && !e.left_on).length; const known = all.filter((e) => e.status === 'active' || e.left_on);
+      const rows = monthsBetween(c.from, c.to).map((m): Cell[] => { const start = `${m}-01`;
+        const head = known.filter((e) => (!e.join_date || e.join_date < start) && (!e.left_on || e.left_on >= start)).length;
+        const joined = known.filter((e) => (e.join_date || '').slice(0, 7) === m).length; const left = known.filter((e) => (e.left_on || '').slice(0, 7) === m && e.left_on! <= localDateString(new Date())).length;
+        return [monthLabel(m), head, joined, left, pct(left, head)]; });
+      const firstHead = Number(rows[0]?.[1] || 0);
+      return { columns: [{ header: 'Month' }, { header: 'Headcount at start', fmt: 'int' }, { header: 'Joined', fmt: 'int' }, { header: 'Left', fmt: 'int' }, { header: 'Leaving rate', fmt: 'pct' }], rows,
+        totals: ['Whole period', firstHead, sum(rows, 2), sum(rows, 3), pct(sum(rows, 3), firstHead)], chart: { title: 'People who left, by month', labels: rows.map((r) => String(r[0])), values: rows.map((r) => Number(r[3])) },
+        note: undated ? `${undated} ${undated === 1 ? 'person is' : 'people are'} marked inactive with no last working day recorded, so ${undated === 1 ? 'is' : 'are'} not counted here. Open each in People, choose Edit and fill in the last working day.` : 'Counted from the last working day recorded on each person.' };
     } },
   { key: 'att-miss-punch', module: 'attendance', title: 'Miss-punch requests', about: 'Correction requests raised in the period, person by person. The full history with reasons is under Attendance → Miss-punch report.', filters: ['department', 'person'], allowed: attendanceAllowed,
     run(app, c) {

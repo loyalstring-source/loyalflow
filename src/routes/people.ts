@@ -60,7 +60,12 @@ export function register(r: Router<Employee>, app: App): void {
       sop: inScope ? (() => { const c = compliance(app, { assigneeIds: [e.id], from: localDateString(addDays(now, -30)), to: localDateString(now) }); return { pct: c.pct, done: c.onTime, total: c.total }; })() : { pct: null, done: 0, total: 0 },
       attendance: inScope ? app.db.all('SELECT date, check_in, check_out FROM attendance WHERE employee_id = ? ORDER BY date DESC LIMIT 10', [e.id]) : [],
       leave: inScope ? app.db.all('SELECT type, from_date, to_date, days, status FROM leave_requests WHERE employee_id = ? ORDER BY from_date DESC LIMIT 10', [e.id]) : [],
-      canAdmin: can(app.db, v.user, 'people.admin'), inScope, self: e.id === v.user.id, canPhoto: canChangePhoto(app, v.user, e.id), handover: can(app.db, v.user, 'people.admin') ? openWorkOf(app, e.id).reduce((n, l) => n + l.count, 0) : 0,
+      canAdmin: can(app.db, v.user, 'people.admin'), inScope, self: e.id === v.user.id, canPhoto: canChangePhoto(app, v.user, e.id),
+      day: inScope ? (() => { const today = localDateString(now); const cur = app.db.get<{ title: string; started_at: string; kind: string }>('SELECT title, started_at, kind FROM work_sessions WHERE employee_id = ? AND ended_at IS NULL ORDER BY id DESC LIMIT 1', [e.id]) || null;
+        const plan = app.db.all<{ title: string; status: string; self_status: string }>('SELECT title, status, self_status FROM dsr_items WHERE employee_id = ? AND day = ? ORDER BY slot_from, created_at LIMIT 12', [e.id, today]);
+        const m = app.db.get<{ present: number; late: number }>("SELECT count(*) AS present, sum(CASE WHEN minutes_late > 0 THEN 1 ELSE 0 END) AS late FROM attendance WHERE employee_id = ? AND date LIKE ? AND check_in IS NOT NULL", [e.id, `${today.slice(0, 7)}%`]);
+        const lv = app.db.get<{ d: number }>("SELECT COALESCE(sum(days), 0) AS d FROM leave_requests WHERE employee_id = ? AND status = 'approved' AND from_date LIKE ?", [e.id, `${today.slice(0, 7)}%`])?.d || 0;
+        return { current: cur, plan: plan.map((p) => ({ title: p.title, status: p.status !== 'planned' ? p.status : p.self_status || 'planned' })), present: m?.present || 0, late: m?.late || 0, leaveDays: lv }; })() : null, handover: can(app.db, v.user, 'people.admin') ? openWorkOf(app, e.id).reduce((n, l) => n + l.count, 0) : 0,
       openWork: { tickets: listTickets(app, { status: 'open', assigneeId: e.id, limit: 500 }).length, deals: listDeals(app, { ownerIds: [e.id], open: true, limit: 500 }).length, orders: app.db.get<{ n: number }>("SELECT count(*) AS n FROM work_orders WHERE assignee_id = ? AND stage NOT IN ('dispatched','delivered')", [e.id])?.n || 0, tasks: listTasks(app, { assigneeId: e.id, kind: 'task', status: ['open', 'in_progress'] }).length }
     };
     return htmlResponse(profilePage(v, d));
@@ -84,11 +89,16 @@ export function register(r: Router<Employee>, app: App): void {
       app.db.run('UPDATE employees SET full_name = ?, email = ?, designation = ?, department_id = ?, sub_team = ?, site_id = ?, functional_role = ?, reporting_manager_id = ?, shift_code = ?, join_date = ?, status = ?, lang = ?, mobile = ?, updated_at = ? WHERE id = ?',
         [fields.full_name, fields.email, fields.designation, fields.department_id, fields.sub_team, fields.site_id, fields.functional_role, fields.reporting_manager_id, fields.shift_code, fields.join_date, fields.status, fields.lang, fields.mobile, nowIso, existing.id]);
       if (fields.status === 'inactive') logoutEverywhere(app, existing.id);
+      // Leaving: the last working day is what the staff-leaving report counts from. Marking someone inactive without a date uses today.
+      const day = (k: string): string | null => (/^\d{4}-\d{2}-\d{2}$/.test(str(b, k)) ? str(b, k) : null);
+      const leftOn = fields.status === 'inactive' ? day('left_on') || existing.left_on || localDateString(new Date()) : day('left_on');
+      app.db.run('UPDATE employees SET left_on = ?, leave_reason = ?, date_of_birth = ? WHERE id = ?', [leftOn, str(b, 'leave_reason').slice(0, 60), 'date_of_birth' in b ? day('date_of_birth') : existing.date_of_birth ?? null, existing.id]);
       audit(app.db, { entity: 'employee', entityId: existing.id, action: 'update', actorId: me.id, before: { designation: existing.designation, department_id: existing.department_id, reporting_manager_id: existing.reporting_manager_id, functional_role: existing.functional_role, status: existing.status }, after: fields });
       return done(ctx, { reload: true, toast: { title: 'Saved', body: fields.full_name, kind: 'success' } });
     }
     app.db.run('INSERT INTO employees (id, full_name, email, password_hash, must_change_password, designation, department_id, sub_team, site_id, functional_role, reporting_manager_id, secondary_manager_id, shift_code, join_date, employment_type, status, lang, is_admin, mobile, pagarguru_code, failed_logins, created_at, updated_at) VALUES (?, ?, ?, NULL, 1, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, 0, ?, ?, 0, ?, ?)',
       [id, fields.full_name, fields.email, fields.designation, fields.department_id, fields.sub_team, fields.site_id, fields.functional_role, fields.reporting_manager_id, fields.shift_code, fields.join_date, 'full_time', fields.status, fields.lang, fields.mobile, '', nowIso, nowIso]);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(str(b, 'date_of_birth'))) app.db.run('UPDATE employees SET date_of_birth = ? WHERE id = ?', [str(b, 'date_of_birth'), id]);
     audit(app.db, { entity: 'employee', entityId: id, action: 'create', actorId: me.id, after: fields });
     const sent = requestPasswordReset(app, email, { hours: 24 });
     return done(ctx, { redirect: `/people/${id}`, toast: { title: `${fields.full_name} added as ${id}`, body: sent.emailed ? `A link to set a password has been emailed to ${email}. It works for 24 hours.` : 'Email is not set up, so no link was sent. Press “Sign-in link” on this page and pass the link on yourself.', kind: sent.emailed ? 'success' : 'warn' } });
