@@ -1,5 +1,6 @@
 // Sample data for the newer screens (daily review, products and estimates, monthly targets), loaded with the demo data only.
 // Never runs on a real system: it is called only when LOYALFLOW_DEMO=1 (or `npm run demo`).
+import { seedDemoLeads } from './seed-presales.ts';
 import type { App } from '../app.ts';
 import { getEmployee, type Employee } from '../modules/people/model.ts';
 import { holidaySet } from '../lib/settings.ts';
@@ -15,6 +16,7 @@ const SUP_TASKS = ['Call back on reader not detected', 'Remote session: stock co
 const PAYERS = ['Kalyani Jewellers', 'Shree Gold House', 'Omkar Ornaments', 'Tanvi Jewels', 'Royal Diamonds', 'Navkar Gold', 'Laxmi Jewellers', 'Mahalaxmi Alankar', 'Sai Gems', 'Pooja Jewels'];
 
 export function seedDemoExtras(app: App, now = new Date()): void {
+  try { seedDemoLeads(app, now); } catch (e) { console.error(`sample leads skipped: ${(e as Error).message}`); }
   const { db } = app;
   // Automated tests check people in themselves, so today's sample check-ins are left out for them.
   const fillToday = app.cfg.databasePath !== ':memory:' && process.env.LOYALFLOW_DEMO_FILL_TODAY !== '0'; const rand = rng(20261124); const pick = <T>(xs: T[]): T => xs[Math.floor(rand() * xs.length)];

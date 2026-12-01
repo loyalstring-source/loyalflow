@@ -138,6 +138,25 @@ export const REPORTS: ReportDef[] = [
       return { columns: [{ header: 'Product' }, { header: 'Unit' }, { header: 'Quantity quoted', fmt: 'num' }, { header: 'Quoted value', fmt: 'money' }, { header: 'Quantity accepted', fmt: 'num' }, { header: 'Accepted value', fmt: 'money' }], rows, totals: ['Total', null, null, sum(rows, 3), null, sum(rows, 5)],
         chart: { title: 'Accepted value by product', unit: '₹', labels: rows.slice(0, 12).map((r) => String(r[0])), values: rows.slice(0, 12).map((r) => Number(r[5])) } };
     } },
+  { key: 'presales-callers', module: 'sales', title: 'Pre-sales: calls and results by caller', about: 'What each caller did on leads in the period: calls made, people reached, collateral sent, demos given and leads passed to field sales.', filters: ['person'], allowed: sales,
+    run(app, c) {
+      const params: Params = [c.from, c.to];
+      const ev = app.db.all<{ who: string; name: string; kind: string; outcome: string; n: number }>(`SELECT v.actor_id AS who, e.full_name AS name, v.kind, v.outcome, COUNT(*) AS n FROM lead_events v JOIN employees e ON e.id = v.actor_id WHERE ${ld('v.at')} BETWEEN ? AND ?${who(c, 'v.actor_id', params)} GROUP BY 1, 3, 4`, params);
+      const ids = [...new Set(ev.map((x) => x.who))]; const n = (id: string, f: (x: { kind: string; outcome: string }) => boolean): number => ev.filter((x) => x.who === id && f(x)).reduce((a, x) => a + x.n, 0);
+      const rows = ids.map((id): Cell[] => { const calls = n(id, (x) => x.kind === 'call'); const reached = n(id, (x) => x.kind === 'call' && ['interested', 'call_back', 'not_interested'].includes(x.outcome)); const interested = n(id, (x) => x.kind === 'call' && x.outcome === 'interested');
+        return [ev.find((x) => x.who === id)!.name, calls, reached, pct(reached, calls), interested, n(id, (x) => x.kind === 'whatsapp'), n(id, (x) => x.kind === 'demo' && x.outcome === 'given'), n(id, (x) => x.kind === 'handover')]; }).sort((a, b) => Number(b[1]) - Number(a[1]));
+      return { columns: [{ header: 'Caller' }, { header: 'Calls made', fmt: 'int' }, { header: 'Spoke to the person', fmt: 'int' }, { header: 'Reached', fmt: 'pct' }, { header: 'Said interested', fmt: 'int' }, { header: 'Collateral sent', fmt: 'int' }, { header: 'Demos given', fmt: 'int' }, { header: 'Passed to field sales', fmt: 'int' }], rows,
+        totals: ['Total', sum(rows, 1), sum(rows, 2), pct(sum(rows, 2), sum(rows, 1)), sum(rows, 4), sum(rows, 5), sum(rows, 6), sum(rows, 7)], chart: { title: 'Calls made', labels: rows.map((r) => String(r[0])), values: rows.map((r) => Number(r[1])) },
+        note: '“Spoke to the person” counts calls marked Interested, Asked to call back or Not interested. No answer, busy and wrong number are calls made but not reached.' };
+    } },
+  { key: 'presales-sources', module: 'sales', title: 'Pre-sales: leads by source', about: 'Leads added in the period by where they came from, and how far they have gone: reached, interested, passed to field sales, won.', filters: [], allowed: sales,
+    run(app, c) {
+      const list = app.db.all<{ src: string; stage: string; calls: number; coll: string | null; demo: string | null; won: number }>(`SELECT COALESCE(NULLIF(l.source, ''), 'Not filled in') AS src, l.stage, l.calls, l.collateral_sent_at AS coll, l.demo_done_at AS demo, CASE WHEN d.stage = 'won' THEN 1 ELSE 0 END AS won FROM leads l LEFT JOIN deals d ON d.id = l.deal_id WHERE ${ld('l.created_at')} BETWEEN ? AND ?`, [c.from, c.to]);
+      const rows = [...new Set(list.map((x) => x.src))].map((s): Cell[] => { const l = list.filter((x) => x.src === s); const handed = l.filter((x) => x.stage === 'handed').length;
+        return [s, l.length, l.filter((x) => x.calls > 0).length, l.filter((x) => ['interested', 'collateral', 'demo', 'demo_done', 'handed'].includes(x.stage)).length, l.filter((x) => x.coll).length, l.filter((x) => x.demo).length, handed, pct(handed, l.length), l.filter((x) => x.won).length, l.filter((x) => x.stage === 'closed').length]; }).sort((a, b) => Number(b[1]) - Number(a[1]));
+      return { columns: [{ header: 'Source' }, { header: 'Leads added', fmt: 'int' }, { header: 'Called', fmt: 'int' }, { header: 'Interested', fmt: 'int' }, { header: 'Collateral sent', fmt: 'int' }, { header: 'Demo given', fmt: 'int' }, { header: 'Passed to field sales', fmt: 'int' }, { header: 'Passed, of added', fmt: 'pct' }, { header: 'Won', fmt: 'int' }, { header: 'Closed', fmt: 'int' }], rows,
+        totals: ['Total', sum(rows, 1), sum(rows, 2), sum(rows, 3), sum(rows, 4), sum(rows, 5), sum(rows, 6), pct(sum(rows, 6), sum(rows, 1)), sum(rows, 8), sum(rows, 9)], chart: { title: 'Leads added, by source', labels: rows.map((r) => String(r[0])), values: rows.map((r) => Number(r[1])) } };
+    } },
   { key: 'sales-forecast', module: 'sales', title: 'Sales forecast', about: 'Open deals by the month they are expected to close, at full value and weighted by how far along each deal is.', filters: ['department', 'person'], noRange: true, allowed: sales,
     run(app, c) {
       const params: Params = []; const today = localDateString(new Date());

@@ -180,3 +180,11 @@ table th{font-weight:600;color:var(--muted);font-size:12px;letter-spacing:.01em;
 @keyframes win-pop{0%{transform:scale(1)}40%{transform:scale(1.18)}100%{transform:scale(1)}}
 @media (max-width:640px){.wins-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.wins-strip-text{white-space:normal}.wins-strip-go{display:none}}
 @media (prefers-reduced-motion:reduce){.win,.win-mark,.wins-strip,.wins-strip-mark,.win-cheer.pop{animation:none}}
+
+/* ---------- Pre-sales ---------- */
+.lead-who{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}.lead-who>div:first-child{display:flex;flex-direction:column;min-width:0}
+.lead-num{font-size:26px;font-weight:700;letter-spacing:.01em;color:var(--ink);font-variant-numeric:tabular-nums}
+.lead-items{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px}.lead-items label{display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border:1px solid var(--line2);border-radius:var(--radius);cursor:pointer;min-width:0}.lead-items label:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}.lead-items input{margin-top:2px}
+.lead-quick{display:inline-flex;gap:6px;flex-wrap:wrap}.lead-quick button{border:0;background:none;color:var(--accent);font:inherit;font-size:12px;padding:0;cursor:pointer;text-decoration:underline}
+.lead-table td{vertical-align:top}
+@media (max-width:640px){.lead-num{font-size:22px}.lead-who .btn-lg{flex:1}}

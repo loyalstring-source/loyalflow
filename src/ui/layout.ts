@@ -8,6 +8,7 @@ import { icon, avatar, brand } from './components.ts';
 import { fmtDateFull } from '../lib/time.ts';
 import { buildWall } from '../modules/wins/service.ts';
 import { winsStrip } from './wins-strip.ts';
+import { canWork as canWorkLeads } from '../modules/presales/service.ts';
 
 /** Per-request view context handed to every page renderer. */
 export interface View {
@@ -82,13 +83,13 @@ const HEAD = (title: string) => html`<meta charset="utf-8"><meta name="viewport"
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600&family=Inter:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="/static/theme.css?v=${ASSET_V}">`;
 
-export const ASSET_V = '41';
+export const ASSET_V = '42';
 
 /** The modules of the app, each with its own tabs. A person sees a module when their role lets them into at least one of its tabs. */
 interface ModuleDef { key: string; name: string; icon: string; tone: string; tabs: string[] }
 const MODULES: ModuleDef[] = [
   { key: 'home', name: 'Home', icon: 'home', tone: 'blue', tabs: ['overview', 'today', 'wins', 'dsr', 'approvals', 'tasks', 'money', 'notifications'] },
-  { key: 'sales', name: 'Sales', icon: 'star', tone: 'orange', tabs: ['pipeline', 'estimates', 'products', 'customers', 'reports:sales'] },
+  { key: 'sales', name: 'Sales', icon: 'star', tone: 'orange', tabs: ['pipeline', 'presales', 'estimates', 'products', 'customers', 'reports:sales'] },
   { key: 'support', name: 'Support', icon: 'ticket', tone: 'blue', tabs: ['desk', 'reports:support'] },
   { key: 'dev', name: 'Development', icon: 'code', tone: 'violet', tabs: ['dev', 'reports:dev'] },
   { key: 'production', name: 'Production', icon: 'factory', tone: 'grey', tabs: ['production', 'procurement', 'reports:production'] },
@@ -101,7 +102,7 @@ export interface ModuleNav { key: string; name: string; icon: string; tone: stri
 export function modulesFor(v: View): ModuleNav[] {
   const nav = navFor(v); const byKey = new Map(nav.map((n) => [n.key, n]));
   // Tabs that live under a menu entry and follow its access.
-  if (byKey.has('pipeline')) { byKey.set('estimates', { key: 'estimates', label: 'Estimates', href: '/estimates', icon: 'file' }); byKey.set('products', { key: 'products', label: 'Products', href: '/products', icon: 'grid' }); byKey.set('customers', { key: 'customers', label: 'Customers', href: '/customers', icon: 'people' }); }
+  if (byKey.has('pipeline')) { if (canWorkLeads(v.app, v.user)) byKey.set('presales', { key: 'presales', label: 'Pre-sales leads', href: '/presales', icon: 'phone' }); byKey.set('estimates', { key: 'estimates', label: 'Estimates', href: '/estimates', icon: 'file' }); byKey.set('products', { key: 'products', label: 'Products', href: '/products', icon: 'grid' }); byKey.set('customers', { key: 'customers', label: 'Customers', href: '/customers', icon: 'people' }); }
   if (byKey.has('settings')) { byKey.set('lists', { key: 'lists', label: 'Lists and options', href: '/lists', icon: 'checklist' }); byKey.set('roles', { key: 'roles', label: 'Roles', href: '/roles', icon: 'user' }); }
   // A Reports tab in each module that has reports this person may run.
   const mine = reportsFor(v.app, v.user); const menus = new Set(mine.map((r) => MENU_OF[r.module]));
@@ -128,7 +129,7 @@ export function menuPrefs(v: View): { order: string[]; pins: string[] } {
 /** Which tab a page belongs to. */
 export function tabKey(path: string): string {
   const seg = path.split('/')[1] || '';
-  if (['estimates', 'products', 'customers', 'lists', 'roles', 'notifications', 'dsr', 'overview', 'targets', 'admins', 'money', 'wins'].includes(seg)) return seg;
+  if (['estimates', 'products', 'customers', 'lists', 'roles', 'notifications', 'dsr', 'overview', 'targets', 'admins', 'money', 'wins', 'presales'].includes(seg)) return seg;
   return activeKey(path);
 }
 

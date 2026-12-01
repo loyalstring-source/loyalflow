@@ -1412,5 +1412,25 @@ ALTER TABLE employees ADD COLUMN left_on TEXT;
 ALTER TABLE employees ADD COLUMN leave_reason TEXT NOT NULL DEFAULT '';
 CREATE INDEX idx_dsr_items_dayonly ON dsr_items (day);
 `
+  },
+  {
+    id: '0028_presales_leads',
+    sql: `
+CREATE TABLE lead_batches (id INTEGER PRIMARY KEY AUTOINCREMENT, file_name TEXT NOT NULL, rows INTEGER NOT NULL DEFAULT 0, added INTEGER NOT NULL DEFAULT 0, duplicates INTEGER NOT NULL DEFAULT 0, no_phone INTEGER NOT NULL DEFAULT 0, created_by TEXT, created_at TEXT NOT NULL);
+CREATE TABLE leads (
+  id TEXT PRIMARY KEY, batch_id INTEGER, name TEXT NOT NULL, contact_name TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL, alt_phone TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '',
+  city TEXT NOT NULL DEFAULT '', state TEXT NOT NULL DEFAULT '', language TEXT NOT NULL DEFAULT '', segment TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT '', interest TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '',
+  owner_id TEXT REFERENCES employees(id), stage TEXT NOT NULL DEFAULT 'new', stage_since TEXT NOT NULL, next_follow_up TEXT, last_call_at TEXT, calls INTEGER NOT NULL DEFAULT 0, last_outcome TEXT NOT NULL DEFAULT '', last_remark TEXT NOT NULL DEFAULT '',
+  collateral_sent_at TEXT, demo_mode TEXT NOT NULL DEFAULT '', demo_at TEXT, demo_done_at TEXT, closed_reason TEXT NOT NULL DEFAULT '', deal_id TEXT, handed_to TEXT, handed_at TEXT,
+  created_by TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE UNIQUE INDEX idx_leads_phone ON leads (phone);
+CREATE INDEX idx_leads_owner ON leads (owner_id, stage, next_follow_up);
+CREATE INDEX idx_leads_batch ON leads (batch_id);
+CREATE TABLE lead_events (id INTEGER PRIMARY KEY AUTOINCREMENT, lead_id TEXT NOT NULL REFERENCES leads(id), kind TEXT NOT NULL, outcome TEXT NOT NULL DEFAULT '', remark TEXT NOT NULL DEFAULT '', next_follow_up TEXT, actor_id TEXT NOT NULL, at TEXT NOT NULL);
+CREATE INDEX idx_lead_events_lead ON lead_events (lead_id);
+CREATE INDEX idx_lead_events_at ON lead_events (at, actor_id);
+CREATE TABLE collaterals (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, kind TEXT NOT NULL, url TEXT NOT NULL DEFAULT '', file_name TEXT NOT NULL DEFAULT '', token TEXT NOT NULL UNIQUE, active INTEGER NOT NULL DEFAULT 1, created_by TEXT, created_at TEXT NOT NULL);
+CREATE TABLE presales_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+`
   }
 ];

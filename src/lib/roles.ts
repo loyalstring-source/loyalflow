@@ -125,7 +125,7 @@ export const atLeast = (db: Db, user: Who, module: ModuleKey, level: Level): boo
 export function dataScope(db: Db, user: Who): DataScope { return user.is_admin === 1 ? 'company' : roleOf(db, user).scope; }
 
 /** Which module a page belongs to, for the server-side check. Pages everyone needs are not listed. */
-const PATH_MODULE: Record<string, ModuleKey> = { desk: 'desk', tickets: 'desk', dev: 'dev', pipeline: 'sales', deals: 'sales', customers: 'sales', sales: 'sales', activities: 'sales', estimates: 'sales', products: 'sales', production: 'production', 'work-orders': 'production', procurement: 'procurement', purchases: 'procurement', budgets: 'budgets', analytics: 'analytics', hours: 'analytics', hire: 'hire', roles: 'settings',
+const PATH_MODULE: Record<string, ModuleKey> = { desk: 'desk', tickets: 'desk', dev: 'dev', pipeline: 'sales', deals: 'sales', customers: 'sales', presales: 'sales', sales: 'sales', activities: 'sales', estimates: 'sales', products: 'sales', production: 'production', 'work-orders': 'production', procurement: 'procurement', purchases: 'procurement', budgets: 'budgets', analytics: 'analytics', hours: 'analytics', hire: 'hire', roles: 'settings',
   // Imports bring in tickets, deals and orders, so they follow Analytics: closed to anyone shut out of the work modules.
   imports: 'analytics', dsr: 'tasks' };
 const EXPORT_MODULE: Record<string, ModuleKey> = { pipeline: 'sales', production: 'production', analytics: 'analytics', tickets: 'desk' };

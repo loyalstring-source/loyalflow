@@ -4,6 +4,7 @@
 // department's `missing` list says so and the page shows it as "Not collected yet", never as a zero.
 import { localDateString } from '../../lib/time.ts';
 import type { App } from '../../app.ts';
+import { canRun as canRunLeads, canWork as canWorkLeads } from '../presales/service.ts';
 import { HttpError } from '../../lib/http.ts';
 import type { Employee } from '../people/model.ts';
 import { buildBrief, departments, isCompanyLevel, fmt, monthName, type Brief, type Row, type Attention, type ChartCard } from '../brief/service.ts';
@@ -30,9 +31,9 @@ const CONFIG: Record<string, DeptConfig> = {
   SAL: { modules: ['sales'], breakdown: { report: 'sales-by-person', title: 'Won, by salesperson', label: 0, value: 4 },
     actions: [['Open pipeline', '/pipeline'], ['Estimates', '/estimates'], ['Customers', '/customers'], ['Why deals were lost', '/reports/sales-lost-reasons']],
     missing: ['A forecast by expected close date (the close date is optional on a deal)', 'Receivables: collections are typed into the daily review, not calculated from invoices'] },
-  PRE: { modules: ['sales'], breakdown: { report: 'sales-sources', title: 'By source of lead', label: 0, value: 1 },
-    actions: [['Open pipeline', '/pipeline'], ['Where deals come from', '/reports/sales-sources'], ['Daily review', '/dsr']],
-    missing: ['Product demonstrations as their own record (a demo is an appointment with no type)', 'Why a lead was not qualified'] },
+  PRE: { modules: ['sales'], breakdown: { report: 'presales-callers', title: 'Calls, by caller', label: 0, value: 1 },
+    actions: [['Open the lead list', '/presales'], ['Leads by source', '/reports/presales-sources'], ['Share out leads', '/presales/share'], ['Collateral', '/presales/collateral']],
+    missing: ['How long each call lasted (calls are made from the caller’s own phone, so only the result is recorded)', 'Whether the customer opened the collateral'] },
   DM: { modules: ['sales'], breakdown: { report: 'sales-sources', title: 'By source of lead', label: 0, value: 1 },
     actions: [['Tasks', '/tasks'], ['Where deals come from', '/reports/sales-sources'], ['Daily review', '/dsr']],
     missing: ['Campaigns as a record with dates and cost', 'Spend by channel', 'Lead quality', 'Website and social media figures'] },
@@ -202,7 +203,7 @@ export function buildDept(app: App, viewer: Employee, code: string, now = new Da
     tiles, charts: b.charts.filter((c) => c.teamCode === d.code || (d.code === 'HR' && c.teamCode === 'HIRE')).filter((c) => c.type === 'hbars' || c.labels.length > 1).map((c) => ({ ...c, report: guard(c.report) })),   // one point is not a trend
     breakdown, attention: b.attention.filter((a) => a.team === d.name || (d.code === 'HR' && /hiring|people/i.test(a.team))).map((a) => ({ ...a, href: guard(a.href) })),
     // A link to a detailed report is offered only to someone that report allows.
-    actions: cfg.actions.filter(([, href]) => !href.startsWith('/reports/') || allowed.some((r) => `/reports/${r.key}` === href)), reports: allowed.filter((r) => cfg.modules.includes(r.module)).map((r) => ({ key: r.key, title: r.title })),
+    actions: cfg.actions.filter(([, href]) => (!href.startsWith('/reports/') || allowed.some((r) => `/reports/${r.key}` === href)) && (!href.startsWith('/presales') || (href === '/presales/share' ? canRunLeads(app, viewer) : canWorkLeads(app, viewer)))), reports: allowed.filter((r) => cfg.modules.includes(r.module)).map((r) => ({ key: r.key, title: r.title })),
     missing: cfg.missing, note: cfg.note || ''
   };
 }

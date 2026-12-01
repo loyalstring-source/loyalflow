@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.35.0 — 1 Dec 2026
+
+**Pre-sales leads (new, Sales → Pre-sales leads).** The Pre-sales flow from the first list to the handover:
+
+- **Import from Excel or CSV.** The usual column names are read as they are (Shop name, Mobile, Location, Language, Source and so on). Only Phone is needed. A phone number already on the list is skipped and counted as a duplicate.
+- **Share out** the unassigned leads: evenly at random among the people ticked, by location, or by language. Ticked leads can also be moved from one person to another on the list.
+- **Call screen.** "Start calling" opens the first lead in the caller's queue (follow-ups due first, then leads never called). After the call: Interested, Asked to call back, No answer, Busy, Not interested or Wrong number, with a remark and a follow-up date. "Save and go to next lead" moves on.
+- **Collateral on WhatsApp.** Files (up to 5 MB) and links are kept under Collateral. Ticking items opens WhatsApp with the message and links typed in; the lead moves to "Collateral sent". The message wording can be changed.
+- **Demo**, online or offline, with date and time, then "Demo given" with a remark.
+- **Pass to field sales.** Opens a deal in the pipeline for the chosen salesperson, with the calls, remarks and demo written on it. The lead then shows where the deal has reached.
+- The team table (open leads, follow-ups due, calls today, collateral, demos, passed on), two reports (calls and results by caller; leads by source) and two measures on the Pre-sales row of the overview: Leads passed to field sales, Calls made.
+
+Leads are kept apart from deals until they are passed on, so a bought list does not fill the pipeline, the forecast or the customer list.
+
+Database: migration `0028_presales_leads`.
+
 ## 1.34.1 — 1 Dec 2026
 
 Fix for "redirected you too many times" on the hosted site.

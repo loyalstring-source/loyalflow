@@ -80,6 +80,7 @@
     if (res.close) closeDrawer();
     if (res.redirect) { setFlash({ toast: res.toast, confetti: res.confetti }); window.location.href = res.redirect; return; }
     if (res.reload) { setFlash({ toast: res.toast, confetti: res.confetti }); window.location.reload(); return; }
+    if (res.open) { var w = null; try { w = window.open(res.open, '_blank', 'noopener'); } catch (e) { /* blocked */ } if (!w && res.reload) { setFlash({ toast: res.toast }); window.location.href = res.open; return; } }
     if (res.link) showLink(res.link);
     if (res.toast) toast(res.toast);
     if (res.confetti) confetti();
@@ -655,3 +656,9 @@
   });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
+
+/* ---------- Pre-sales: quick follow-up dates ---------- */
+document.addEventListener('click', function (ev) {
+  var b = ev.target.closest && ev.target.closest('[data-set-date]'); if (!b) return;
+  var f = b.closest('form'); var i = f && f.querySelector('input[type=date]'); if (i) i.value = b.getAttribute('data-set-date');
+});
