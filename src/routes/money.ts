@@ -5,7 +5,7 @@ import { type Employee, listEmployees } from '../modules/people/model.ts';
 import { scopeFor } from '../lib/scope.ts';
 import { localDateString } from '../lib/time.ts';
 import { submitClaim, requireClaim, getClaim, listDocs, addDoc, readDoc, markPaid, settleAdvance, advanceState, openAdvances, myClaims, settlementsOf, entriesOf, accountsDesk, ledger, balanceOf, balances, isAccounts, type Kind,
-  addVendorBill, pettyBalance, pettyTopUp, pettySpend, pettyRecent, months, closeMonth, reopenMonth, markPosted, booksExport, limits, saveLimits, moneySettings, saveMoneySettings, travelVerifier, saveTravelVerifier } from '../modules/money/service.ts';
+  addVendorBill, pettyBalance, pettyTopUp, pettySpend, pettyRecent, months, closeMonth, reopenMonth, markPosted, booksExport, limits, saveLimits, moneySettings, saveMoneySettings, travelVerifier, saveTravelVerifier, needsVerifier } from '../modules/money/service.ts';
 import { budgetFor } from '../modules/ops/service.ts';
 import { getTrip } from '../modules/geo/trips.ts';
 import { getReport } from '../modules/reports/engine.ts';
@@ -21,7 +21,7 @@ export function register(r: Router<Employee>, app: App): void {
     const v = view(ctx); const q = ctx.query.get('kind'); const kind: Kind = q === 'advance' || q === 'settlement' ? q : 'reimbursement';
     const deals = kind === 'reimbursement' && (['SAL', 'PRE'].includes(v.deptCode) || v.isManager) ? listDeals(app, { ownerIds: v.isManager ? undefined : [v.user.id], open: true }).slice(0, 100).map((d) => ({ id: d.id, label: `${d.id} · ${d.customer_name || d.title}` })) : [];
     const b = budgetFor(app, v.user.id);
-    const tr = ctx.query.get('trip') ? getTrip(app, ctx.query.get('trip')!) : undefined; const vid = travelVerifier(app);
+    const tr = ctx.query.get('trip') ? getTrip(app, ctx.query.get('trip')!) : undefined; const vid = needsVerifier(app, v.user) ? travelVerifier(app) : '';
     return htmlResponse(newClaimModal(v, { trip: tr && tr.employee_id === v.user.id ? { id: tr.id, label: `${tr.stops.map((s) => s.city).join(' → ')}, ${tr.from_date} to ${tr.to_date}` } : null, verifier: vid ? listEmployees(app.db, { status: 'active' }).find((e) => e.id === vid)?.full_name : '', kind, advances: openAdvances(app, v.user.id), advanceId: ctx.query.get('advance') || '', deals, budget: b ? { remaining: b.remaining, amount: b.amount } : null }));
   });
   r.post('/money', async (ctx) => {

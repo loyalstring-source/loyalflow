@@ -49,6 +49,9 @@ describe('travel money', () => {
     const c = submitClaim(s.app, b, { category: 'Travel', amount: 900, description: 'Cab to the exhibition' }); decideTask(s.app, coo, c.task_id!, 'approved'); const c2 = getClaim(s.app, c.id)!; assert.equal(c2.status, 'approved'); assert.equal(c2.verify_status, 'skipped');
     const own = submitClaim(s.app, r, { category: 'Travel', amount: 500, description: 'Bus to the client' }); assert.equal(own.verify_status, 'skipped'); assert.equal(getTask(s.app, own.task_id!)!.assignee_id, coo.id);
     const mine = submitClaim(s.app, coo, { category: 'Travel', amount: 8000, description: 'Flight to Hyderabad' }); assert.equal(getTask(s.app, mine.task_id!)!.assignee_id, ceo.id);
+    // Only the sales team is verified: a support engineer's travel goes straight to the COO or CEO.
+    const sup = submitClaim(s.app, emp(s.app, SUPPORT_IC), { category: 'Travel', amount: 1200, description: 'Cab to the customer site' }); assert.equal(sup.verify_status, 'skipped'); assert.equal(getTask(s.app, sup.task_id!)!.assignee_id, coo.id); assert.equal(statusText(sup).text, 'With the COO or CEO');
+    assert.throws(() => decideTask(s.app, r, sup.task_id!, 'approved'), /assigned to someone else/); decideTask(s.app, ceo, sup.task_id!, 'approved'); assert.equal(getClaim(s.app, sup.id)!.status, 'approved');
     saveTravelVerifier(s.app, coo, ''); const none = submitClaim(s.app, b, { category: 'Fuel', amount: 700, description: 'Fuel, local visits' }); assert.equal(none.verify_status, 'skipped'); saveTravelVerifier(s.app, coo, r.id);
   });
   test('the pages show it: Rudrat’s approvals, the CEO’s approvals, and the claim page', async () => {

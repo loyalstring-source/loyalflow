@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.39.1 — 1 Dec 2026
+
+Travel money: the verifier (Rudrat Kumar Dey) now checks only the **Sales** team's requests. Travel and fuel requests from every other team go straight to the COO or the CEO for approval. The final approval is by the COO or CEO in every case, as before.
+
 ## 1.39.0 — 1 Dec 2026
 
 **Where the field team is, on the map of India (Home → Field team).** A dot for each place people were last seen today, with their names; a dashed ring where someone planned to be. The table beside it gives the time, place, visits and distance for each person, and their travel plan for the day. The arrows and the date box move to any day: a past day shows where people were, a future day shows where they plan to be.

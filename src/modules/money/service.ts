@@ -203,6 +203,9 @@ export const TRAVEL_CATEGORIES = ['Travel', 'Fuel'];
 /** A request counts as travel when its category is a travel one, or when it was raised for a travel plan. */
 export function isTravel(category: string, tripId?: string | null): boolean { return !!tripId || TRAVEL_CATEGORIES.some((c) => c.toLowerCase() === category.trim().toLowerCase()); }
 const DEFAULT_VERIFIER = 'LS038';
+/** Only the sales team's travel money is checked by the verifier. Everyone else's goes straight to the COO or CEO. */
+export const VERIFIED_TEAMS = ['SAL'];
+export function needsVerifier(app: App, requester: Employee): boolean { const code = app.db.get<{ code: string }>('SELECT code FROM departments WHERE id = ?', [requester.department_id])?.code || ''; return VERIFIED_TEAMS.includes(code) && !!travelVerifier(app) && travelVerifier(app) !== requester.id; }
 /** The person who checks travel requests before they go for approval. Empty when nobody is set or the person has left. */
 export function travelVerifier(app: App): string {
   const saved = app.db.get<{ value: string }>("SELECT value FROM money_settings WHERE key = 'travel_verifier'")?.value; const id = saved === undefined ? DEFAULT_VERIFIER : saved;
@@ -224,7 +227,7 @@ function approveTask(app: App, requester: Employee, expenseId: string, amount: n
 }
 export function startTravelApproval(app: App, requester: Employee, expenseId: string, amount: number, title: string, details: string): Task {
   const company = getSetting(app.db, 'company'); const verifier = travelVerifier(app);
-  if (!verifier || verifier === requester.id || requester.id === company.cooId || requester.id === company.ceoId) { app.db.run("UPDATE expenses SET verify_status = 'skipped' WHERE id = ?", [expenseId]); return approveTask(app, requester, expenseId, amount, title, details); }
+  if (!verifier || !needsVerifier(app, requester) || requester.id === company.cooId || requester.id === company.ceoId) { app.db.run("UPDATE expenses SET verify_status = 'skipped' WHERE id = ?", [expenseId]); return approveTask(app, requester, expenseId, amount, title, details); }
   app.db.run("UPDATE expenses SET verify_status = 'waiting' WHERE id = ?", [expenseId]);
   return createTask(app, requester, { kind: 'approval', type: 'expense', title: `Verify: ${title}`, details, amount, assigneeId: verifier, requesterId: requester.id, payload: { expenseId, travelStep: 'verify' }, link: `/money/${expenseId}` });
 }
