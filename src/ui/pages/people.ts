@@ -5,6 +5,7 @@ import type { Employee, Department, Site } from '../../modules/people/model.ts';
 import type { Tile } from '../../modules/kpi/engine.ts';
 import { fmtDate, fmtTime, fmtDateFull } from '../../lib/time.ts';
 import { blockedModule } from '../../lib/roles.ts';
+import type { HandoverLine } from '../../modules/people/handover.ts';
 
 export interface PeopleData {
   employees: Employee[]; departments: Department[]; dept: string; q: string; tree: TreeNode | null; onLeave: { employee_id: string; full_name: string; type: string; to_date: string }[];
@@ -35,7 +36,7 @@ export interface ProfileData {
   canPhoto?: boolean;
   e: Employee; manager: Employee | null; reports: Employee[]; dept: Department | null; site: Site | null; tiles: Tile[]; sop: { pct: number | null; done: number; total: number };
   attendance: { date: string; check_in: string | null; check_out: string | null }[]; leave: { type: string; from_date: string; to_date: string; days: number; status: string }[];
-  canAdmin: boolean; inScope: boolean; self: boolean; openWork: { tickets: number; deals: number; orders: number; tasks: number };
+  canAdmin: boolean; inScope: boolean; self: boolean; handover?: number; openWork: { tickets: number; deals: number; orders: number; tasks: number };
 }
 
 export function profilePage(v: View, d: ProfileData): Raw {
@@ -56,6 +57,7 @@ export function profilePage(v: View, d: ProfileData): Raw {
             ${when(d.canPhoto, () => html`<div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><label class="btn btn-sm btn-primary" style="cursor:pointer">${hasPhoto(e.id) ? 'Change photo' : 'Add photo'}<input type="file" accept="image/jpeg,image/png,image/webp" data-photo-upload="/people/${e.id}/photo" hidden></label>
               ${when(hasPhoto(e.id), () => button('Remove', { post: `/people/${e.id}/photo/remove`, size: 'sm', kind: 'ghost', confirm: 'Remove this photo? The initials will show instead.' }))}</div>`)}</div>
         </section>
+        ${when(d.canAdmin && (d.handover || 0) > 0, () => html`<section class="card"><h2>Hand over work</h2><p class="small muted" style="margin:6px 0 10px">${e.full_name.split(' ')[0]} has <b>${d.handover}</b> open item${d.handover === 1 ? '' : 's'} across LoyalFlow. Move them to new owners in one step${e.status === 'active' ? '' : '; this person is no longer active, so nobody is looking after them'}.</p>${button('Hand over work', { modal: `/people/${e.id}/handover`, kind: e.status === 'active' ? '' : 'primary', size: 'sm' })}</section>`)}
         <section class="card"><h2>Details</h2><ul class="list" style="margin-top:6px;font-size:13px">
           <li><span class="muted" style="width:110px">Employee id</span><b class="mono">${e.id}</b></li><li><span class="muted" style="width:110px">Email</span><span>${e.email}</span></li><li><span class="muted" style="width:110px">Mobile</span><span>${e.mobile || '—'}</span></li>
           <li><span class="muted" style="width:110px">Reports to</span><span>${d.manager ? html`<a href="/people/${d.manager.id}">${d.manager.full_name}</a>` : '—'}</span></li><li><span class="muted" style="width:110px">Role</span><span>${e.functional_role.replace('_', ' ')}${when(e.is_admin, ' · admin')}</span></li>
@@ -90,4 +92,17 @@ export function setPasswordModal(e: Employee, suggestion: string): Raw {
       <div class="row right">${button('Cancel', { kind: 'ghost', cls: 'js-close-modal' })}${button('Set password', { type: 'submit', kind: 'primary' })}</div>
     </form>`
   });
+}
+
+export function handoverModal(o: { e: Employee; lines: HandoverLine[]; people: Employee[] }): Raw {
+  const opts = o.people.map((p) => ({ value: p.id, label: `${p.full_name} · ${p.designation}` }));
+  const first = o.e.full_name.split(' ')[0];
+  return modal({ title: `Hand over ${first}'s work`, body: o.lines.length ? html`<form class="form" data-ajax action="/people/${o.e.id}/handover">
+    <p class="small muted">Only open work moves. Anything already closed or finished stays under ${first}'s name, so past reports do not change.</p>
+    ${field('Give everything to', select('all', opts, { blank: 'Choose a person' }), 'You can send some kinds of work to someone else below.')}
+    <table class="table" style="margin-top:4px"><thead><tr><th>Work</th><th class="num">Open</th><th>New owner</th></tr></thead><tbody>
+    ${o.lines.map((l) => html`<tr><td><b style="font-size:13px">${l.kind.label}</b><br><span class="xs muted">${l.sample.slice(0, 2).map((x) => x.title).join(' · ')}${l.count > 2 ? ` · and ${l.count - 2} more` : ''}</span></td><td class="num"><b>${l.count}</b></td><td>${select(`to_${l.kind.key}`, [{ value: 'keep', label: `Leave with ${first}` }, ...opts], { blank: 'Same as above' })}</td></tr>`)}
+    </tbody></table>
+    ${field('Note for the new owner (optional)', input('note', { placeholder: 'For example: customer list is in the shared drive' }))}
+    <div class="modal-foot">${button('Cancel', { kind: 'ghost', cls: 'modal-close' })}${button('Hand over', { type: 'submit', kind: 'primary' })}</div></form>` : empty(`${first} has no open work in LoyalFlow, so there is nothing to hand over.`) });
 }

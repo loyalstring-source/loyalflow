@@ -11,10 +11,11 @@ import { requestPasswordReset, logoutEverywhere, setTemporaryPassword } from '..
 import { randomInt } from 'node:crypto';
 import { savePhoto, removePhoto, photoFile, canChangePhoto } from '../modules/people/photo.ts';
 import { audit } from '../lib/audit.ts';
+import { openWorkOf, handOver, canHandOver, KINDS } from '../modules/people/handover.ts';
 import { can, requireCan, scopeFor } from '../lib/scope.ts';
 import { getSetting } from '../lib/settings.ts';
 import { localDateString, addDays } from '../lib/time.ts';
-import { peoplePage, profilePage, employeeModal, setPasswordModal, type PeopleData, type ProfileData, type TreeNode } from '../ui/pages/people.ts';
+import { peoplePage, profilePage, employeeModal, setPasswordModal, handoverModal, type PeopleData, type ProfileData, type TreeNode } from '../ui/pages/people.ts';
 import { done, fail, view, user, str } from './helpers.ts';
 
 function buildTree(all: Employee[], rootId: string): TreeNode | null {
@@ -59,7 +60,7 @@ export function register(r: Router<Employee>, app: App): void {
       sop: inScope ? (() => { const c = compliance(app, { assigneeIds: [e.id], from: localDateString(addDays(now, -30)), to: localDateString(now) }); return { pct: c.pct, done: c.onTime, total: c.total }; })() : { pct: null, done: 0, total: 0 },
       attendance: inScope ? app.db.all('SELECT date, check_in, check_out FROM attendance WHERE employee_id = ? ORDER BY date DESC LIMIT 10', [e.id]) : [],
       leave: inScope ? app.db.all('SELECT type, from_date, to_date, days, status FROM leave_requests WHERE employee_id = ? ORDER BY from_date DESC LIMIT 10', [e.id]) : [],
-      canAdmin: can(app.db, v.user, 'people.admin'), inScope, self: e.id === v.user.id, canPhoto: canChangePhoto(app, v.user, e.id),
+      canAdmin: can(app.db, v.user, 'people.admin'), inScope, self: e.id === v.user.id, canPhoto: canChangePhoto(app, v.user, e.id), handover: can(app.db, v.user, 'people.admin') ? openWorkOf(app, e.id).reduce((n, l) => n + l.count, 0) : 0,
       openWork: { tickets: listTickets(app, { status: 'open', assigneeId: e.id, limit: 500 }).length, deals: listDeals(app, { ownerIds: [e.id], open: true, limit: 500 }).length, orders: app.db.get<{ n: number }>("SELECT count(*) AS n FROM work_orders WHERE assignee_id = ? AND stage NOT IN ('dispatched','delivered')", [e.id])?.n || 0, tasks: listTasks(app, { assigneeId: e.id, kind: 'task', status: ['open', 'in_progress'] }).length }
     };
     return htmlResponse(profilePage(v, d));
@@ -130,6 +131,20 @@ export function register(r: Router<Employee>, app: App): void {
     const words = ['Sparkle', 'Bright', 'Silver', 'Golden', 'Mango', 'Orbit']; const suggestion = `${words[randomInt(words.length)]}@${randomInt(9000) + 1000}${'abcdefghjkmnpqrstuvwxyz'[randomInt(23)]}${'ABCDEFGHJKLMNPQRSTUVWXYZ'[randomInt(24)]}`;
     return htmlResponse(setPasswordModal(e, suggestion));
   });
+  r.get('/people/:id/handover', (ctx) => {
+    const v = view(ctx); if (!canHandOver(app, v.user)) throw new HttpError(403, 'Handing over someone’s work is for People administrators.');
+    const e = getEmployee(app.db, ctx.params.id); if (!e) throw new HttpError(404, 'Employee not found');
+    return htmlResponse(handoverModal({ e, lines: openWorkOf(app, e.id), people: listEmployees(app.db, { status: 'active' }).filter((p) => p.id !== e.id) }));
+  });
+  r.post('/people/:id/handover', async (ctx) => {
+    const me = user(ctx); const b = await ctx.body(); const all = str(b, 'all');
+    const to: Record<string, string> = {};
+    const have = new Set(openWorkOf(app, ctx.params.id).map((l) => l.kind.key));
+    for (const k of KINDS) { if (!have.has(k.key)) continue; const one = str(b, `to_${k.key}`); if (one === 'keep') continue; if (one || all) to[k.key] = one || all; }
+    const res = handOver(app, me, ctx.params.id, to, str(b, 'note'));
+    return done(ctx, { reload: true, toast: { title: res.total ? `${res.total} item${res.total === 1 ? '' : 's'} handed over` : 'Nothing needed moving', body: res.total ? 'The new owner has been told.' : '', kind: 'success' } });
+  });
+
   r.post('/people/:id/set-password', async (ctx) => {
     const me = user(ctx); requireCan(app.db, me, 'people.admin'); const e = getEmployee(app.db, ctx.params.id); if (!e) return fail(ctx, 404, 'Not found');
     const no = canSetFor(me, e); if (no) return fail(ctx, 400, no);
