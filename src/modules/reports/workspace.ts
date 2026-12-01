@@ -2,6 +2,7 @@
 // Everything here is read from measures and reports that already exist (the monthly-target measures in brief/service,
 // the weekly KPI tiles, and the report engine). Nothing is invented: where LoyalFlow does not record something, the
 // department's `missing` list says so and the page shows it as "Not collected yet", never as a zero.
+import { localDateString } from '../../lib/time.ts';
 import type { App } from '../../app.ts';
 import { HttpError } from '../../lib/http.ts';
 import type { Employee } from '../people/model.ts';
@@ -69,6 +70,8 @@ export interface DeptLine {
   lead: { name: string; value: string; target: string; pct: number | null; outlook: string; help: string } | null;
   /** One line of context: the other measures, or why there is no data. */
   sub: string; weeks: (number | null)[];
+  /** The same measure for the month before, when Compare is on. */
+  prev?: { label: string; value: string; pct: number | null } | null;
 }
 export interface Change { title: string; dept: string; code: string; before: string; after: string; up: boolean; good: boolean }
 export interface Overview {
@@ -77,6 +80,8 @@ export interface Overview {
   cards: { name: string; value: string; sub: string; status: Status; weeks: (number | null)[]; source: string; href: string }[];
   changes: Change[]; attention: Attention[]; quiet: number;
   people: Brief['people'];
+  /** True when a finished month is being shown instead of the current one. */
+  past: boolean; compare: string | null;
 }
 
 /** Heads of department see every department's summary, as agreed on 30 Nov 2026; what lies behind a figure still follows each report's own rule. */
@@ -110,7 +115,20 @@ function lineFor(d: { id: string; code: string; name: string; head: string | nul
     sub: [`${lead.m.name} · target ${fmt(lead.m.unit, lead.target.value)}`, ...others.filter((r) => r.mtd !== null).map((r) => `${r.m.name} ${fmt(r.m.unit, r.mtd)} of ${fmt(r.m.unit, r.target.value)}`)].join(' · ') };
 }
 
-export function buildOverview(app: App, viewer: Employee, now = new Date()): Overview {
+/** The moment to work a month out from: now for the current month, the last minute (IST) of the month for a finished one. */
+export function periodNow(month: string | null | undefined, now = new Date()): { now: Date; past: boolean; month: string } {
+  const cur = localDateString(now).slice(0, 7);
+  if (!month || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || month >= cur) return { now, past: false, month: cur };
+  const y = Number(month.slice(0, 4)), m = Number(month.slice(5, 7)); const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return { now: new Date(`${month}-${String(last).padStart(2, '0')}T23:59:00+05:30`), past: true, month };
+}
+export function recentMonths(now = new Date(), n = 12): string[] {
+  const cur = localDateString(now).slice(0, 7); let y = Number(cur.slice(0, 4)), m = Number(cur.slice(5, 7)); const out: string[] = [];
+  for (let i = 0; i < n; i++) { out.push(`${y}-${String(m).padStart(2, '0')}`); m--; if (m < 1) { m = 12; y--; } }
+  return out;
+}
+
+export function buildOverview(app: App, viewer: Employee, now = new Date(), opts: { compare?: boolean; past?: boolean } = {}): Overview {
   if (!canSeeOverview(viewer)) throw new HttpError(403, 'The company overview is for the leadership team and heads of department.');
   const b = buildBrief(app, asCompany(viewer), now); const depts = departments(app);
   const lead = depts.find((d) => d.code === 'LEAD'); const leadTile = lead ? tilesFor(app, ['sop_compliance'], { type: 'company', id: '*' }, now)[0] : null;
@@ -127,7 +145,15 @@ export function buildOverview(app: App, viewer: Employee, now = new Date()): Ove
   }).sort((x, y) => y.rel - x.rel).slice(0, 5).map((x) => x.c);
   const guard = linkGuard(app, viewer); const codeOf = new Map(depts.map((d) => [d.name, d.code]));
   const attention = b.attention.map((a) => ({ ...a, href: guard(a.href, codeOf.has(a.team) ? `/reports/dept/${codeOf.get(a.team)}` : '/') }));
-  return { company: isCompanyLevel(viewer), month: b.month, day: b.day, elapsed: b.elapsed, workdays: b.workdays, lines, counts, cards, changes, attention, quiet: b.quiet, people: b.people };
+  let compare: string | null = null;
+  if (opts.compare) {
+    const before = periodNow(recentMonths(now, 2)[1], new Date()); compare = before.month;
+    const pb = buildBrief(app, asCompany(viewer), before.now); const pl = lead ? tilesFor(app, ['sop_compliance'], { type: 'company', id: '*' }, before.now)[0] : null;
+    for (const l of lines) { const d = depts.find((x) => x.id === l.id)!; const p = lineFor(d, pb.rows, d.code === 'LEAD' ? pl : null); l.prev = p.lead ? { label: compare, value: p.lead.value, pct: p.lead.pct } : null; }
+  }
+  // A finished month has no "today": the people card and the live alerts belong to the current month only.
+  if (opts.past) return { company: isCompanyLevel(viewer), month: b.month, day: b.day, elapsed: b.elapsed, workdays: b.workdays, lines, counts, cards: cards.filter((c) => c.name !== 'People at work today'), changes: [], attention: [], quiet: 0, people: null, past: true, compare };
+  return { company: isCompanyLevel(viewer), month: b.month, day: b.day, elapsed: b.elapsed, workdays: b.workdays, lines, counts, cards, changes, attention, quiet: b.quiet, people: b.people, past: false, compare };
 }
 
 export interface BreakRow { label: string; value: string; n: number; href?: string }

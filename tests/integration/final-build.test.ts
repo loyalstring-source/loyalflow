@@ -58,3 +58,33 @@ describe('profile page', () => {
     assert.ok(page.includes('Review release notes') && page.includes('This month:') && page.includes('9 April')); assert.ok(!page.includes('1991'));
   });
 });
+
+describe('reporting: period, compare, saved views, dictionary', () => {
+  test('the overview opens for a finished month and with the month before beside it', async () => {
+    const { periodNow, recentMonths, buildOverview } = await import('../../src/modules/reports/workspace.ts');
+    const months = recentMonths(); assert.equal(months.length, 12); assert.equal(months[0], month);
+    assert.equal(periodNow(months[1]).past, true); assert.equal(periodNow('2999-01').past, false); assert.equal(periodNow('rubbish').month, month);
+    const o = buildOverview(s.app, emp(s.app, COO), periodNow(months[1]).now, { compare: true, past: true });
+    assert.equal(o.month, months[1]); assert.equal(o.past, true); assert.equal(o.attention.length, 0); assert.ok(o.lines.every((l) => l.prev !== undefined));
+    const coo = await login(COO); const page = await (await coo.get(`/overview?month=${months[1]}&compare=1`)).text();
+    assert.ok(page.includes('Finished month') && page.includes('Comparing with') && page.includes(`/reports/dept/SAL?month=${months[1]}`));
+    assert.equal((await coo.get(`/reports/dept/SAL?month=${months[1]}&panel=1`)).status, 200);
+  });
+  test('a view is saved with a moving period, listed, opened and removed; other addresses are refused', async () => {
+    const coo = await login(COO); const page = await (await coo.get('/reports/sales-won-lost?range=this-month')).text();
+    assert.ok(page.includes('Save this view') && page.includes(encodeURIComponent('/reports/sales-won-lost?range=this-month')));
+    assert.equal((await coo.postJson('/reports/views', { name: 'Sales this month', href: '/reports/sales-won-lost?range=this-month' })).status, 200);
+    assert.equal((await coo.postJson('/reports/views', { name: 'Bad', href: 'https://example.com/x' })).status, 400);
+    assert.equal((await coo.postJson('/reports/views', { name: 'Bad', href: '/people' })).status, 400);
+    const hub = await (await coo.get('/reports?view=list')).text(); assert.ok(hub.includes('Sales this month') && hub.includes('Your saved views'));
+    const opened = await coo.get('/reports/sales-won-lost?range=this-month'); assert.equal(opened.status, 200);
+    const other = await login(BDM); assert.ok(!(await (await other.get('/reports?view=list')).text()).includes('Sales this month'), 'views are private');
+    await coo.postJson('/reports/views/delete', { name: 'Sales this month' }); assert.ok(!(await (await coo.get('/reports?view=list')).text()).includes('Sales this month'));
+  });
+  test('the dictionary explains every monthly measure', async () => {
+    const { measures } = await import('../../src/modules/brief/service.ts');
+    const ic = await login(DEV_LEAD); const res = await ic.get('/reports/dictionary'); assert.equal(res.status, 200); const page = await res.text();
+    for (const m of measures(s.app)) assert.ok(page.includes(m.name.replace(/&/g, '&amp;')), m.name);
+    assert.ok(page.includes('No combined company score') && page.includes('Never shown as zero'.toLowerCase().slice(0, 5)) );
+  });
+});

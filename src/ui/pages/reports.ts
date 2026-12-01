@@ -1,8 +1,8 @@
 // Reports: one hub and one report screen for every module.
 import { html, raw, when, type Raw } from '../../lib/html.ts';
-import { page, type View } from '../layout.ts';
+import { page, modal, type View } from '../layout.ts';
 import { reportsTheme } from './workspace.ts';
-import { button, notice, empty, icon, avatar, hasPhoto, photoIdByName } from '../components.ts';
+import { button, field, input, notice, empty, icon, avatar, hasPhoto, photoIdByName } from '../components.ts';
 import { MODULE_NAME, MENU_OF, type ReportDef, type ReportResult, type RunCtx, type Cell, type Column, type ModuleId } from '../../modules/reports/engine.ts';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -22,13 +22,13 @@ const cellHtml = (c: Cell, col: Column): Raw => (c && typeof c === 'object' ? ht
 const TONE: Record<string, string> = { sales: 'orange', support: 'blue', dev: 'violet', production: 'grey', company: 'navy', people: 'green', admin: 'grey' };
 const ICON: Record<ModuleId, string> = { sales: 'star', support: 'ticket', dev: 'code', production: 'factory', finance: 'rupee', attendance: 'calendar', hiring: 'user', appraisals: 'star', sops: 'checklist', approvals: 'approval', dsr: 'checklist', admin: 'settings' };
 
-export function reportsHubPage(v: View, d: { reports: ReportDef[]; menu: string; floor?: boolean }): Raw {
+export function reportsHubPage(v: View, d: { reports: ReportDef[]; menu: string; floor?: boolean; views?: { name: string; href: string }[] }): Raw {
   const groups = [...new Set(d.reports.map((r) => r.module))];
   return page(v, {
     title: 'Reports', navTab: `reports:${d.menu || 'company'}`,
     subtitle: `${d.reports.length} report${d.reports.length === 1 ? '' : 's'} you can run. Each takes a date range and exports to Excel.`,
     actions: d.floor ? button('View from above', { href: '/reports' }) : when(d.menu && d.menu !== 'company', () => button('All reports', { href: '/reports' })),
-    body: d.reports.length ? html`${reportsTheme()}${groups.map((g) => html`<section class="card"><div class="card-head"><h2 style="gap:10px"><span class="sq sq-sm sq-${TONE[MENU_OF[g]] || 'blue'}">${icon(ICON[g], 16)}</span>${MODULE_NAME[g]}</h2><span class="small muted">${d.reports.filter((r) => r.module === g).length}</span></div>
+    body: d.reports.length ? html`${reportsTheme()}${when(d.views?.length && !d.menu, () => html`<section class="card" id="saved"><div class="card-head"><h2>Your saved views</h2><a class="small" href="/reports/dictionary">What each measure means</a></div><ul class="list" style="margin-top:6px">${d.views!.map((x) => html`<li><a href="${x.href}" style="flex:1"><b style="font-size:13px">${x.name}</b></a>${button('Remove', { post: '/reports/views/delete', body: { name: x.name }, size: 'sm', kind: 'ghost' })}</li>`)}</ul></section>`)}${groups.map((g) => html`<section class="card"><div class="card-head"><h2 style="gap:10px"><span class="sq sq-sm sq-${TONE[MENU_OF[g]] || 'blue'}">${icon(ICON[g], 16)}</span>${MODULE_NAME[g]}</h2><span class="small muted">${d.reports.filter((r) => r.module === g).length}</span></div>
         <div class="report-grid">${d.reports.filter((r) => r.module === g).map((r) => html`<a class="report-link" href="/reports/${r.key}"><b>${r.title}</b><span class="small muted">${r.about}</span></a>`)}</div></section>`)}`
       : empty('There are no reports for your role here. Ask an administrator if you need one.', '📊')
   });
@@ -76,7 +76,7 @@ function kpiTiles(r: ReportResult): Raw {
   return html`<div class="kpis">${tiles.map((t) => html`<div class="kpi"><span class="kpi-label">${t.label}</span><b class="kpi-value num">${t.value}</b>${when(t.pct != null, () => html`<span class="meter" aria-hidden="true"><span style="width:${Math.max(0, Math.min(100, t.pct!))}%"></span></span>`)}</div>`)}</div>`;
 }
 
-export interface ReportPageData { def: ReportDef; result: ReportResult; ctx: RunCtx; siblings: ReportDef[]; departments: { id: string; name: string }[]; people: { id: string; full_name: string }[]; ranges: { label: string; from: string; to: string }[]; query: string }
+export interface ReportPageData { def: ReportDef; result: ReportResult; ctx: RunCtx; siblings: ReportDef[]; departments: { id: string; name: string }[]; people: { id: string; full_name: string }[]; ranges: { label: string; from: string; to: string }[]; query: string; saveHref?: string }
 export function reportPage(v: View, d: ReportPageData): Raw {
   const { def, result: r, ctx } = d; const menu = MENU_OF[def.module];
   // Shade the first count or money column so the big lines stand out.
@@ -84,7 +84,7 @@ export function reportPage(v: View, d: ReportPageData): Raw {
   const barMax = barCol < 0 ? 1 : Math.max(...r.rows.map((row) => (typeof row[barCol] === 'number' ? (row[barCol] as number) : 0)));
   return page(v, {
     title: def.title, navTab: `reports:${menu}`, subtitle: def.about,
-    actions: html`${button('Export to Excel', { href: `/reports/${def.key}.xlsx${d.query}`, icon: 'download' })}${button('Print', { cls: 'js-print' })}`,
+    actions: html`${when(d.saveHref, () => button('Save this view', { modal: `/reports/views/new?href=${encodeURIComponent(d.saveHref!)}`, icon: 'star' }))}${button('Export to Excel', { href: `/reports/${def.key}.xlsx${d.query}`, icon: 'download' })}${button('Print', { cls: 'js-print' })}`,
     body: html`${reportsTheme()}<div class="report-layout">
       <nav class="card report-side" aria-label="${MODULE_NAME[def.module]} reports"><h3>${MODULE_NAME[def.module]}</h3>${d.siblings.map((s) => html`<a href="/reports/${s.key}${d.query}" class="${s.key === def.key ? 'active' : ''}">${s.title}</a>`)}<a href="${menu === 'company' ? '/reports' : `/reports?module=${menu}`}" class="report-back">All ${menu === 'company' ? '' : MODULE_NAME[def.module].toLowerCase() + ' '}reports</a></nav>
       <div class="report-main">
@@ -93,7 +93,7 @@ export function reportPage(v: View, d: ReportPageData): Raw {
           ${when(def.filters.includes('department'), () => html`<label>Department<select class="input" name="department"><option value="">All</option>${d.departments.map((x) => html`<option value="${x.id}" ${when(x.id === ctx.departmentId, 'selected')}>${x.name}</option>`)}</select></label>`)}
           ${when(def.filters.includes('person'), () => html`<label>Person<select class="input" name="person"><option value="">Everyone</option>${d.people.map((x) => html`<option value="${x.id}" ${when(x.id === ctx.personId, 'selected')}>${x.full_name}</option>`)}</select></label>`)}
           ${when(!def.noRange || def.filters.length, () => html`<button class="btn btn-primary" type="submit">Show</button>`)}
-          ${when(!def.noRange, () => html`<span class="report-quick">${d.ranges.map((q) => html`<a class="chip ${q.from === ctx.from && q.to === ctx.to ? 'on' : ''}" href="/reports/${def.key}?from=${q.from}&to=${q.to}${ctx.departmentId ? `&department=${ctx.departmentId}` : ''}${ctx.personId ? `&person=${ctx.personId}` : ''}">${q.label}</a>`)}</span>`)}
+          ${when(!def.noRange, () => html`<span class="report-quick">${d.ranges.map((q) => html`<a class="chip ${q.from === ctx.from && q.to === ctx.to ? 'on' : ''}" href="/reports/${def.key}?range=${q.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}${ctx.departmentId ? `&department=${ctx.departmentId}` : ''}${ctx.personId ? `&person=${ctx.personId}` : ''}">${q.label}</a>`)}</span>`)}
         </form>
         ${when(ctx.people, () => notice('accent', 'You are seeing your own team. People with company-wide access see everyone.'))}
         ${when(r.note, () => html`<p class="small muted" style="margin:0 2px">${r.note}</p>`)}
@@ -110,4 +110,30 @@ export function reportPage(v: View, d: ReportPageData): Raw {
       </div></div>
       <script>document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('.js-print')) window.print(); });</script>`
   });
+}
+
+export function saveViewModal(href: string): Raw {
+  return modal({ title: 'Save this view', body: html`<form class="form" data-ajax action="/reports/views"><input type="hidden" name="href" value="${href}">
+    ${field('Name', input('name', { required: true, placeholder: 'For example: Sales, this month' }), 'Only you see your saved views. A period such as "This month" moves with the calendar.')}
+    <div class="row" style="justify-content:flex-end;gap:8px">${button('Save', { type: 'submit', kind: 'primary' })}</div></form>` });
+}
+
+export interface DictData { measures: { name: string; dept: string; help: string; unit: string; kind: string; direction: string }[]; kpis: { name: string; dept: string; help: string; period: string; direction: string; manual: boolean }[]; reports: { key: string; title: string; about: string; module: ModuleId }[] }
+export function dictionaryPage(v: View, d: DictData): Raw {
+  const depts = [...new Set(d.measures.map((m) => m.dept))]; const better = (x: string): string => (x === 'up' ? 'Higher is better' : x === 'down' ? 'Lower is better' : '');
+  const mods = [...new Set(d.reports.map((r) => r.module))];
+  return page(v, { title: 'What each measure means', navTab: 'reports:company', subtitle: 'Every figure on the overview, the department pages and the reports, in plain words: what is counted, over what period, and which direction is good.',
+    actions: button('Back to reports', { href: '/reports?view=list' }),
+    body: html`${reportsTheme()}
+      <section class="card"><h2>How to read the status</h2><dl class="rx-dict">
+        <dt>On track, Watch, Behind</dt><dd>Each measure is compared with its own target for the month, taking into account how many working days have gone. On track means the month is heading to meet the target; Watch means it is slightly short; Behind means it will miss unless something changes.</dd>
+        <dt>No data yet</dt><dd>Nothing has been recorded for this measure in the period. It is never shown as zero, because zero would look like a bad result.</dd>
+        <dt>Not collected yet</dt><dd>LoyalFlow does not record this at all today. It is listed so that the gap is visible.</dd>
+        <dt>No combined company score</dt><dd>Departments measure different things in different units, so they are never added into one number. The overview counts how many departments are meeting their own targets.</dd></dl></section>
+      <section class="card"><div class="card-head"><h2>Monthly measures with targets</h2><span class="small muted">${d.measures.length} measures</span></div>
+        ${depts.map((dn) => html`<h3 style="margin-top:16px">${dn}</h3><dl class="rx-dict">${d.measures.filter((m) => m.dept === dn).map((m) => html`<dt>${m.name}</dt><dd>${m.help}<small>${m.kind === 'rate' ? 'A percentage for the month' : 'Adds up over the month'} · ${better(m.direction)}</small></dd>`)}</dl>`)}</section>
+      <section class="card"><div class="card-head"><h2>Weekly and live indicators</h2><span class="small muted">${d.kpis.length} indicators</span></div>
+        <dl class="rx-dict">${d.kpis.map((k) => html`<dt>${k.name}</dt><dd>${k.help || 'No description written yet.'}<small>${k.period === 'week' ? 'This week' : k.period === 'month' ? 'This month' : 'Right now'}${better(k.direction) ? ` · ${better(k.direction)}` : ''}${k.manual ? ' · Entered by hand' : ''}</small></dd>`)}</dl></section>
+      ${when(d.reports.length, () => html`<section class="card"><div class="card-head"><h2>Reports you can run</h2><span class="small muted">${d.reports.length} reports</span></div>
+        ${mods.map((mo) => html`<h3 style="margin-top:16px">${MODULE_NAME[mo]}</h3><dl class="rx-dict">${d.reports.filter((r) => r.module === mo).map((r) => html`<dt><a href="/reports/${r.key}">${r.title}</a></dt><dd>${r.about}</dd>`)}</dl>`)}</section>`)}` });
 }

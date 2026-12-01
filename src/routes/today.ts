@@ -118,7 +118,7 @@ export function register(r: Router<Employee>, app: App): void {
     return htmlResponse(todayPage(v, d));
   };
   // The people who run the company land on the company overview; their own day is one tab along.
-  r.get('/', (ctx) => (isCompanyLevel(user(ctx)) && ctx.query.get('pw') !== '1' ? overviewResponse(app, view(ctx), ctx.query.get('view')) : myDay(ctx)));
+  r.get('/', (ctx) => (isCompanyLevel(user(ctx)) && ctx.query.get('pw') !== '1' ? overviewResponse(app, view(ctx), ctx.query.get('view'), ctx.query) : myDay(ctx)));
   r.get('/my-day', myDay);
 
   // The Wins wall: open to everyone.

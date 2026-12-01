@@ -57,24 +57,26 @@ function trend(c: ChartCard): Raw {
 
 const alertRow = (a: Attention): Raw => html`<div class="rx-alert"><span class="rx-glyph rx-${a.tone}" aria-hidden="true">${a.tone === 'crit' ? '▼' : '!'}</span><div><b>${a.title}</b><span>${a.tag} · ${a.team}${a.sub ? ` · ${a.sub}` : ''}</span></div>${when(a.href, () => html`<a class="rx-btn" href="${a.href}">Open</a>`)}</div>`;
 
+let rowSuffix = '';
 function deptRow(l: DeptLine, i: number): Raw {
-  return html`<a class="rx-lrow" href="/reports/dept/${l.code}" data-rx-pop style="--i:${i}" aria-label="${l.name}: ${l.lead ? `${l.lead.value}, ${ST[l.status][2]}` : 'no data yet'}. Opens the department report.">
+  return html`<a class="rx-lrow" href="/reports/dept/${l.code}${rowSuffix}" data-rx-pop style="--i:${i}" aria-label="${l.name}: ${l.lead ? `${l.lead.value}, ${ST[l.status][2]}` : 'no data yet'}. Opens the department report.">
     <span class="rx-ini">${initials(l.name)}</span>
     <span class="rx-who"><b>${l.name}</b><span>${l.sub}</span></span>
-    <span class="rx-val rx-num">${l.lead ? l.lead.value : '—'}</span>
+    <span class="rx-val rx-num">${l.lead ? l.lead.value : '—'}${when(l.prev !== undefined, () => html`<small class="rx-prev">${l.prev ? `${monthName(l.prev.label, true)}: ${l.prev.value}` : `${'No data the month before'}`}</small>`)}</span>
     <span class="rx-bar"><b style="width:${l.lead && l.lead.pct !== null ? Math.max(2, Math.min(100, l.lead.pct)) : 0}%"></b></span>
     ${statusTag(l.status)}<span class="rx-chev" aria-hidden="true">›</span></a>`;
 }
 
-export interface OverviewPageData { o: Overview; approvals: { id: string; title: string }[]; canSet: boolean; now: Date }
+export interface OverviewPageData { o: Overview; approvals: { id: string; title: string }[]; canSet: boolean; now: Date; months?: string[]; views?: { name: string; href: string }[] }
 export function overviewPage(v: View, d: OverviewPageData): Raw {
-  const o = d.o; const first = v.user.full_name.split(' ')[0]; const hr = new Date(d.now.getTime() + 330 * 60000).getUTCHours();
+  const o = d.o; rowSuffix = o.past ? `?month=${o.month}` : ''; const first = v.user.full_name.split(' ')[0]; const hr = new Date(d.now.getTime() + 330 * 60000).getUTCHours();
   const measured = o.lines.length - o.counts.none; const rest = [o.counts.warn ? `${o.counts.warn} to watch` : '', o.counts.crit ? `${o.counts.crit} behind` : '', o.counts.none ? `${o.counts.none} not reporting yet` : ''].filter(Boolean).join(' · ');
   return page(v, {
     title: 'Company overview', navTab: 'overview', wide: true, bare: true,
     body: html`${reportsTheme()}<div class="rx">
-      <div class="rx-top"><span class="rx-period">${monthName(o.month, true)} to date · working day ${o.elapsed} of ${o.workdays}</span>
-        <a class="rx-btn rx-quiet" href="/reports?view=list">All reports</a>${when(d.canSet, () => html`<a class="rx-btn rx-quiet" href="/targets">Targets</a>`)}<a class="rx-btn rx-quiet" href="/overview?view=wall">Wall display</a></div>
+      <div class="rx-top"><form class="rx-period rx-pick" method="get" action="/overview"><label>Period <select name="month" onchange="this.form.submit()" aria-label="Month">${(d.months || [o.month]).map((m, i) => html`<option value="${i === 0 ? '' : m}" ${when(m === o.month, 'selected')}>${monthName(m, true)}${i === 0 ? ' to date' : ''}</option>`)}</select></label>${when(!!o.compare, () => html`<input type="hidden" name="compare" value="1">`)}<span>${o.past ? 'Finished month' : `Working day ${o.elapsed} of ${o.workdays}`}</span></form>
+        <a class="rx-btn ${o.compare ? 'rx-fill' : 'rx-quiet'}" href="/overview?${o.past ? `month=${o.month}&` : ''}${o.compare ? '' : 'compare=1'}" aria-pressed="${o.compare ? 'true' : 'false'}">${o.compare ? `Comparing with ${monthName(o.compare, true)}` : 'Compare with the month before'}</a>
+        <details class="rx-views"><summary class="rx-btn rx-quiet">Saved views${d.views?.length ? ` (${d.views.length})` : ''}</summary><div class="rx-views-list">${(d.views || []).map((x) => html`<a href="${x.href}">${x.name}</a>`)}<button type="button" class="rx-views-add" data-modal="/reports/views/new?href=${encodeURIComponent(`/overview?${o.past ? `month=${o.month}&` : ''}${o.compare ? 'compare=1' : ''}`.replace(/[?&]$/, ''))}">Save this view</button>${when(d.views?.length, () => html`<a href="/reports?view=list#saved">Manage</a>`)}</div></details><a class="rx-btn rx-quiet" href="/reports?view=list">All reports</a>${when(d.canSet, () => html`<a class="rx-btn rx-quiet" href="/targets">Targets</a>`)}<a class="rx-btn rx-quiet" href="/overview?view=wall">Wall display</a></div>
       <p class="rx-eyebrow">Good ${hr < 12 ? 'morning' : hr < 17 ? 'afternoon' : 'evening'}, ${first}</p><h1>Company overview</h1>
       <div class="rx-hero">${ring(o.lines.length ? (o.counts.good / o.lines.length) * 100 : 0, `${o.counts.good} of ${o.lines.length}`, 'departments on track')}
         <div><p class="rx-delta">${measured} of ${o.lines.length} departments reporting</p><p class="rx-lede">${rest || 'Every department is on track'}</p>
@@ -85,14 +87,14 @@ export function overviewPage(v: View, d: OverviewPageData): Raw {
       <div class="rx-two rx-gap">
         <section class="rx-card"><div class="rx-head"><h2>What changed since last week</h2><span class="rx-mut">Largest moves first</span></div>
           ${o.changes.length ? html`<table class="rx-t"><tr><th>Change</th><th>Department</th><th>Last week</th><th>This week</th></tr>${o.changes.map((c) => html`<tr><td><b>${c.title}</b></td><td><a href="/reports/dept/${c.code}" data-rx-pop>${c.dept}</a></td><td class="rx-num">${c.before}</td><td class="rx-num">${c.after} <span class="rx-s-${c.good ? 'good' : 'crit'}" aria-label="${c.up ? 'up' : 'down'}, ${c.good ? 'better' : 'worse'}">${c.up ? '↑' : '↓'}</span></td></tr>`)}</table>`
-            : html`<p class="rx-empty">Nothing has two weeks of figures to compare yet.</p>`}</section>
+            : html`<p class="rx-empty">${o.past ? 'Week-by-week changes are shown for the current month only.' : 'Nothing has two weeks of figures to compare yet.'}</p>`}</section>
         <div class="rx-stack">
           <section class="rx-card"><div class="rx-head"><h2>Needs attention</h2>${when(o.quiet, () => html`<span class="rx-mut">${o.quiet} ${o.quiet === 1 ? 'team has' : 'teams have'} nothing to flag</span>`)}</div>
-            ${o.attention.length ? html`${o.attention.slice(0, 5).map(alertRow)}${when(o.attention.length > 5, () => html`<details class="rx-more"><summary>See all ${o.attention.length}</summary>${o.attention.slice(5).map(alertRow)}</details>`)}` : html`<p class="rx-empty">Nothing needs attention right now.</p>`}</section>
+            ${o.attention.length ? html`${o.attention.slice(0, 5).map(alertRow)}${when(o.attention.length > 5, () => html`<details class="rx-more"><summary>See all ${o.attention.length}</summary>${o.attention.slice(5).map(alertRow)}</details>`)}` : html`<p class="rx-empty">${o.past ? 'Alerts are live, so they are shown for the current month only.' : 'Nothing needs attention right now.'}</p>`}</section>
           ${when(d.approvals.length, () => html`<section class="rx-card"><div class="rx-head"><h2>Waiting for your approval</h2><a class="rx-mut" href="/approvals">See all ${d.approvals.length}</a></div>
             ${d.approvals.slice(0, 3).map((a) => html`<div class="rx-alert"><span class="rx-glyph rx-warn" aria-hidden="true">!</span><div><b>${a.title}</b></div><a class="rx-btn" href="/approvals">Open</a></div>`)}</section>`)}
         </div></div>
-      <div class="rx-foot"><span>Figures as of ${dayLabel(o.day)}, worked out when the page opens</span><span>Each figure’s meaning is shown under it</span></div>
+      <div class="rx-foot"><span>${o.past ? `Figures for the whole of ${monthName(o.month, true)}` : `Figures as of ${dayLabel(o.day)}, worked out when the page opens`}</span><a href="/reports/dictionary">What each measure means</a></div>
       <dialog class="rx-pop" id="rx-pop" aria-label="Department report"><div class="rx-pop-body" id="rx-pop-body"></div></dialog>
     </div>`
   });
