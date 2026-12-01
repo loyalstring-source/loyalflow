@@ -47,6 +47,7 @@ import * as assess from './routes/assess.ts';
 import * as hireExtra from './routes/hire-extra.ts';
 import * as hirePlus from './routes/hire-plus.ts';
 import * as presales from './routes/presales.ts';
+import { sharedTravelApprovals } from './modules/money/service.ts';
 import * as geoRoutes from './routes/geo.ts';
 import { loadPinFile, fillStates, fillFromPins } from './modules/geo/service.ts';
 import * as attendanceRoutes from './routes/attendance.ts';
@@ -90,7 +91,7 @@ export function buildView(app: App, user: Employee, csrf: string, path: string):
   const scope = scopeFor(app.db, user);
   return {
     app, user, csrf, lang: user.lang === 'hi' ? 'hi' : 'en', path, unread: unreadCount(app.db, user.id),
-    approvalsPending: app.db.get<{ n: number }>("SELECT count(*) AS n FROM tasks WHERE kind = 'approval' AND status = 'open' AND assignee_id = ?", [user.id])?.n || 0,
+    approvalsPending: (app.db.get<{ n: number }>("SELECT count(*) AS n FROM tasks WHERE kind = 'approval' AND status = 'open' AND assignee_id = ?", [user.id])?.n || 0) + sharedTravelApprovals(app, user).length,
     deptCode: dept?.code || '', isManager: scope.level !== 'self'
   };
 }

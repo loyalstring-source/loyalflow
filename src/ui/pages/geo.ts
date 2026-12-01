@@ -6,7 +6,8 @@ import { fmtDate, fmtTime, localDateString } from '../../lib/time.ts';
 import type { Employee } from '../../modules/people/model.ts';
 import type { Customer } from '../../modules/sales/service.ts';
 import type { Hotspots, PlaceCount, GeoStatus, Trail, DaySummary, NearResult, NearItem } from '../../modules/geo/service.ts';
-import { STATES } from '../../modules/geo/india.ts';
+import { MODES, type Trip, type Whereabouts } from '../../modules/geo/trips.ts';
+import { STATES, onMap } from '../../modules/geo/india.ts';
 import { SHAPES, MAP_W, MAP_H } from '../../modules/geo/india-shapes.ts';
 
 const LEAFLET = raw('<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"><script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" defer></script>');
@@ -52,15 +53,78 @@ export function hotspotPage(v: View, d: HotspotData): Raw {
 
 // ---------- where field staff were ----------
 const SRC: Record<string, [string, 'good' | 'accent' | 'ink' | 'violet']> = { checkin: ['Checked in', 'good'], checkout: ['Checked out', 'ink'], visit: ['Visit', 'accent'], deal_visit: ['Visit on a deal', 'accent'], auto: ['On the move', 'ink'] };
-export function trackTeamPage(v: View, d: { day: string; rows: { e: Employee; at: string | null; place: string; points: number; km: number; visits: number }[]; codes: string[]; depts: { code: string; name: string }[]; canSet: boolean }): Raw {
-  const today = localDateString(new Date());
-  return page(v, { title: 'Field team: where they were', navTab: 'track', wide: true, subtitle: 'Positions are recorded at check-in, at each visit, at check-out, and every few minutes while LoyalFlow is open on the phone during working hours.',
-    actions: html`<form method="get" action="/track" class="row" style="gap:8px"><input class="input" type="date" name="day" value="${d.day}" max="${today}" onchange="this.form.submit()" aria-label="Day"></form>`,
-    body: html`<section class="card">${d.rows.length ? html`<div class="table-wrap"><table><thead><tr><th>Person</th><th>Last seen</th><th>Where</th><th class="num">Visits</th><th class="num">Distance</th><th class="num">Positions</th><th></th></tr></thead><tbody>
-      ${d.rows.map((r) => html`<tr><td><a class="row" style="gap:8px;color:inherit" href="/track/${r.e.id}?day=${d.day}">${avatar(r.e.full_name, r.e.id)}<span><b>${r.e.full_name}</b><br><span class="xs muted">${r.e.designation}</span></span></a></td><td>${r.at ? fmtTime(r.at) : html`<span class="muted">No position ${d.day === today ? 'yet today' : 'that day'}</span>`}</td><td>${r.place || '—'}</td><td class="num">${r.visits}</td><td class="num">${r.points > 1 ? `${r.km} km` : '—'}</td><td class="num">${r.points}</td><td><a class="btn btn-sm" href="/track/${r.e.id}?day=${d.day}">Open the day</a></td></tr>`)}</tbody></table></div>` : empty('Nobody in the tracked teams reports to you.', '🧭')}</section>
-      ${when(d.canSet, () => html`<section class="card"><h2>Which teams are tracked</h2><p class="small muted" style="margin:6px 0 10px">Only between check-in and check-out. Each person is shown a notice first and can see their own trail. Executives are never tracked. Take written consent through HR before switching a team on.</p>
-        <form data-post="/track/teams"><div class="lead-items">${d.depts.map((x) => html`<label><input type="checkbox" name="codes[]" value="${x.code}" ${when(d.codes.includes(x.code), 'checked')}> <span><b>${x.name}</b></span></label>`)}</div><div class="row" style="margin-top:10px">${button('Save', { type: 'submit' })}</div></form></section>`)}` });
+const dm = (d: string): string => new Date(`${d}T06:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
+const span = (a: string, b: string): string => (a === b ? dm(a) : `${dm(a)} to ${dm(b)}`);
+/** The outline of India with people on it: a filled dot where someone was seen, a ring where someone plans to be. */
+function peopleMap(rows: Whereabouts[]): Raw {
+  interface Mark { x: number; y: number; seen: string[]; plan: string[] } const marks: Mark[] = [];
+  const put = (x: number, y: number, name: string, kind: 'seen' | 'plan'): void => { let m = marks.find((k) => Math.hypot(k.x - x, k.y - y) < 13); if (!m) { m = { x, y, seen: [], plan: [] }; marks.push(m); } m[kind].push(name.split(' ')[0]); };
+  for (const r of rows) {
+    if (r.seen) { const p = onMap(r.seen.lat, r.seen.lng); put(p.x, p.y, r.e.full_name, 'seen'); }
+    if (r.plan) { const p = r.plan.lat !== null && r.plan.lng !== null ? onMap(r.plan.lat, r.plan.lng) : SHAPES[r.plan.state] ? { x: SHAPES[r.plan.state].x, y: SHAPES[r.plan.state].y } : null; if (p && !(r.seen && Math.hypot(onMap(r.seen.lat, r.seen.lng).x - p.x, onMap(r.seen.lat, r.seen.lng).y - p.y) < 13)) put(p.x, p.y, r.e.full_name, 'plan'); }
+  }
+  const label = (m: Mark): string => { const n = [...m.seen, ...m.plan.filter((x) => !m.seen.includes(x))]; return n.length <= 2 ? n.join(', ') : `${n[0]} +${n.length - 1}`; };
+  return html`<div class="hot-wrap"><svg class="hot-map" viewBox="0 0 ${MAP_W} ${MAP_H}" role="img" aria-label="Map of India showing where each person is. The same information is in the table.">
+    ${STATES.map((s) => (SHAPES[s.name] ? html`<path d="${SHAPES[s.name].d}" class="who-state"></path>` : html``))}
+    ${marks.map((m) => html`<g><title>${[m.seen.length ? `Seen here: ${m.seen.join(', ')}` : '', m.plan.length ? `Planned here: ${m.plan.join(', ')}` : ''].filter(Boolean).join('. ')}</title>
+      ${m.seen.length ? html`<circle cx="${m.x}" cy="${m.y}" r="${m.seen.length > 1 ? 9 : 7}" class="who-seen"></circle>${when(m.seen.length > 1, () => html`<text x="${m.x}" y="${m.y + 3.5}" text-anchor="middle" class="who-n">${m.seen.length}</text>`)}` : html`<circle cx="${m.x}" cy="${m.y}" r="7" class="who-plan"></circle>`}
+      ${when(m.seen.length && m.plan.some((x) => !m.seen.includes(x)), () => html`<circle cx="${m.x}" cy="${m.y}" r="12" class="who-plan"></circle>`)}
+      <text x="${m.x + 13}" y="${m.y + 4}" class="who-name">${label(m)}</text></g>`)}
+  </svg></div>
+  <p class="xs muted" style="margin-top:6px"><span class="who-key who-key-seen"></span> last seen there &nbsp; <span class="who-key who-key-plan"></span> planned to be there</p>`;
 }
+export function trackTeamPage(v: View, d: { day: string; today: string; rows: Whereabouts[]; upcoming: Trip[]; codes: string[]; depts: { code: string; name: string }[]; canSet: boolean }): Raw {
+  const future = d.day > d.today; const seen = d.rows.filter((r) => r.seen).length; const planned = d.rows.filter((r) => r.plan).length;
+  const shift = (n: number): string => localDateString(new Date(new Date(`${d.day}T06:00:00Z`).getTime() + n * 86_400_000));
+  return page(v, { title: future ? 'Field team: where they plan to be' : 'Field team: where they are', navTab: 'track', wide: true,
+    subtitle: future ? `${fmtDate(d.day)} · ${planned} ${planned === 1 ? 'person has' : 'people have'} a travel plan for this day.` : `${d.day === d.today ? 'Today' : fmtDate(d.day)} · ${seen} of ${d.rows.length} seen${planned ? ` · ${planned} with a travel plan` : ''}. Positions come from check-in, visits, check-out, and LoyalFlow being open on the phone during working hours.`,
+    actions: html`${button('Travel plans', { href: '/trips' })}<form method="get" action="/track" class="row" style="gap:6px;flex-wrap:nowrap"><a class="btn" href="/track?day=${shift(-1)}" aria-label="Day before">‹</a><input class="input" type="date" name="day" value="${d.day}" onchange="this.form.submit()" aria-label="Day" style="width:150px"><a class="btn" href="/track?day=${shift(1)}" aria-label="Day after">›</a>${when(d.day !== d.today, () => html`<a class="btn" href="/track">Today</a>`)}</form>`,
+    body: html`<div class="cols"><div class="col-main">
+      <section class="card"><div class="card-head"><h2>${future ? 'Planned for' : 'On'} ${d.day === d.today ? 'today' : fmtDate(d.day)}</h2></div>${d.rows.some((r) => r.seen || r.plan) ? peopleMap(d.rows) : html`<p class="small muted" style="margin-top:10px">${future ? 'Nobody has entered a travel plan for this day.' : 'No position has been recorded and no travel is planned for this day.'}</p>`}</section>
+      <section class="card">${d.rows.length ? html`<div class="table-wrap"><table><thead><tr><th>Person</th>${when(!future, () => html`<th>Last seen</th><th>Where</th><th class="num">Visits</th><th class="num">Distance</th>`)}<th>Travel plan for the day</th><th></th></tr></thead><tbody>
+        ${d.rows.map((r) => html`<tr><td><a class="row" style="gap:8px;color:inherit" href="/track/${r.e.id}?day=${d.day <= d.today ? d.day : d.today}">${avatar(r.e.full_name, r.e.id)}<span><b>${r.e.full_name}</b><br><span class="xs muted">${r.e.designation}</span></span></a></td>
+          ${when(!future, () => html`<td>${r.seen ? fmtTime(r.seen.at) : html`<span class="muted">Not seen</span>`}</td><td>${r.seen?.place || '—'}</td><td class="num">${r.seen?.visits ?? 0}</td><td class="num">${r.seen && r.seen.points > 1 ? `${r.seen.km} km` : '—'}</td>`)}
+          <td>${r.plan ? html`<b>${r.plan.city}</b>${r.plan.state ? `, ${r.plan.state}` : ''}<br><span class="xs muted">${r.plan.purpose}</span>` : html`<span class="muted">None</span>`}</td><td>${when(!future, () => html`<a class="btn btn-sm" href="/track/${r.e.id}?day=${d.day}">Open the day</a>`)}</td></tr>`)}</tbody></table></div>` : empty('Nobody in the tracked teams reports to you.', '🧭')}</section>
+    </div><div class="col-side">
+      <section class="card"><div class="card-head"><h2>Travel in the next 14 days</h2><a class="small" href="/trips">All plans</a></div>${d.upcoming.length ? html`<ul class="list" style="margin-top:6px">${d.upcoming.map((t) => html`<li><a href="/track?day=${t.from_date > d.today ? t.from_date : d.today}" style="flex:1;min-width:0;color:inherit"><b style="font-size:13px">${t.name}</b> <span class="xs muted">${span(t.from_date, t.to_date)}</span><br><span class="small">${t.stops.map((s) => s.city).join(' → ')}</span><br><span class="xs muted">${t.purpose}</span></a></li>`)}</ul>` : html`<p class="small muted" style="margin-top:8px">No travel plans for the next two weeks.</p>`}</section>
+      ${when(d.canSet, () => html`<section class="card"><h2>Which teams are tracked</h2><p class="small muted" style="margin:6px 0 10px">Only between check-in and check-out. Each person is shown a notice first and can see their own trail. Executives are never tracked. Take written consent through HR before switching a team on.</p>
+        <form data-post="/track/teams"><div class="lead-items" style="grid-template-columns:1fr">${d.depts.map((x) => html`<label><input type="checkbox" name="codes[]" value="${x.code}" ${when(d.codes.includes(x.code), 'checked')}> <span><b>${x.name}</b></span></label>`)}</div><div class="row" style="margin-top:10px">${button('Save', { type: 'submit' })}</div></form></section>`)}
+    </div></div>` });
+}
+
+// ---------- travel plans ----------
+const moneyLine = (m: Trip['money'][number]): Raw => html`<a href="/money/${m.id}">${m.kind === 'advance' ? 'Advance' : m.kind === 'settlement' ? 'Bills' : 'Claim'} ₹${Math.round(m.amount).toLocaleString('en-IN')}</a> <span class="xs muted">${m.status === 'pending' ? (m.verify_status === 'waiting' ? 'waiting to be verified' : 'with the COO or CEO') : m.status}</span>`;
+function tripCard(t: Trip, today: string, o: { own: boolean }): Raw {
+  const over = t.to_date < today, on = t.from_date <= today && t.to_date >= today;
+  return html`<li class="trip ${t.status === 'cancelled' ? 'trip-off' : ''}"><div style="flex:1;min-width:0">
+    <div class="row" style="gap:8px;flex-wrap:wrap"><b>${t.stops.map((s) => s.city).join(' → ')}</b>${t.status === 'cancelled' ? pill('Cancelled', 'ink') : on ? pill('Travelling now', 'good') : over ? pill('Over', 'ink') : pill(`Starts ${dm(t.from_date)}`, 'accent')}</div>
+    <div class="small" style="margin-top:2px">${when(!o.own, () => html`<b>${t.name}</b> · `)}${span(t.from_date, t.to_date)}${t.mode ? ` · ${t.mode}` : ''}${t.est_cost ? ` · likely cost ₹${Math.round(t.est_cost).toLocaleString('en-IN')}` : ''}</div>
+    <div class="small muted">${t.purpose}${t.meeting ? ` · Meeting: ${t.meeting}` : ''}</div>
+    ${when(t.stops.length > 1, () => html`<div class="xs muted" style="margin-top:2px">${t.stops.map((s) => `${s.city} ${span(s.from_date, s.to_date)}`).join(' · ')}</div>`)}
+    ${when(t.status === 'cancelled' && t.cancel_reason, () => html`<div class="xs muted">Reason: ${t.cancel_reason}</div>`)}
+    ${when(t.money.length, () => html`<div class="small" style="margin-top:4px">${t.money.map((m, i) => html`${i ? ' · ' : ''}${moneyLine(m)}`)}</div>`)}</div>
+    ${when(t.status === 'planned' && !over, () => html`<div class="row" style="gap:6px;flex-wrap:wrap">${when(o.own, () => button('Ask for an advance', { modal: `/money/new?kind=advance&trip=${t.id}`, size: 'sm' }))}${button('Cancel', { post: `/trips/${t.id}/cancel`, size: 'sm', kind: 'ghost', prompt: 'Why is this trip cancelled?', promptKey: 'reason' })}</div>`)}
+    ${when(o.own && t.status === 'planned' && over, () => button('Claim the expenses', { modal: `/money/new?trip=${t.id}`, size: 'sm' }))}</li>`;
+}
+export function tripsPage(v: View, d: { mine: Trip[]; team: Trip[]; canPlan: boolean; today: string }): Raw {
+  return page(v, { title: 'Travel plans', navTab: 'trips', subtitle: 'Enter a trip before you go: the days, the places and the purpose. Your manager sees it straight away, and an advance can be asked for from the plan.',
+    actions: html`${when(d.team.length || !d.canPlan, () => button('Field team map', { href: '/track' }))}${when(d.canPlan, () => button('Plan a trip', { modal: '/trips/new', kind: 'primary', icon: 'plus' }))}`,
+    body: html`${when(d.canPlan, () => html`<section class="card"><h2>My plans</h2>${d.mine.length ? html`<ul class="list trips">${d.mine.map((t) => tripCard(t, d.today, { own: true }))}</ul>` : html`<p class="small muted" style="margin-top:8px">You have no travel plans. Press “Plan a trip” before your next journey.</p>`}</section>`)}
+      ${when(d.team.length || !d.canPlan, () => html`<section class="card"><div class="card-head"><h2>My team, next 60 days</h2><b class="num">${d.team.length}</b></div>${d.team.length ? html`<ul class="list trips">${d.team.map((t) => tripCard(t, d.today, { own: false }))}</ul>` : html`<p class="small muted" style="margin-top:8px">Nobody in your team has a trip planned.</p>`}</section>`)}
+      <p class="xs muted">Travel and fuel money is checked by the verifier first and then approved by the COO or the CEO.</p>` });
+}
+export function tripModal(today: string, cities: string[]): Raw {
+  return modal({ title: 'Plan a trip', body: html`<form class="form" data-ajax action="/trips">
+    <div class="grid grid-2">${field('First day', html`<input class="input" type="date" name="from" min="${today}" required>`)}${field('Last day', html`<input class="input" type="date" name="to" min="${today}" required>`)}</div>
+    ${field('Purpose', input('purpose', { required: true, placeholder: 'Demos for three jewellers and a follow-up visit' }))}
+    <datalist id="trip-cities">${cities.map((c) => html`<option value="${c}"></option>`)}</datalist>
+    <p class="small" style="margin:4px 0 0"><b>Places, in the order you will visit them</b> <span class="muted">(leave the dates empty if you are there for the whole trip)</span></p>
+    ${[0, 1, 2, 3].map((i) => html`<div class="trip-stop"><input class="input" name="city_${i}" list="trip-cities" placeholder="${i === 0 ? 'City or town' : 'Next place (optional)'}" ${when(i === 0, 'required')} autocomplete="off" aria-label="Place ${i + 1}"><input class="input" type="date" name="from_${i}" min="${today}" aria-label="From, place ${i + 1}"><input class="input" type="date" name="to_${i}" min="${today}" aria-label="To, place ${i + 1}"></div>`)}
+    ${field('Who you will meet', input('meeting', { placeholder: 'Customers, leads or shops' }))}
+    <div class="grid grid-2">${field('How you will travel', select('mode', MODES.map((m) => ({ value: m, label: m })), { blank: 'Not decided' }))}${field('Likely cost (₹)', input('estCost', { type: 'number', min: 0, step: 100, placeholder: 'If you know it' }))}</div>
+    <div class="row" style="justify-content:flex-end">${button('Save the plan', { type: 'submit', kind: 'primary' })}</div></form>` });
+}
+
 export function trailPage(v: View, d: { e: Employee; trail: Trail; days: DaySummary[]; month: string; self: boolean; tracked: boolean }): Raw {
   const t = d.trail; const today = localDateString(new Date()); const pts = t.points.map((p) => ({ lat: p.lat, lng: p.lng, t: fmtTime(p.at), s: (SRC[p.source] || [p.source])[0], n: p.near || p.place || '', stop: p.source !== 'auto' }));
   const [y, m] = d.month.split('-').map(Number); const prev = m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`; const next = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;

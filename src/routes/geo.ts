@@ -10,7 +10,8 @@ import { canRun, canWork, callers } from '../modules/presales/service.ts';
 import { getCustomer } from '../modules/sales/service.ts';
 import { atLeast } from '../lib/roles.ts';
 import { audit } from '../lib/audit.ts';
-import { hotspotPage, trackTeamPage, trailPage, nearPage, nearList, customerPlaceModal } from '../ui/pages/geo.ts';
+import { hotspotPage, trackTeamPage, trailPage, nearPage, nearList, customerPlaceModal, tripsPage, tripModal } from '../ui/pages/geo.ts';
+import * as trips from '../modules/geo/trips.ts';
 import { done, fail, view, user, str, num } from './helpers.ts';
 
 export function register(r: Router<Employee>, app: App): void {
@@ -39,9 +40,19 @@ export function register(r: Router<Employee>, app: App): void {
   r.get('/track', (ctx) => {
     const v = view(ctx); const people = geo.watchable(app, v.user); const self = geo.isTracked(app, v.user);
     if (!people.filter((p) => p.id !== v.user.id).length) { if (self) return { status: 303, headers: { location: `/track/${v.user.id}` }, body: '' }; throw new HttpError(403, 'This page is for the managers of field staff.'); }
-    const d = day(ctx.query.get('day')) || localDateString(new Date());
-    return htmlResponse(trackTeamPage(v, { day: d, rows: geo.lastSeen(app, v.user, d), codes: geo.trackedCodes(app), depts: app.db.all<{ code: string; name: string }>("SELECT code, name FROM departments WHERE code <> 'LEAD' ORDER BY name"), canSet: isExecutive(v.user) }));
+    const today = localDateString(new Date()); const d = day(ctx.query.get('day')) || today; const until = localDateString(new Date(Date.now() + 14 * 86_400_000));
+    return htmlResponse(trackTeamPage(v, { day: d, today, rows: trips.whereabouts(app, v.user, d), upcoming: trips.tripsBetween(app, v.user, today, until), codes: geo.trackedCodes(app), depts: app.db.all<{ code: string; name: string }>("SELECT code, name FROM departments WHERE code <> 'LEAD' ORDER BY name"), canSet: isExecutive(v.user) }));
   });
+  // ----- travel plans -----
+  r.get('/trips', (ctx) => { const v = view(ctx); const team = geo.watchable(app, v.user).some((p) => p.id !== v.user.id); if (!trips.canPlan(app, v.user) && !team) throw new HttpError(403, 'Travel plans are for the sales and support teams and their managers.');
+    const today = localDateString(new Date()); return htmlResponse(tripsPage(v, { mine: trips.myTrips(app, v.user.id), team: team ? trips.tripsBetween(app, v.user, today, localDateString(new Date(Date.now() + 60 * 86_400_000))).filter((t) => t.employee_id !== v.user.id) : [], canPlan: trips.canPlan(app, v.user), today })); });
+  r.get('/trips/new', (ctx) => { const u = user(ctx); if (!trips.canPlan(app, u)) throw new HttpError(403, 'Travel plans are for the sales and support teams.'); return htmlResponse(tripModal(localDateString(new Date()), app.db.all<{ city: string }>("SELECT city FROM leads WHERE city <> '' GROUP BY city UNION SELECT city FROM customers WHERE city <> '' GROUP BY city ORDER BY 1 LIMIT 300").map((c) => c.city))); });
+  r.post('/trips', async (ctx) => guard(ctx, async () => {
+    const b = await ctx.body(); const stops = []; for (let i = 0; i < 6; i++) stops.push({ city: str(b, `city_${i}`), from: str(b, `from_${i}`), to: str(b, `to_${i}`) });
+    const t = trips.addTrip(app, user(ctx), { from: str(b, 'from'), to: str(b, 'to'), purpose: str(b, 'purpose'), meeting: str(b, 'meeting'), mode: str(b, 'mode'), estCost: num(b, 'estCost'), stops });
+    return done(ctx, { redirect: '/trips', toast: { title: 'Travel plan saved', body: `${t.stops.map((x) => x.city).join(', ')}. Your manager has been told.`, kind: 'success' } });
+  }));
+  r.post('/trips/:id/cancel', async (ctx) => guard(ctx, async () => { const b = await ctx.body(); trips.cancelTrip(app, user(ctx), ctx.params.id, str(b, 'reason') || str(b, 'note')); return done(ctx, { reload: true, toast: { title: 'Trip cancelled', kind: 'info' } }); }));
   r.get('/track/:id', (ctx) => {
     const v = view(ctx); const e = getEmployee(app.db, ctx.params.id); if (!e) throw new HttpError(404, 'That person is not on record.');
     if (!geo.canWatch(app, v.user, e)) throw new HttpError(403, 'You can see your own trail and that of the people who report to you.');

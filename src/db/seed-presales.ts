@@ -3,6 +3,7 @@ import type { App } from '../app.ts';
 import { getEmployee, type Employee } from '../modules/people/model.ts';
 import { localDateString, addDays } from '../lib/time.ts';
 import * as ps from '../modules/presales/service.ts';
+import { addTrip } from '../modules/geo/trips.ts';
 
 export function seedDemoLeads(app: App, now = new Date()): void {
   const { db } = app; if (db.get('SELECT 1 AS x FROM leads LIMIT 1')) return;
@@ -40,4 +41,11 @@ export function seedDemoLeads(app: App, now = new Date()): void {
   const today = localDateString(now); const base = new Date(`${today}T04:05:00Z`).getTime();   // 9:35 in the morning
   const ROUTE: [number, number, number, string][] = [[0, 18.5204, 73.8567, 'checkin'], [22, 18.5308, 73.8475, 'auto'], [41, 18.5362, 73.8300, 'auto'], [58, 18.5590, 73.8070, 'visit'], [95, 18.5679, 73.7797, 'auto'], [118, 18.5913, 73.7389, 'visit'], [170, 18.5529, 73.7800, 'auto'], [205, 18.5074, 73.8077, 'auto'], [240, 18.4966, 73.8554, 'visit']];
   for (const [min, lat, lng, src] of ROUTE) { const at = new Date(base + min * 60000); if (at.getTime() > now.getTime() && src !== 'checkin') continue; db.run('INSERT INTO location_pings (employee_id, at, day, lat, lng, accuracy, source) VALUES (?, ?, ?, ?, ?, 18, ?)', [bdm.id, at.toISOString(), today, lat, lng, src]); }
+  // Two travel plans, so the map of where people plan to be has something on it.
+  try {
+    const d = (n: number): string => localDateString(addDays(now, n)); const others = db.all<Employee>("SELECT e.* FROM employees e JOIN departments d ON d.id = e.department_id WHERE d.code = 'SAL' AND e.status = 'active' AND e.functional_role = 'ic' ORDER BY e.id LIMIT 3");
+    addTrip(app, bdm, { from: d(2), to: d(4), purpose: 'Demos for three jewellers and one follow-up', meeting: 'Ambika Gold House, Kalyan Gems', mode: 'Train', estCost: 9500, stops: [{ city: 'Surat', from: d(2), to: d(3) }, { city: 'Ahmedabad', from: d(4), to: d(4) }] });
+    if (others[1]) addTrip(app, others[1], { from: d(0), to: d(1), purpose: 'Installation visit and two new shops', mode: 'Own vehicle', stops: [{ city: 'Nashik' }] });
+    if (others[2]) addTrip(app, others[2], { from: d(5), to: d(7), purpose: 'Exhibition follow-ups', mode: 'Flight', estCost: 22000, stops: [{ city: 'Hyderabad', from: d(5), to: d(6) }, { city: 'Coimbatore', from: d(7), to: d(7) }] });
+  } catch (e) { console.error(`sample trips skipped: ${(e as Error).message}`); }
 }

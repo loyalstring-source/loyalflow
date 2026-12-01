@@ -11,7 +11,8 @@ import { HttpError } from '../../lib/http.ts';
 import { audit } from '../../lib/audit.ts';
 import { scopeFor } from '../../lib/scope.ts';
 import { localDateString } from '../../lib/time.ts';
-import { requestApproval } from '../tasks/service.ts';
+import { requestApproval, createTask, type Task } from '../tasks/service.ts';
+import { getSetting } from '../../lib/settings.ts';
 
 export type Kind = 'reimbursement' | 'advance' | 'settlement' | 'vendor' | 'petty';
 export const KIND_LABEL: Record<Kind, string> = { reimbursement: 'Reimbursement', advance: 'Advance', settlement: 'Advance settlement', vendor: 'Vendor bill', petty: 'Petty cash' };
@@ -23,12 +24,13 @@ export const ENTRY_LABEL: Record<EntryType, string> = { claim_approved: 'Expense
 export interface Claim {
   id: string; employee_id: string; employee_name: string; team: string; department_id: string; kind: Kind; category: string; amount: number; description: string;
   status: string; task_id: string | null; created_at: string; expense_date: string | null; advance_id: string | null;
-  paid_at: string | null; paid_by: string | null; paid_by_name: string | null; pay_mode: string; pay_ref: string; settled_at: string | null; vendor_name: string; vendor_gstin: string; bill_no: string; gst_amount: number | null; over_limit: number | null; cost_team: string | null; docs: number; bills: number; approver_name: string | null; decided_at: string | null;
+  paid_at: string | null; paid_by: string | null; verify_status?: string; verified_by?: string | null; verified_at?: string | null; verify_note?: string; trip_id?: string | null; verifier_name?: string | null;
+  paid_by_name: string | null; pay_mode: string; pay_ref: string; settled_at: string | null; vendor_name: string; vendor_gstin: string; bill_no: string; gst_amount: number | null; over_limit: number | null; cost_team: string | null; docs: number; bills: number; approver_name: string | null; decided_at: string | null;
 }
 export interface Doc { id: number; expense_id: string; kind: string; file_name: string; size: number; uploaded_by: string | null; uploaded_by_name: string | null; uploaded_at: string }
 export interface Entry { id: number; party: Party; employee_id: string; employee_name: string; team: string; expense_id: string | null; entry_date: string; type: EntryType; debit: number; credit: number; mode: string; ref: string; note: string; category: string | null; created_by_name: string | null; balance?: number }
 
-const SELECT = `SELECT x.*, e.full_name AS employee_name, d.name AS team, e.department_id, (SELECT name FROM departments WHERE id = x.department_id) AS cost_team, pb.full_name AS paid_by_name, ap.full_name AS approver_name, t.decided_at,
+const SELECT = `SELECT x.*, (SELECT full_name FROM employees WHERE id = x.verified_by) AS verifier_name, e.full_name AS employee_name, d.name AS team, e.department_id, (SELECT name FROM departments WHERE id = x.department_id) AS cost_team, pb.full_name AS paid_by_name, ap.full_name AS approver_name, t.decided_at,
   (SELECT COUNT(*) FROM expense_docs dd WHERE dd.expense_id = x.id) AS docs, (SELECT COUNT(*) FROM expense_docs dd WHERE dd.expense_id = x.id AND dd.kind = 'bill') AS bills
   FROM expenses x JOIN employees e ON e.id = x.employee_id JOIN departments d ON d.id = e.department_id LEFT JOIN employees pb ON pb.id = x.paid_by LEFT JOIN tasks t ON t.id = x.task_id LEFT JOIN employees ap ON ap.id = COALESCE(t.decided_by, t.assignee_id)`;
 const inr = (n: number): string => '₹' + Math.round(n).toLocaleString('en-IN');
@@ -138,7 +140,7 @@ export function openAdvances(app: App, employeeId?: string): (Claim & { state: A
 }
 
 // ---------- claiming ----------
-export interface NewClaim { kind?: string; category?: string; amount?: number | null; description?: string; expenseDate?: string; advanceId?: string; dealId?: string; km?: number | null; doc?: string; docName?: string; vendorName?: string; vendorGstin?: string; billNo?: string; gstAmount?: number | null; departmentId?: string }
+export interface NewClaim { tripId?: string; kind?: string; category?: string; amount?: number | null; description?: string; expenseDate?: string; advanceId?: string; dealId?: string; km?: number | null; doc?: string; docName?: string; vendorName?: string; vendorGstin?: string; billNo?: string; gstAmount?: number | null; departmentId?: string }
 const GSTIN = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9A-Z]Z[0-9A-Z]$/;
 /** The supplier and tax on a bill, checked. GST can be claimed back only when the supplier's GSTIN is on record. */
 function billDetails(input: NewClaim, amount: number): { vendor: string; gstin: string; billNo: string; gst: number | null } {
@@ -170,7 +172,11 @@ export function submitClaim(app: App, requester: Employee, input: NewClaim): Cla
   app.db.transaction(() => {
     app.db.run('INSERT INTO expenses (id, employee_id, category, amount, description, status, created_at, kind, expense_date, advance_id, deal_id, km, vendor_name, vendor_gstin, bill_no, gst_amount, over_limit) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [id, requester.id, category, round2(amount), description, 'pending', new Date().toISOString(), kind, date, advanceId, input.dealId || null, input.km ?? null, bill.vendor, bill.gstin, bill.billNo, bill.gst, over]);
-    const task = requestApproval(app, requester, 'expense', amount, over != null ? `${title} (above the ${inr(over)} limit for ${category})` : title, description, { expenseId: id }, `/money/${id}`);
+    const full = over != null ? `${title} (above the ${inr(over)} limit for ${category})` : title;
+    const tripId = input.tripId && app.db.get('SELECT 1 AS x FROM trips WHERE id = ? AND employee_id = ?', [input.tripId, requester.id]) ? input.tripId : null;
+    if (tripId) app.db.run('UPDATE expenses SET trip_id = ? WHERE id = ?', [tripId, id]);
+    // Travel money goes to the verifier first and then to the COO or CEO; everything else follows the usual approval rules.
+    const task = isTravel(category, tripId) ? startTravelApproval(app, requester, id, amount, full, description) : requestApproval(app, requester, 'expense', amount, full, description, { expenseId: id }, `/money/${id}`);
     app.db.run('UPDATE expenses SET task_id = ? WHERE id = ?', [task.id, id]);
   });
   if (input.doc) addDoc(app, requester, id, 'bill', input.doc, input.docName || 'bill.jpg');
@@ -190,6 +196,58 @@ export function expenseDecided(app: App, actor: Employee, expenseId: string, dec
   const vendor = c.kind === 'vendor' ? app.db.get<{ v: string }>('SELECT vendor_name AS v FROM expenses WHERE id = ?', [c.id])?.v || 'the vendor' : '';
   const what = c.kind === 'vendor' ? `To pay: ${inr(c.amount)} to ${vendor}` : c.kind === 'advance' ? `Advance to give: ${inr(c.amount)} to ${name}` : c.kind === 'reimbursement' ? `To pay: ${inr(c.amount)} to ${name}` : st && st.balance < -0.99 ? `To pay: ${inr(-st.balance)} to ${name} (spent above advance)` : st && st.balance > 0.99 ? `To collect: ${inr(st.balance)} from ${name} (unspent advance)` : `Advance settled by bills: ${name}`;
   for (const id of accountsPeople(app)) if (id !== actor.id) app.notify.send({ employeeId: id, title: what, body: `${c.category} · approved by ${actor.full_name}`, link: '/money/accounts', kind: 'info' });
+}
+
+// ---------- travel money: verified by one person, approved by the COO or the CEO ----------
+export const TRAVEL_CATEGORIES = ['Travel', 'Fuel'];
+/** A request counts as travel when its category is a travel one, or when it was raised for a travel plan. */
+export function isTravel(category: string, tripId?: string | null): boolean { return !!tripId || TRAVEL_CATEGORIES.some((c) => c.toLowerCase() === category.trim().toLowerCase()); }
+const DEFAULT_VERIFIER = 'LS038';
+/** The person who checks travel requests before they go for approval. Empty when nobody is set or the person has left. */
+export function travelVerifier(app: App): string {
+  const saved = app.db.get<{ value: string }>("SELECT value FROM money_settings WHERE key = 'travel_verifier'")?.value; const id = saved === undefined ? DEFAULT_VERIFIER : saved;
+  return id && app.db.get("SELECT 1 AS x FROM employees WHERE id = ? AND status = 'active'", [id]) ? id : '';
+}
+export function saveTravelVerifier(app: App, actor: Employee, id: string): void {
+  const company = getSetting(app.db, 'company'); if (actor.id !== company.cooId && actor.id !== company.ceoId && actor.functional_role !== 'executive') throw new HttpError(403, 'Who verifies travel requests is decided by the COO or CEO.');
+  if (id && !app.db.get("SELECT 1 AS x FROM employees WHERE id = ? AND status = 'active'", [id])) throw new HttpError(400, 'Choose someone who is active.');
+  app.db.run("INSERT INTO money_settings (key, value) VALUES ('travel_verifier', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [id]);
+  audit(app.db, { entity: 'money_settings', entityId: 'travel_verifier', action: 'update', actorId: actor.id, after: { id } });
+}
+const finalApprover = (app: App, requesterId: string): string => { const c = getSetting(app.db, 'company'); return requesterId === c.cooId ? c.ceoId : c.cooId; };
+function approveTask(app: App, requester: Employee, expenseId: string, amount: number, title: string, details: string): Task {
+  const company = getSetting(app.db, 'company'); const to = finalApprover(app, requester.id);
+  const task = createTask(app, requester, { kind: 'approval', type: 'expense', title, details, amount, assigneeId: to, requesterId: requester.id, payload: { expenseId, travelStep: 'approve' }, link: `/money/${expenseId}` });
+  // Either of the two may approve. The other one is told as well, and finds it in their own approvals list.
+  const other = to === company.cooId ? company.ceoId : company.cooId; if (other && other !== requester.id && other !== to) app.notify.send({ employeeId: other, title: `Travel approval needed: ${title}`, body: 'You or the other approver can decide it.', link: `/approvals#${task.id}`, kind: 'warn' });
+  return task;
+}
+export function startTravelApproval(app: App, requester: Employee, expenseId: string, amount: number, title: string, details: string): Task {
+  const company = getSetting(app.db, 'company'); const verifier = travelVerifier(app);
+  if (!verifier || verifier === requester.id || requester.id === company.cooId || requester.id === company.ceoId) { app.db.run("UPDATE expenses SET verify_status = 'skipped' WHERE id = ?", [expenseId]); return approveTask(app, requester, expenseId, amount, title, details); }
+  app.db.run("UPDATE expenses SET verify_status = 'waiting' WHERE id = ?", [expenseId]);
+  return createTask(app, requester, { kind: 'approval', type: 'expense', title: `Verify: ${title}`, details, amount, assigneeId: verifier, requesterId: requester.id, payload: { expenseId, travelStep: 'verify' }, link: `/money/${expenseId}` });
+}
+/**
+ * A decision on a travel request. Returns 'onward' when the verifier has passed it and it now waits for the COO or CEO,
+ * in which case the request is not yet approved. Anything else is final and follows the usual path.
+ */
+export function travelDecision(app: App, actor: Employee, step: string | undefined, expenseId: string, decision: 'approved' | 'declined', note: string): 'onward' | 'final' {
+  if (step !== 'verify') return 'final';
+  const company = getSetting(app.db, 'company'); const at = new Date().toISOString(); const top = actor.id === company.cooId || actor.id === company.ceoId;
+  if (decision === 'declined' || top) { app.db.run('UPDATE expenses SET verify_status = ?, verified_by = ?, verified_at = ?, verify_note = ? WHERE id = ?', [top ? 'skipped' : 'declined', top ? null : actor.id, top ? null : at, note.slice(0, 500), expenseId]); return 'final'; }
+  const c = app.db.get<{ employee_id: string; amount: number; description: string; task_id: string }>('SELECT employee_id, amount, description, task_id FROM expenses WHERE id = ?', [expenseId]); const requester = c && app.db.get<Employee>('SELECT * FROM employees WHERE id = ?', [c.employee_id]);
+  if (!c || !requester) return 'final';
+  const title = (app.db.get<{ title: string }>('SELECT title FROM tasks WHERE id = ?', [c.task_id])?.title || 'Travel request').replace(/^Verify: /, '');
+  app.db.run("UPDATE expenses SET verify_status = 'verified', verified_by = ?, verified_at = ?, verify_note = ? WHERE id = ?", [actor.id, at, note.slice(0, 500), expenseId]);
+  const next = approveTask(app, requester, expenseId, c.amount, title, `${c.description}\n\nVerified by ${actor.full_name}${note ? `: ${note}` : '.'}`);
+  app.db.run('UPDATE expenses SET task_id = ? WHERE id = ?', [next.id, expenseId]);
+  return 'onward';
+}
+/** Travel approvals the COO or CEO may decide although they are assigned to the other one. */
+export function sharedTravelApprovals(app: App, user: Employee): string[] {
+  const c = getSetting(app.db, 'company'); if (user.id !== c.cooId && user.id !== c.ceoId) return [];
+  return app.db.all<{ id: string }>(`SELECT id FROM tasks WHERE kind = 'approval' AND status = 'open' AND type = 'expense' AND assignee_id <> ? AND COALESCE(requester_id, '') <> ? AND payload LIKE '%"travelStep":"approve"%'`, [user.id, user.id]).map((r) => r.id);
 }
 
 // ---------- paying ----------
@@ -260,7 +318,9 @@ export function accountsDesk(app: App, now = new Date()): AccountsDesk {
 }
 
 /** What a claim's status means in words, for the person reading it. */
-export function statusText(c: { kind: Kind; status: string }): { text: string; tone: 'ink' | 'accent' | 'good' | 'warn' | 'crit' } {
+export function statusText(c: { kind: Kind; status: string; verify_status?: string }): { text: string; tone: 'ink' | 'accent' | 'good' | 'warn' | 'crit' } {
+  if (c.status === 'pending' && c.verify_status === 'waiting') return { text: 'Waiting to be verified', tone: 'warn' };
+  if (c.status === 'pending' && (c.verify_status === 'verified' || c.verify_status === 'skipped')) return { text: c.verify_status === 'verified' ? 'Verified, with the COO or CEO' : 'With the COO or CEO', tone: 'warn' };
   if (c.status === 'pending') return { text: 'Waiting for approval', tone: 'warn' };
   if (c.status === 'declined') return { text: 'Declined', tone: 'crit' };
   if (c.kind === 'settlement') return { text: 'Accepted against the advance', tone: 'good' };

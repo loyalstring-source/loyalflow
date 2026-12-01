@@ -11,7 +11,8 @@ import type { Employee } from '../../src/modules/people/model.ts';
 
 const ACC = 'mahesh.mapari@loyalstring.com';
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360000002000001e221bc330000000049454e44ae426082', 'hex').toString('base64');
-const approve = (app: App, id: string): void => { const c = getClaim(app, id)!; const t = app.db.get<{ assignee_id: string }>('SELECT assignee_id FROM tasks WHERE id = ?', [c.task_id])!; decideTask(app, app.db.get<Employee>('SELECT * FROM employees WHERE id = ?', [t.assignee_id])!, c.task_id!, 'approved'); };
+// Travel money takes two decisions (the verifier, then the COO or CEO), so keep deciding until the claim is no longer waiting.
+const approve = (app: App, id: string): void => { for (let i = 0; i < 2; i++) { const c = getClaim(app, id)!; if (c.status !== 'pending') return; const t = app.db.get<{ assignee_id: string }>('SELECT assignee_id FROM tasks WHERE id = ?', [c.task_id])!; decideTask(app, app.db.get<Employee>('SELECT * FROM employees WHERE id = ?', [t.assignee_id])!, c.task_id!, 'approved'); } };
 const pay = { mode: 'Bank transfer', ref: 'NEFT123456' };
 
 describe('expenses go on to Accounts', () => {
@@ -87,7 +88,7 @@ describe('expenses in the browser', () => {
     const bdm = await login(BDM); const acc = await login(ACC); const coo = await login(COO);
     assert.equal((await bdm.postJson('/money', { kind: 'reimbursement', category: 'Travel', amount: 2750, description: 'Cab to Bhosari', doc: PNG, docName: 'cab.png' })).status, 200);
     const id = s.app.db.get<{ id: string }>("SELECT id FROM expenses WHERE description = 'Cab to Bhosari'")!.id;
-    let mine = await (await bdm.get('/money')).text(); assert.match(mine, /Expenses and advances/); assert.match(mine, /Waiting for approval/); assert.ok(!mine.includes('Accounts desk'));
+    let mine = await (await bdm.get('/money')).text(); assert.match(mine, /Expenses and advances/); assert.match(mine, /Waiting to be verified/); assert.ok(!mine.includes('Accounts desk'));
     approve(s.app, id);
     const desk = await (await acc.get('/money/accounts')).text(); assert.match(desk, /To pay/); assert.match(desk, new RegExp(id)); assert.match(desk, /Advances not yet settled/);
     assert.equal((await bdm.get('/money/accounts')).status, 403); assert.equal((await bdm.postJson(`/money/${id}/pay`, { mode: 'Cash' })).status, 403);

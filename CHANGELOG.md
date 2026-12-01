@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.39.0 — 1 Dec 2026
+
+**Where the field team is, on the map of India (Home → Field team).** A dot for each place people were last seen today, with their names; a dashed ring where someone planned to be. The table beside it gives the time, place, visits and distance for each person, and their travel plan for the day. The arrows and the date box move to any day: a past day shows where people were, a future day shows where they plan to be.
+
+**Travel plans (Home → Travel plans).** Before a journey the person enters the days, the places in order (with dates for each if they differ), the purpose, who they will meet, how they will travel and the likely cost. The manager is told at once. Managers and executives see their team's plans for the next 60 days, and the next 14 days on the Field team page. A plan can be cancelled with a reason. "Ask for an advance" on a plan raises the advance tied to that trip.
+
+**Travel money is verified first, then approved by the COO or the CEO.** This applies to reimbursements, advances and advance bills in the Travel and Fuel categories, and to any money raised for a travel plan. Step 1: the verifier (Rudrat Kumar Dey unless the COO or CEO chooses someone else, under Expenses → Limits and reminders) checks it. Step 2: the COO or the CEO approves; it appears in both their approval lists and either can decide. Nothing is owed and Accounts is not told until step 2. The person's manager no longer approves travel money. The verifier cannot give the final approval; the COO or CEO can decide at step 1 and skip the check. The verifier's own travel goes straight to the COO; the COO's own goes to the CEO. Other categories follow the existing rules.
+
+Database: migration `0032_trips_travel_approval`.
+
 ## 1.38.1 — 1 Dec 2026
 
 **Leads by state now uses the real map of India** in place of the grid of squares: every state and union territory in its true shape, shaded by number of leads, clickable for its towns. Very small territories (Chandigarh, Delhi, Puducherry, Lakshadweep and others) also get a dot so they can be seen and clicked. Jammu and Kashmir and Ladakh are drawn to their full extent. The outlines are built into LoyalFlow, so the map shows without an internet connection. Outline data: github.com/udit-001/india-maps-data, simplified for the screen.

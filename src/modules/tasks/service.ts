@@ -1,6 +1,6 @@
 import type { App } from '../../app.ts';
 import { stopItem, startWork, stopWork, openSession } from '../work/service.ts';
-import { expenseDecided } from '../money/service.ts';
+import { expenseDecided, travelDecision, isTravel, startTravelApproval } from '../money/service.ts';
 import { audit } from '../../lib/audit.ts';
 import { HttpError } from '../../lib/http.ts';
 import { getSetting, type ApprovalRule } from '../../lib/settings.ts';
@@ -110,18 +110,19 @@ export function decideTask(app: App, actor: Employee, id: string, decision: 'app
   const company = getSetting(app.db, 'company');
   if (t.assignee_id !== actor.id && actor.id !== company.cooId && actor.id !== company.ceoId) throw new HttpError(403, 'This approval is assigned to someone else');
   if (t.type === 'leave' && decision === 'declined' && note.trim().length < 5) throw new HttpError(400, 'Give a reason for declining the leave. The person asking will see it.');
-  const nowIso = new Date().toISOString();
+  const nowIso = new Date().toISOString(); let onwardTravel = false;
   app.db.transaction(() => {
     app.db.run('UPDATE tasks SET status = ?, decided_at = ?, decided_by = ?, decision_note = ?, updated_at = ? WHERE id = ?', [decision, nowIso, actor.id, note, nowIso, id]);
     audit(app.db, { entity: 'task', entityId: id, action: decision, actorId: actor.id, after: { note } });
-    const p = payloadOf<{ leaveId?: string; expenseId?: string; dealId?: string }>(t);
+    const p = payloadOf<{ leaveId?: string; expenseId?: string; dealId?: string; travelStep?: string }>(t);
     if (t.type === 'leave' && p.leaveId) leaveDecision(app, actor, t, p.leaveId, decision, note, nowIso);
-    if (t.type === 'expense' && p.expenseId) { app.db.run('UPDATE expenses SET status = ? WHERE id = ?', [decision, p.expenseId]); expenseDecided(app, actor, p.expenseId, decision); }
+    // A travel request passed by the verifier is not approved yet: it moves on to the COO or CEO.
+    if (t.type === 'expense' && p.expenseId) { onwardTravel = travelDecision(app, actor, p.travelStep, p.expenseId, decision, note) === 'onward'; if (!onwardTravel) { app.db.run('UPDATE expenses SET status = ? WHERE id = ?', [decision, p.expenseId]); expenseDecided(app, actor, p.expenseId, decision); } }
     if (t.type === 'discount' && p.dealId) app.db.run('UPDATE deals SET discount_status = ?, updated_at = ? WHERE id = ?', [decision, nowIso, p.dealId]);
   });
   if (t.requester_id && t.requester_id !== actor.id) {
     const onward = decision === 'approved' && t.type === 'leave' && !!app.db.get("SELECT id FROM leave_requests WHERE task_id = ? AND status = 'manager_approved'", [t.id]);
-    app.notify.send({ employeeId: t.requester_id, title: `${onward ? 'Approved by your manager, now with HR' : decision === 'approved' ? 'Approved' : 'Declined'}: ${t.title}`, body: note || (decision === 'approved' ? 'You can go ahead.' : 'Ask the approver for the reason if it is not in the note.'), link: t.link || `/approvals#${id}`, kind: decision === 'approved' ? 'success' : 'warn' });
+    app.notify.send({ employeeId: t.requester_id, title: `${onward ? 'Approved by your manager, now with HR' : onwardTravel ? 'Verified, now with the COO or CEO' : decision === 'approved' ? 'Approved' : 'Declined'}: ${t.title.replace(/^Verify: /, '')}`, body: note || (decision === 'approved' ? 'You can go ahead.' : 'Ask the approver for the reason if it is not in the note.'), link: t.link || `/approvals#${id}`, kind: decision === 'approved' ? 'success' : 'warn' });
   }
   return getTask(app, id)!;
 }
@@ -159,7 +160,8 @@ export function submitExpense(app: App, requester: Employee, input: { category: 
   if (!(input.amount > 0)) throw new HttpError(400, 'Enter an amount.');
   const expenseId = app.db.nextId('E');
   app.db.run('INSERT INTO expenses (id, employee_id, category, amount, description, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)', [expenseId, requester.id, input.category, input.amount, input.description || '', 'pending', new Date().toISOString()]);
-  const task = requestApproval(app, requester, 'expense', input.amount, `Expense: ₹${Math.round(input.amount).toLocaleString('en-IN')} ${input.category} for ${requester.full_name}`, input.description || '', { expenseId }, '/approvals');
+  const title = `Expense: ₹${Math.round(input.amount).toLocaleString('en-IN')} ${input.category} for ${requester.full_name}`;
+  const task = isTravel(input.category) ? startTravelApproval(app, requester, expenseId, input.amount, title, input.description || '') : requestApproval(app, requester, 'expense', input.amount, title, input.description || '', { expenseId }, '/approvals');
   app.db.run('UPDATE expenses SET task_id = ? WHERE id = ?', [task.id, expenseId]);
   return { expenseId, task };
 }

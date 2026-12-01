@@ -92,7 +92,7 @@ test('budgets track approved spend and timers log man-hours', async () => {
   const coo = emp(app, COO), ic = emp(app, SUPPORT_IC), prd = emp(app, PRODUCTION_LEAD);
   const fy = fiscalYear(new Date());
   setBudget(app, coo, 'SUP', fy, 100000, 'test');
-  const e = submitExpense(app, ic, { category: 'Travel', amount: 8000, description: 'x' });
+  const e = submitExpense(app, ic, { category: 'Office', amount: 8000, description: 'x' });
   let line = budgets(app, fy).find((b) => b.department_id === 'SUP')!;
   assert.equal(line.amount, 100000); assert.equal(line.committed, 8000); assert.equal(line.spent, 0);
   decideTask(app, emp(app, 'prasad.panchal@loyalstring.com'), e.task.id, 'approved');

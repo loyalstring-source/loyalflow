@@ -49,3 +49,8 @@ const CITIES: Record<string, string[]> = {
 const CITY_STATE = new Map<string, string>(); for (const [s, list] of Object.entries(CITIES)) for (const c of list) CITY_STATE.set(c.toLowerCase(), s);
 /** The state of a well-known city, or ''. */
 export function stateOfCity(city: unknown): string { return CITY_STATE.get(String(city ?? '').toLowerCase().trim()) || ''; }
+
+// The same drawing rule the state outlines were made with, so a position lands in the right place on the map.
+const K = Math.cos((22 * Math.PI) / 180), SX = 600 / ((97.5 - 68) * K);
+/** Where a latitude and longitude fall on the 600-wide map of India. */
+export function onMap(lat: number, lng: number): { x: number; y: number } { return { x: Math.round((lng - 68) * K * SX * 10) / 10, y: Math.round((37.2 - lat) * SX * 10) / 10 }; }

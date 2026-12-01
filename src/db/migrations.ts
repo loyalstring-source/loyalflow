@@ -1479,5 +1479,22 @@ CREATE TABLE geo_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 INSERT INTO location_pings (employee_id, at, day, lat, lng, source, ref) SELECT actor_id, at, date(at, '+330 minutes'), lat, lng, 'deal_visit', COALESCE(deal_id, '') FROM activities WHERE kind = 'visit' AND lat IS NOT NULL AND lng IS NOT NULL;
 INSERT INTO location_pings (employee_id, at, day, lat, lng, source, ref) SELECT actor_id, at, date(at, '+330 minutes'), lat, lng, 'visit', lead_id FROM lead_events WHERE kind = 'visit' AND lat IS NOT NULL AND lng IS NOT NULL;
 `
+  },
+  {
+    id: '0032_trips_travel_approval',
+    sql: `
+-- Travel money is checked first by one named person, then approved by the COO or the CEO.
+ALTER TABLE expenses ADD COLUMN verify_status TEXT NOT NULL DEFAULT '';
+ALTER TABLE expenses ADD COLUMN verified_by TEXT;
+ALTER TABLE expenses ADD COLUMN verified_at TEXT;
+ALTER TABLE expenses ADD COLUMN verify_note TEXT NOT NULL DEFAULT '';
+ALTER TABLE expenses ADD COLUMN trip_id TEXT;
+-- Where a person plans to travel.
+CREATE TABLE trips (id TEXT PRIMARY KEY, employee_id TEXT NOT NULL REFERENCES employees(id), from_date TEXT NOT NULL, to_date TEXT NOT NULL, purpose TEXT NOT NULL DEFAULT '', meeting TEXT NOT NULL DEFAULT '', mode TEXT NOT NULL DEFAULT '', est_cost REAL, status TEXT NOT NULL DEFAULT 'planned', cancel_reason TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE INDEX idx_trips_dates ON trips (from_date, to_date);
+CREATE INDEX idx_trips_person ON trips (employee_id, from_date);
+CREATE TABLE trip_stops (id INTEGER PRIMARY KEY AUTOINCREMENT, trip_id TEXT NOT NULL REFERENCES trips(id), position INTEGER NOT NULL, city TEXT NOT NULL, state TEXT NOT NULL DEFAULT '', from_date TEXT NOT NULL, to_date TEXT NOT NULL, lat REAL, lng REAL);
+CREATE INDEX idx_trip_stops_trip ON trip_stops (trip_id);
+`
   }
 ];

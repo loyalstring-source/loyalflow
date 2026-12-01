@@ -84,12 +84,12 @@ const HEAD = (title: string) => html`<meta charset="utf-8"><meta name="viewport"
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600&family=Inter:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="/static/theme.css?v=${ASSET_V}">`;
 
-export const ASSET_V = '45';
+export const ASSET_V = '46';
 
 /** The modules of the app, each with its own tabs. A person sees a module when their role lets them into at least one of its tabs. */
 interface ModuleDef { key: string; name: string; icon: string; tone: string; tabs: string[] }
 const MODULES: ModuleDef[] = [
-  { key: 'home', name: 'Home', icon: 'home', tone: 'blue', tabs: ['overview', 'today', 'near', 'track', 'wins', 'dsr', 'approvals', 'tasks', 'money', 'notifications'] },
+  { key: 'home', name: 'Home', icon: 'home', tone: 'blue', tabs: ['overview', 'today', 'near', 'track', 'trips', 'wins', 'dsr', 'approvals', 'tasks', 'money', 'notifications'] },
   { key: 'sales', name: 'Sales', icon: 'star', tone: 'orange', tabs: ['pipeline', 'presales', 'estimates', 'products', 'customers', 'reports:sales'] },
   { key: 'support', name: 'Support', icon: 'ticket', tone: 'blue', tabs: ['desk', 'reports:support'] },
   { key: 'dev', name: 'Development', icon: 'code', tone: 'violet', tabs: ['dev', 'reports:dev'] },
@@ -117,7 +117,7 @@ export function modulesFor(v: View): ModuleNav[] {
   if (leads || v.app.db.get('SELECT 1 AS x FROM target_setters WHERE employee_id = ?', [v.user.id])) byKey.set('targets', { key: 'targets', label: 'Targets', href: '/targets', icon: 'target' });
   if (companyLevel) byKey.set('admins', { key: 'admins', label: 'Administrators', href: '/admins', icon: 'user' });
   byKey.set('wins', { key: 'wins', label: 'Wins', href: '/wins', icon: 'star' });
-  if (canUseNear(v.app, v.user)) byKey.set('near', { key: 'near', label: 'Near me', href: '/near', icon: 'pin' });
+  if (canUseNear(v.app, v.user)) { byKey.set('near', { key: 'near', label: 'Near me', href: '/near', icon: 'pin' }); byKey.set('trips', { key: 'trips', label: 'Travel plans', href: '/trips', icon: 'calendar' }); }
   { const tracked = isTracked(v.app, v.user); const team = watchable(v.app, v.user).some((p) => p.id !== v.user.id); if (team) byKey.set('track', { key: 'track', label: 'Field team', href: '/track', icon: 'pin' }); else if (tracked) byKey.set('track', { key: 'track', label: 'My trail', href: `/track/${v.user.id}`, icon: 'pin' }); }
   byKey.set('money', { key: 'money', label: 'Expenses', href: '/money', icon: 'rupee' });
   byKey.set('notifications', { key: 'notifications', label: 'Notifications', href: '/notifications', icon: 'bell', badge: v.unread });
@@ -132,7 +132,7 @@ export function menuPrefs(v: View): { order: string[]; pins: string[] } {
 /** Which tab a page belongs to. */
 export function tabKey(path: string): string {
   const seg = path.split('/')[1] || '';
-  if (['estimates', 'products', 'customers', 'lists', 'roles', 'notifications', 'dsr', 'overview', 'targets', 'admins', 'money', 'wins', 'presales', 'near', 'track'].includes(seg)) return seg;
+  if (['estimates', 'products', 'customers', 'lists', 'roles', 'notifications', 'dsr', 'overview', 'targets', 'admins', 'money', 'wins', 'presales', 'near', 'track', 'trips'].includes(seg)) return seg;
   return activeKey(path);
 }
 

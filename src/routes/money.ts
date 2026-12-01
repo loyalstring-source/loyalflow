@@ -5,8 +5,9 @@ import { type Employee, listEmployees } from '../modules/people/model.ts';
 import { scopeFor } from '../lib/scope.ts';
 import { localDateString } from '../lib/time.ts';
 import { submitClaim, requireClaim, getClaim, listDocs, addDoc, readDoc, markPaid, settleAdvance, advanceState, openAdvances, myClaims, settlementsOf, entriesOf, accountsDesk, ledger, balanceOf, balances, isAccounts, type Kind,
-  addVendorBill, pettyBalance, pettyTopUp, pettySpend, pettyRecent, months, closeMonth, reopenMonth, markPosted, booksExport, limits, saveLimits, moneySettings, saveMoneySettings } from '../modules/money/service.ts';
+  addVendorBill, pettyBalance, pettyTopUp, pettySpend, pettyRecent, months, closeMonth, reopenMonth, markPosted, booksExport, limits, saveLimits, moneySettings, saveMoneySettings, travelVerifier, saveTravelVerifier } from '../modules/money/service.ts';
 import { budgetFor } from '../modules/ops/service.ts';
+import { getTrip } from '../modules/geo/trips.ts';
 import { getReport } from '../modules/reports/engine.ts';
 import { listDeals } from '../modules/sales/service.ts';
 import { myMoneyPage, newClaimModal, claimPage, payModal, accountsPage, ledgerPage, vendorModal, pettyModal, moneySettingsModal } from '../ui/pages/money.ts';
@@ -20,11 +21,12 @@ export function register(r: Router<Employee>, app: App): void {
     const v = view(ctx); const q = ctx.query.get('kind'); const kind: Kind = q === 'advance' || q === 'settlement' ? q : 'reimbursement';
     const deals = kind === 'reimbursement' && (['SAL', 'PRE'].includes(v.deptCode) || v.isManager) ? listDeals(app, { ownerIds: v.isManager ? undefined : [v.user.id], open: true }).slice(0, 100).map((d) => ({ id: d.id, label: `${d.id} · ${d.customer_name || d.title}` })) : [];
     const b = budgetFor(app, v.user.id);
-    return htmlResponse(newClaimModal(v, { kind, advances: openAdvances(app, v.user.id), advanceId: ctx.query.get('advance') || '', deals, budget: b ? { remaining: b.remaining, amount: b.amount } : null }));
+    const tr = ctx.query.get('trip') ? getTrip(app, ctx.query.get('trip')!) : undefined; const vid = travelVerifier(app);
+    return htmlResponse(newClaimModal(v, { trip: tr && tr.employee_id === v.user.id ? { id: tr.id, label: `${tr.stops.map((s) => s.city).join(' → ')}, ${tr.from_date} to ${tr.to_date}` } : null, verifier: vid ? listEmployees(app.db, { status: 'active' }).find((e) => e.id === vid)?.full_name : '', kind, advances: openAdvances(app, v.user.id), advanceId: ctx.query.get('advance') || '', deals, budget: b ? { remaining: b.remaining, amount: b.amount } : null }));
   });
   r.post('/money', async (ctx) => {
     const me = user(ctx); const b = await ctx.body();
-    const c = submitClaim(app, me, { kind: str(b, 'kind'), category: str(b, 'category'), amount: num(b, 'amount'), description: str(b, 'description'), expenseDate: str(b, 'expenseDate'), advanceId: str(b, 'advanceId'), dealId: str(b, 'dealId'), km: num(b, 'km'), doc: str(b, 'doc') || undefined, docName: str(b, 'docName'), vendorName: str(b, 'vendorName'), vendorGstin: str(b, 'vendorGstin'), billNo: str(b, 'billNo'), gstAmount: num(b, 'gstAmount') });
+    const c = submitClaim(app, me, { kind: str(b, 'kind'), category: str(b, 'category'), amount: num(b, 'amount'), description: str(b, 'description'), expenseDate: str(b, 'expenseDate'), advanceId: str(b, 'advanceId'), dealId: str(b, 'dealId'), tripId: str(b, 'tripId'), km: num(b, 'km'), doc: str(b, 'doc') || undefined, docName: str(b, 'docName'), vendorName: str(b, 'vendorName'), vendorGstin: str(b, 'vendorGstin'), billNo: str(b, 'billNo'), gstAmount: num(b, 'gstAmount') });
     return done(ctx, { reload: true, toast: { title: c.kind === 'advance' ? 'Advance requested' : c.kind === 'settlement' ? 'Bills sent for approval' : 'Expense sent for approval', body: `With ${c.approver_name || 'your approver'}.${c.over_limit != null ? ' It is above the limit for this category; the approver has been told.' : ''}${c.kind !== 'advance' && !c.docs ? ' Remember to attach the bill.' : ''}`, kind: 'success' } });
   });
   r.get('/money/accounts', (ctx) => { const v = view(ctx); if (!isAccounts(app, v.user)) return fail(ctx, 403, 'The Accounts desk is for the Accounts team.'); return htmlResponse(accountsPage(v, accountsDesk(app), { petty: pettyBalance(app), pettyRecent: pettyRecent(app), months: months(app), limits: limits(app).size, settings: moneySettings(app), canReopen: !!v.user.is_admin || v.user.functional_role === 'executive' })); });
@@ -46,11 +48,12 @@ export function register(r: Router<Employee>, app: App): void {
   r.get('/money/petty', (ctx) => { accountsOnly(ctx); return htmlResponse(pettyModal(view(ctx), { balance: pettyBalance(app), cap: moneySettings(app).pettyCap, depts: depts(), today: localDateString(new Date()) })); });
   r.post('/money/petty/spend', async (ctx) => { const me = accountsOnly(ctx); const c = pettySpend(app, me, billInput(await ctx.body())); return done(ctx, { reload: true, toast: { title: 'Paid from petty cash', body: `${c.id} · ${pettyBalance(app).toLocaleString('en-IN')} left in the box`, kind: 'success' } }); });
   r.post('/money/petty/topup', async (ctx) => { const me = accountsOnly(ctx); const b = await ctx.body(); const bal = pettyTopUp(app, me, { amount: num(b, 'amount'), date: str(b, 'date'), mode: str(b, 'mode'), ref: str(b, 'ref') }); return done(ctx, { reload: true, toast: { title: 'Cash added', body: `₹${bal.toLocaleString('en-IN')} in the box now`, kind: 'success' } }); });
-  r.get('/money/settings', (ctx) => { accountsOnly(ctx); return htmlResponse(moneySettingsModal(view(ctx), { cats: lists.options('finance.expenseCategories').map((o) => o.value), limits: limits(app), settings: moneySettings(app) })); });
+  r.get('/money/settings', (ctx) => { accountsOnly(ctx); return htmlResponse(moneySettingsModal(view(ctx), { cats: lists.options('finance.expenseCategories').map((o) => o.value), limits: limits(app), settings: moneySettings(app), verifier: { id: travelVerifier(app), people: listEmployees(app.db, { status: 'active' }).map((e) => ({ id: e.id, full_name: e.full_name })), canSet: view(ctx).user.functional_role === 'executive' } })); });
   r.post('/money/settings', async (ctx) => {
     const me = accountsOnly(ctx); const b = await ctx.body(); const vals: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(b)) if (k.startsWith('limit:')) vals[k.slice(6)] = v;
     saveLimits(app, me, vals); saveMoneySettings(app, me, { advanceDays: num(b, 'advanceDays') ?? undefined, pettyCap: num(b, 'pettyCap') ?? undefined });
+    if ('travelVerifier' in b && me.functional_role === 'executive') saveTravelVerifier(app, me, str(b, 'travelVerifier'));
     return done(ctx, { reload: true, toast: { title: 'Saved', kind: 'success' } });
   });
   r.post('/money/months/close', async (ctx) => { const me = accountsOnly(ctx); const b = await ctx.body(); closeMonth(app, me, str(b, 'month')); return done(ctx, { reload: true, toast: { title: 'Month closed', body: str(b, 'month'), kind: 'success' } }); });

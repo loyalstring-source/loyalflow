@@ -76,7 +76,7 @@ test('leave and expenses route, decide and roll up; timers log minutes', () => {
   assert.equal(bal.find((t) => t.code === 'CL')!.used, 2);
   assert.throws(() => requestLeave(app, ic, { type: 'CL', from: '2026-11-20', to: '2026-11-18' }), /dates/);
 
-  const e = submitExpense(app, ic, { category: 'Travel', amount: 62400, description: 'Client visit' });
+  const e = submitExpense(app, ic, { category: 'Office', amount: 62400, description: 'Client visit' });
   assert.equal(e.task.assignee_id, coo.id, 'over 50k goes to the COO');
   decideTask(app, coo, e.task.id, 'declined', 'No receipts');
   assert.equal(app.db.get<{ status: string }>('SELECT status FROM expenses WHERE id = ?', [e.expenseId])!.status, 'declined');

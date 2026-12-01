@@ -2,6 +2,7 @@ import * as lists from '../lib/lists.ts';
 import type { App } from '../app.ts';
 import { Router, htmlResponse, HttpError } from '../lib/http.ts';
 import { type Employee, listEmployees } from '../modules/people/model.ts';
+import { sharedTravelApprovals } from '../modules/money/service.ts';
 import { listTasks, getTask, createTask, decideTask, completeTask, requestLeave, submitExpense, requestApproval, payloadOf } from '../modules/tasks/service.ts';
 import { setTarget, type KpiScope } from '../modules/kpi/engine.ts';
 import { applyRegularisationDecision, requireMissPunchComment } from '../modules/hr/attendance.ts';
@@ -27,7 +28,7 @@ export function register(r: Router<Employee>, app: App): void {
     const since = new Date(now.getTime() - 90 * 86_400_000).toISOString();
     const d: ApprovalsData = {
       now, tab,
-      forMe: listTasks(app, { assigneeId: me.id, kind: 'approval', status: ['open'], limit: 200 }),
+      forMe: [...listTasks(app, { assigneeId: me.id, kind: 'approval', status: ['open'], limit: 200 }), ...sharedTravelApprovals(app, me).map((id) => getTask(app, id)).filter((t): t is NonNullable<typeof t> => !!t)],
       mine: listTasks(app, { requesterId: me.id, kind: 'approval', limit: 100 }).filter((t) => t.created_at >= since),
       history: listTasks(app, { kind: 'approval', status: ['approved', 'declined'], limit: 500 }).filter((t) => t.decided_by === me.id).slice(0, 60),
       leave: leaveBalance(app, me.id, now),
