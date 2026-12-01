@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.34.0 — 1 Dec 2026
+
+**Wins wall (new, for everyone).** Home → Wins shows deals won in the last 14 days, people whose every planned task was confirmed Done on the last reviewed day (with "days in a row"), and today's birthdays and work anniversaries, each with the person's photo. Anyone can press Congratulate (once per win; the person is told). A strip on the home page shows the latest wins, and confetti plays once for each new win. When a deal is marked Won, every active employee gets a notification. Deal amounts are never shown on the wall or in that notification; only the day and month of a birthday are used.
+
+**Hand over work.** On a person's page, People administrators can move all of that person's open work to new owners in one step: deals, customers, tickets, development issues, work orders, tasks and approvals, projects, hiring records, onboarding steps, direct reports and department headship. Closed work stays under the original name. The new owner is notified and the handover is audited.
+
+**Morning summary and reminders.** At 9:30 on a working day, executives get the company summary and heads of department get their own team's: who is in, on leave, not in, what was left unfinished, overdue tickets, approvals waiting. At 11:00 anyone checked in with no task started gets a private reminder; at 11:45 their lead gets one message naming who. Each goes once a day, even if the server restarts.
+
+**Reports.** The overview has a Period picker (the last 12 months), "Compare with the month before", and Saved views (private, with moving periods such as "This month"). Detailed reports have "Save this view". New page: What each measure means. Three new reports: Sales forecast (open deals by expected close month, weighted by stage), Bugs found after release (team level only), Staff leaving rate (People administrators only).
+
+**People.** The profile page shows what the person is working on now, today's plan, and this month's attendance. Edit has Birthday, Last working day and Reason for leaving; marking someone inactive records the day.
+
+**Hiring.** HR can write the English test (Hiring → English test): title, time, passage, questions with the correct answer, writing task. Each save is a new version; candidates already invited keep the paper they were sent.
+
+Database: migration `0027_final_build` (job_marks, cheers, assessment_papers, dev_issues.found_after_release, employees.left_on, employees.leave_reason).
+
 ## 1.33.0 — 30 November 2026
 
 - **Profile photos.** Each person can add a photo from their own profile page (People → their name → Add photo); a People administrator can add or change anyone's. The photo is cropped to a square and shrunk in the browser before it is sent, so any phone picture works.

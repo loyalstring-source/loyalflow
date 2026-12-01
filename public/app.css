@@ -172,7 +172,7 @@ table th{font-weight:600;color:var(--muted);font-size:12px;letter-spacing:.01em;
 .wins-strip{display:flex;align-items:center;gap:10px;padding:10px 14px;margin-bottom:14px;border-radius:10px;border:1px solid #EBD9A6;background:linear-gradient(90deg,#FFF8E6,var(--surface) 70%);color:var(--ink);min-width:0;animation:win-in .5s ease both}
 .wins-strip:hover{color:var(--ink);border-color:var(--gold-deep)}
 .wins-strip-mark{font-size:20px;animation:win-bob 2.4s ease-in-out infinite}
-.wins-faces{display:flex;flex:none}.wins-faces .avatar{margin-left:-8px;box-shadow:0 0 0 2px var(--surface)}.wins-faces .avatar:first-child{margin-left:0}
+.wins-faces{display:flex;flex:none}.wins-faces .avatar{margin-left:-5px;box-shadow:0 0 0 2px var(--surface)}.wins-faces .avatar:first-child{margin-left:0}
 .wins-strip-text{flex:1;min-width:0;font-weight:600;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wins-strip-go{flex:none;font-size:12px;font-weight:700;color:var(--accent)}
 @keyframes win-in{from{opacity:0;transform:translateY(10px) scale(.96)}to{opacity:1;transform:none}}

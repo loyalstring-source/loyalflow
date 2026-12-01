@@ -62,7 +62,7 @@ function deptRow(l: DeptLine, i: number): Raw {
   return html`<a class="rx-lrow" href="/reports/dept/${l.code}${rowSuffix}" data-rx-pop style="--i:${i}" aria-label="${l.name}: ${l.lead ? `${l.lead.value}, ${ST[l.status][2]}` : 'no data yet'}. Opens the department report.">
     <span class="rx-ini">${initials(l.name)}</span>
     <span class="rx-who"><b>${l.name}</b><span>${l.sub}</span></span>
-    <span class="rx-val rx-num">${l.lead ? l.lead.value : '—'}${when(l.prev !== undefined, () => html`<small class="rx-prev">${l.prev ? `${monthName(l.prev.label, true)}: ${l.prev.value}` : `${'No data the month before'}`}</small>`)}</span>
+    <span class="rx-val rx-num">${l.lead ? l.lead.value : '—'}${when(l.prev !== undefined, () => html`<small class="rx-prev">${l.prev ? `${monthName(l.prev.label, true).slice(0, 3)}: ${l.prev.value}` : 'Earlier: no data'}</small>`)}</span>
     <span class="rx-bar"><b style="width:${l.lead && l.lead.pct !== null ? Math.max(2, Math.min(100, l.lead.pct)) : 0}%"></b></span>
     ${statusTag(l.status)}<span class="rx-chev" aria-hidden="true">›</span></a>`;
 }
