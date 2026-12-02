@@ -1515,5 +1515,23 @@ CREATE INDEX idx_expenses_recurring ON expenses (recurring_id);
 CREATE TABLE person_targets (measure TEXT NOT NULL, employee_id TEXT NOT NULL REFERENCES employees(id), month TEXT NOT NULL, value REAL NOT NULL, set_by TEXT REFERENCES employees(id), set_at TEXT NOT NULL, PRIMARY KEY (measure, employee_id, month));
 CREATE INDEX idx_person_targets_emp ON person_targets (employee_id, month);
 `
+  },
+  {
+    id: '0035_orders_payments',
+    sql: `
+CREATE TABLE payments_received (id TEXT PRIMARY KEY, batch_id TEXT NOT NULL, paid_on TEXT NOT NULL, amount REAL NOT NULL, mode TEXT NOT NULL DEFAULT '', reference TEXT NOT NULL DEFAULT '', payer TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'unclaimed', claimed_amount REAL NOT NULL DEFAULT 0, ignore_reason TEXT NOT NULL DEFAULT '', dedupe_key TEXT NOT NULL UNIQUE, uploaded_by TEXT REFERENCES employees(id), created_at TEXT NOT NULL);
+CREATE INDEX idx_payments_received_status ON payments_received (status, paid_on);
+CREATE TABLE orders (id TEXT PRIMARY KEY, deal_id TEXT NOT NULL UNIQUE REFERENCES deals(id), customer_id TEXT NOT NULL REFERENCES customers(id), owner_id TEXT NOT NULL REFERENCES employees(id), value REAL NOT NULL DEFAULT 0, stage TEXT NOT NULL DEFAULT 'placed', welcome_call_at TEXT, welcome_call_by TEXT REFERENCES employees(id), welcome_task_id TEXT, notes TEXT NOT NULL DEFAULT '', created_by TEXT REFERENCES employees(id), created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE INDEX idx_orders_stage ON orders (stage);
+CREATE TABLE order_lines (id INTEGER PRIMARY KEY AUTOINCREMENT, order_id TEXT NOT NULL REFERENCES orders(id), position INTEGER NOT NULL DEFAULT 1, product_id TEXT, name TEXT NOT NULL, qty REAL NOT NULL DEFAULT 1, unit TEXT NOT NULL DEFAULT 'Nos', price REAL NOT NULL DEFAULT 0);
+CREATE INDEX idx_order_lines_order ON order_lines (order_id);
+CREATE TABLE payment_claims (id TEXT PRIMARY KEY, payment_id TEXT NOT NULL REFERENCES payments_received(id), deal_id TEXT NOT NULL REFERENCES deals(id), order_id TEXT REFERENCES orders(id), amount REAL NOT NULL, note TEXT NOT NULL DEFAULT '', claimed_by TEXT NOT NULL REFERENCES employees(id), claimed_at TEXT NOT NULL, undone_at TEXT, undone_by TEXT REFERENCES employees(id), undo_reason TEXT NOT NULL DEFAULT '');
+CREATE INDEX idx_payment_claims_payment ON payment_claims (payment_id);
+CREATE INDEX idx_payment_claims_order ON payment_claims (order_id);
+CREATE TABLE order_messages (id TEXT PRIMARY KEY, order_id TEXT NOT NULL REFERENCES orders(id), kind TEXT NOT NULL, channel TEXT NOT NULL, to_addr TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'to_send', detail TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, sent_at TEXT, sent_by TEXT REFERENCES employees(id));
+CREATE INDEX idx_order_messages_order ON order_messages (order_id);
+ALTER TABLE work_orders ADD COLUMN order_id TEXT;
+CREATE INDEX idx_work_orders_order ON work_orders (order_id);
+`
   }
 ];

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.45.0 — 2 Dec 2026
+
+Orders, part one: from a closed deal to an order that Production and Support can see (steps 1 to 5 of the order-to-dispatch flow).
+
+- **Payments sheet.** Accounts uploads the bank statement as downloaded (Excel or CSV, with Value Date, Description and Credit Amount). Only money coming in is taken. The way of paying, the reference and the payer's name are read from the bank's description. A line loaded before is skipped.
+- **Claim.** Each salesperson sees the payments nobody has claimed and ties one to their own won deal. Deals whose customer name matches the payer are offered first. One payment can be shared between deals, and a deal can take several payments. Accounts can set aside money that is not a customer payment, and undo a wrong claim.
+- **Order.** The first claim on a deal creates its order, with its lines from the deal's estimate. The customer gets an email at once, and a WhatsApp message through WhatsApp Business when the server has its keys (until then the message waits on the order to be sent with one tap). The salesperson gets a welcome call to make and tick off.
+- **Seen by everyone who needs it.** Orders is in the left menu for Sales, Production, Support, Accounts and the people who run the company: a board by stage, a list, and a page per order with a 15-step strip, payments, messages to the customer and its production jobs. Production and Support are notified of each new order.
+- Home shows payments nobody has claimed on the Accounts card.
+
 ## 1.44.0 — 2 Dec 2026
 
 Colour across reporting. Red, amber and green are kept for late, at risk and good; each team has one colour of its own on every screen; every colour comes with a label or number.

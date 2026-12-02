@@ -49,6 +49,7 @@ import * as hirePlus from './routes/hire-plus.ts';
 import * as presales from './routes/presales.ts';
 import { sharedTravelApprovals } from './modules/money/service.ts';
 import * as geoRoutes from './routes/geo.ts';
+import * as orderRoutes from './routes/orders.ts';
 import { loadPinFile, fillStates, fillFromPins } from './modules/geo/service.ts';
 import * as attendanceRoutes from './routes/attendance.ts';
 import { registerApi, registerPublicApi } from './routes/api.ts';
@@ -142,6 +143,7 @@ export function createServer(app: App, opts: { log?: (line: string) => void } = 
   hirePlus.register(auth, app);
   presales.register(auth, app);
   geoRoutes.register(auth, app);
+  orderRoutes.register(auth, app);
   attendanceRoutes.register(auth, app);
   registerApi(auth, app);
   auth.get('/search', (ctx) => {

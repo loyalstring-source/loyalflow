@@ -1,5 +1,6 @@
 // Sample data for the newer screens (daily review, products and estimates, monthly targets), loaded with the demo data only.
 // Never runs on a real system: it is called only when LOYALFLOW_DEMO=1 (or `npm run demo`).
+import { claimPayment } from '../modules/orders/service.ts';
 import { seedDemoLeads } from './seed-presales.ts';
 import type { App } from '../app.ts';
 import { getEmployee, type Employee } from '../modules/people/model.ts';
@@ -17,6 +18,18 @@ const PAYERS = ['Kalyani Jewellers', 'Shree Gold House', 'Omkar Ornaments', 'Tan
 
 export function seedDemoExtras(app: App, now = new Date()): void {
   try { seedDemoLeads(app, now); } catch (e) { console.error(`sample leads skipped: ${(e as Error).message}`); }
+  // Sample payments and orders, for the demo only.
+  try {
+    if (!app.db.get('SELECT 1 AS x FROM payments_received LIMIT 1')) {
+      const day = (n: number) => localDateString(new Date(now.getTime() - n * 86_400_000)); const at = now.toISOString(); const coo = app.db.get<Employee>("SELECT * FROM employees WHERE id = 'LS002'");
+      const won = app.db.all<{ id: string; customer: string; value: number }>("SELECT d.id, c.name AS customer, d.value FROM deals d JOIN customers c ON c.id = d.customer_id WHERE d.stage = 'won' ORDER BY d.stage_since DESC LIMIT 4");
+      const rows: [number, number, string, string, string][] = [[1, 100000, 'NEFT', 'YESIG6335002E4D3', 'DEEPA JEWELLERS LIMITED'], [1, 12272, 'Bank transfer', '046887931661', 'SHREEJI JEWELLE'], [1, 120000, 'IMPS', '633517833174', 'PRAKASHJEW'],
+        ...won.map((w, i): [number, number, string, string, string] => [i + 2, Math.round(w.value * (i % 2 ? 1 : 0.5)), i % 2 ? 'RTGS' : 'NEFT', `UTR${880011223300 + i}`, w.customer.toUpperCase().slice(0, 22)])];
+      const ids: string[] = [];
+      for (const [ago, amount, mode, ref, payer] of rows) { const id = app.db.nextId('PAY'); ids.push(id); app.db.run('INSERT INTO payments_received (id, batch_id, paid_on, amount, mode, reference, payer, description, dedupe_key, uploaded_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [id, 'PB-DEMO', day(ago), amount, mode, ref, payer, `${mode}/${ref}/${payer}`, `demo|${ref}`, 'LS002', at]); }
+      if (coo) won.slice(0, 3).forEach((w, i) => { try { void claimPayment(app, coo, ids[3 + i], { dealId: w.id }).pending.catch(() => undefined); } catch { /* a sample only */ } });
+    }
+  } catch (e) { console.error(`sample orders skipped: ${(e as Error).message}`); }
   // Sample targets for each salesperson and caller, for the demo only.
   try {
     if (!app.db.get('SELECT 1 AS x FROM person_targets LIMIT 1')) {
