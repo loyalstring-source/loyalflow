@@ -11,6 +11,7 @@ import { sendWhatsApp, waLink, waNumber } from '../../lib/whatsapp.ts';
 import type { Employee } from '../people/model.ts';
 import { isAccounts } from '../money/service.ts';
 import { createTask } from '../tasks/service.ts';
+import { winDeal } from '../sales/service.ts';
 
 // ---------- who may do what ----------
 const SEES_ALL = new Set(['PRD', 'SUP', 'ACC']); const SALES = new Set(['SAL', 'PRE']);
@@ -88,31 +89,48 @@ export function ignorePayment(app: App, actor: Employee, id: string, reason: str
 export function restorePayment(app: App, actor: Employee, id: string): void { if (!canUpload(app, actor)) throw new HttpError(403, 'Only Accounts can do this.'); app.db.run("UPDATE payments_received SET status = 'unclaimed', ignore_reason = '' WHERE id = ? AND status = 'ignored'", [id]); }
 
 // ---------- step 3: the salesperson claims ----------
-export interface ClaimableDeal { id: string; title: string; customer: string; customer_id: string; owner: string; value: number; received: number; order_id: string | null; likely: number }
-/** The won deals this person may claim against, with the ones whose customer name looks like the payer first. */
-export function claimableDeals(app: App, u: Employee, payer = ''): ClaimableDeal[] {
-  const own = isExecutive(u) ? null : scopeFor(app.db, u).people; const who = own ? `AND d.owner_id IN (${[...own].map(() => '?').join(',')})` : '';
-  const rows = app.db.all<ClaimableDeal>(`SELECT d.id, d.title, c.name AS customer, c.id AS customer_id, e.full_name AS owner, ROUND(d.value * (1 - COALESCE(d.discount_pct, 0) / 100.0), 2) AS value, o.id AS order_id,
-    COALESCE((SELECT SUM(amount) FROM payment_claims pc WHERE pc.deal_id = d.id AND pc.undone_at IS NULL), 0) AS received, 0 AS likely
-    FROM deals d JOIN customers c ON c.id = d.customer_id JOIN employees e ON e.id = d.owner_id LEFT JOIN orders o ON o.deal_id = d.id WHERE d.stage = 'won' ${who} ORDER BY d.stage_since DESC LIMIT 300`, own ? [...own] : []);
-  const p = norm(payer);
-  for (const r of rows) { const c = norm(r.customer); const head = Math.min(8, c.length, p.length); r.likely = p.length >= 4 && c.length >= 4 && (c.includes(p) || p.includes(c) || (head >= 6 && c.slice(0, head) === p.slice(0, head))) ? 1 : 0; }
-  return rows.sort((a, b) => b.likely - a.likely);
+// The bank does not say who paid, so the salesperson says it: which customer, and which of that customer's unpaid estimates the money is for.
+export interface ClaimCustomer { id: string; name: string; city: string; estimates: number; likely: number }
+export interface UnpaidEstimate { id: string; number: string; version: number; estimate_date: string; subject: string; status: string; total: number; paid: number; balance: number; deal_id: string; deal_title: string; deal_stage: string; owner: string; customer_id: string; customer: string }
+const UNPAID = `SELECT e.id, e.number, e.version, e.estimate_date, e.subject, e.status, e.total, e.deal_id, e.customer_id, c.name AS customer, d.title AS deal_title, d.stage AS deal_stage, w.full_name AS owner,
+  COALESCE((SELECT SUM(amount) FROM payment_claims pc WHERE pc.estimate_id = e.id AND pc.undone_at IS NULL), 0) AS paid, 0 AS balance
+  FROM estimates e JOIN deals d ON d.id = e.deal_id JOIN customers c ON c.id = e.customer_id JOIN employees w ON w.id = d.owner_id
+  WHERE e.status IN ('final', 'sent', 'accepted') AND d.stage <> 'lost' AND e.total > 0`;
+function unpaid(app: App, u: Employee, extra = '', params: string[] = []): UnpaidEstimate[] {
+  const own = isExecutive(u) ? null : scopeFor(app.db, u).people; const who = own ? ` AND d.owner_id IN (${[...own].map(() => '?').join(',')})` : '';
+  return app.db.all<UnpaidEstimate>(`${UNPAID}${who}${extra} ORDER BY e.estimate_date DESC, e.version DESC LIMIT 600`, [...(own ? [...own] : []), ...params]).map((e) => ({ ...e, balance: Math.round((e.total - e.paid) * 100) / 100 })).filter((e) => e.balance > 0.5);
 }
-export function claimPayment(app: App, actor: Employee, paymentId: string, input: { dealId: string; amount?: number; note?: string }): { order: Order; created: boolean; pending: Promise<void> } {
+/** The estimates of one customer that are not fully paid, newest first: what the salesperson scrolls through when claiming. */
+export const unpaidEstimates = (app: App, u: Employee, customerId: string): UnpaidEstimate[] => unpaid(app, u, ' AND e.customer_id = ?', [customerId]);
+/** Customers who have an unpaid estimate with this person (or their team), the ones whose name looks like the payer first. */
+export function claimCustomers(app: App, u: Employee, payer = ''): ClaimCustomer[] {
+  const by = new Map<string, ClaimCustomer>(); const p = norm(payer);
+  for (const e of unpaid(app, u)) { const c = by.get(e.customer_id) || { id: e.customer_id, name: e.customer, city: '', estimates: 0, likely: 0 }; c.estimates++; by.set(e.customer_id, c); }
+  for (const c of by.values()) { const n = norm(c.name); const head = Math.min(8, n.length, p.length); c.likely = p.length >= 4 && n.length >= 4 && (n.includes(p) || p.includes(n) || (head >= 6 && n.slice(0, head) === p.slice(0, head))) ? 1 : 0; }
+  return [...by.values()].sort((a, b) => b.likely - a.likely || a.name.localeCompare(b.name));
+}
+/**
+ * Claim a payment for one estimate. When the customer has more than one unpaid estimate the salesperson must confirm the choice
+ * (confirmed: true); with only one there is nothing to confirm. A deal that is still open is closed as won by the claim.
+ */
+export function claimPayment(app: App, actor: Employee, paymentId: string, input: { estimateId: string; amount?: number; note?: string; confirmed?: boolean }): { order: Order; created: boolean; pending: Promise<void> } {
   if (!canClaim(app, actor)) throw new HttpError(403, 'Payments are claimed by the sales team.');
   const p = getPayment(app, paymentId); if (!p) throw new HttpError(404, 'That payment is not on record.');
   if (p.status === 'ignored') throw new HttpError(409, 'Accounts has set this payment aside.'); if (p.left <= 0) throw new HttpError(409, 'This payment is already fully claimed.');
-  const deal = claimableDeals(app, actor).find((d) => d.id === input.dealId); if (!deal) throw new HttpError(400, 'Choose one of your won deals.');
-  const amount = Math.round((input.amount ?? p.left) * 100) / 100; if (!(amount > 0)) throw new HttpError(400, 'Enter the amount that belongs to this deal.');
+  const est = unpaid(app, actor, ' AND e.id = ?', [input.estimateId || ''])[0]; if (!est) throw new HttpError(400, 'Choose the customer and one of their unpaid estimates.');
+  const others = unpaidEstimates(app, actor, est.customer_id).length;
+  if (others > 1 && !input.confirmed) throw new HttpError(409, `${est.customer} has ${others} unpaid estimates. Tick the box to confirm that ${est.number} is the one this payment is for.`);
+  const amount = Math.round((input.amount ?? Math.min(p.left, est.balance)) * 100) / 100; if (!(amount > 0)) throw new HttpError(400, 'Enter the amount that belongs to this estimate.');
   if (amount > p.left + 0.005) throw new HttpError(400, `Only ${inr(p.left)} of this payment is left to claim.`);
-  const at = new Date().toISOString(); let order = orderOfDeal(app, deal.id); const created = !order;
-  if (!order) order = createOrder(app, actor, deal.id);
+  // Money received closes the deal: the payment is the advance the Won step asks for. A discount still waiting for approval stops it.
+  if (est.deal_stage !== 'won') { app.db.run('UPDATE deals SET po_received = 1 WHERE id = ?', [est.deal_id]); winDeal(app, actor, est.deal_id); }
+  const at = new Date().toISOString(); let order = orderOfDeal(app, est.deal_id); const created = !order;
+  if (!order) order = createOrder(app, actor, est.deal_id, est.id);
   const claimed = Math.round((p.claimed_amount + amount) * 100) / 100;
-  app.db.run('INSERT INTO payment_claims (id, payment_id, deal_id, order_id, amount, note, claimed_by, claimed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [app.db.nextId('PC'), p.id, deal.id, order.id, amount, (input.note || '').trim().slice(0, 300), actor.id, at]);
-  app.db.run('UPDATE payments_received SET claimed_amount = ?, status = ? WHERE id = ?', [claimed, claimed >= p.amount - 0.005 ? 'claimed' : 'part', p.id]);
-  audit(app.db, { entity: 'order', entityId: order.id, action: 'payment_claimed', after: { payment: p.id, amount, deal: deal.id }, actorId: actor.id });
-  for (const e of app.db.all<{ id: string }>("SELECT e.id FROM employees e JOIN departments d ON d.id = e.department_id WHERE d.code = 'ACC' AND e.status = 'active'")) if (e.id !== actor.id) app.notify.send({ employeeId: e.id, title: `${actor.full_name} claimed ${inr(amount)}`, body: `${p.payer || 'Payment'} of ${p.paid_on} for ${deal.customer}, order ${order.id}.`, link: `/orders/${order.id}`, kind: 'info', email: false });
+  app.db.run('INSERT INTO payment_claims (id, payment_id, deal_id, order_id, estimate_id, amount, note, claimed_by, claimed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', [app.db.nextId('PC'), p.id, est.deal_id, order.id, est.id, amount, (input.note || '').trim().slice(0, 300), actor.id, at]);
+  app.db.run('UPDATE payments_received SET claimed_amount = ?, status = ?, payer = CASE WHEN payer = \'\' THEN ? ELSE payer END WHERE id = ?', [claimed, claimed >= p.amount - 0.005 ? 'claimed' : 'part', est.customer, p.id]);
+  audit(app.db, { entity: 'order', entityId: order.id, action: 'payment_claimed', after: { payment: p.id, amount, estimate: est.number, customer: est.customer }, actorId: actor.id });
+  for (const e of app.db.all<{ id: string }>("SELECT e.id FROM employees e JOIN departments d ON d.id = e.department_id WHERE d.code = 'ACC' AND e.status = 'active'")) if (e.id !== actor.id) app.notify.send({ employeeId: e.id, title: `${actor.full_name} claimed ${inr(amount)}`, body: `${est.customer}, estimate ${est.number}, payment of ${p.paid_on}. Order ${order.id}.`, link: `/orders/${order.id}`, kind: 'info', email: false });
   return { order: getOrder(app, order.id)!, created, pending: created ? announceOrder(app, actor, order.id) : Promise.resolve() };
 }
 /** Accounts or an executive can undo a wrong claim; the money goes back to the list for the right person to claim. The order stays. */
@@ -130,9 +148,9 @@ export function undoClaim(app: App, actor: Employee, claimId: string, reason: st
 export const ORDER_STAGES = ['placed', 'design', 'production', 'ready', 'dispatched', 'delivered', 'closed'] as const; export type OrderStage = typeof ORDER_STAGES[number];
 export const STAGE_NAME: Record<OrderStage, string> = { placed: 'Order placed', design: 'Design approval', production: 'In production', ready: 'Ready to dispatch', dispatched: 'Dispatched', delivered: 'Delivered', closed: 'Closed' };
 export interface Order { id: string; deal_id: string; customer_id: string; owner_id: string; value: number; stage: OrderStage; welcome_call_at: string | null; welcome_call_by: string | null; welcome_task_id: string | null; notes: string; created_at: string; updated_at: string;
-  customer: string; contact_name: string; phone: string; email: string; city: string; owner: string; deal_title: string; received: number; balance: number; caller: string | null }
+  customer: string; contact_name: string; phone: string; email: string; city: string; owner: string; deal_title: string; received: number; balance: number; caller: string | null; estimate_id: string | null; estimate_number: string | null }
 export interface OrderLine { id: number; name: string; qty: number; unit: string; price: number }
-const ORD = `SELECT o.*, c.name AS customer, c.contact_name, c.phone, c.email, c.city, e.full_name AS owner, d.title AS deal_title, w.full_name AS caller,
+const ORD = `SELECT o.*, c.name AS customer, c.contact_name, c.phone, c.email, c.city, e.full_name AS owner, d.title AS deal_title, w.full_name AS caller, (SELECT number FROM estimates x WHERE x.id = o.estimate_id) AS estimate_number,
   COALESCE((SELECT SUM(amount) FROM payment_claims pc WHERE pc.order_id = o.id AND pc.undone_at IS NULL), 0) AS received, 0 AS balance
   FROM orders o JOIN customers c ON c.id = o.customer_id JOIN employees e ON e.id = o.owner_id JOIN deals d ON d.id = o.deal_id LEFT JOIN employees w ON w.id = o.welcome_call_by`;
 const fill = (o: Order | undefined): Order | undefined => { if (o) { o.stage = liveStage(o); o.balance = Math.max(0, Math.round((o.value - o.received) * 100) / 100); } return o; };
@@ -159,20 +177,20 @@ export function listOrders(app: App, u: Employee, f: { q?: string; open?: boolea
   return f.open ? rows.filter((o) => o.stage !== 'closed' && o.stage !== 'delivered') : rows;
 }
 export const orderLines = (app: App, id: string): OrderLine[] => app.db.all<OrderLine>('SELECT id, name, qty, unit, price FROM order_lines WHERE order_id = ? ORDER BY position, id', [id]);
-export interface OrderClaim { id: string; amount: number; claimed_at: string; by: string; paid_on: string; payer: string; mode: string; reference: string; undone_at: string | null; undo_reason: string; note: string }
-export const orderClaims = (app: App, id: string): OrderClaim[] => app.db.all<OrderClaim>('SELECT pc.id, pc.amount, pc.claimed_at, pc.undone_at, pc.undo_reason, pc.note, e.full_name AS by, p.paid_on, p.payer, p.mode, p.reference FROM payment_claims pc JOIN payments_received p ON p.id = pc.payment_id JOIN employees e ON e.id = pc.claimed_by WHERE pc.order_id = ? ORDER BY pc.claimed_at', [id]);
+export interface OrderClaim { id: string; amount: number; claimed_at: string; by: string; paid_on: string; payer: string; mode: string; reference: string; undone_at: string | null; undo_reason: string; note: string; estimate_number: string | null }
+export const orderClaims = (app: App, id: string): OrderClaim[] => app.db.all<OrderClaim>('SELECT pc.id, pc.amount, pc.claimed_at, pc.undone_at, pc.undo_reason, pc.note, (SELECT number FROM estimates x WHERE x.id = pc.estimate_id) AS estimate_number, e.full_name AS by, p.paid_on, p.payer, p.mode, p.reference FROM payment_claims pc JOIN payments_received p ON p.id = pc.payment_id JOIN employees e ON e.id = pc.claimed_by WHERE pc.order_id = ? ORDER BY pc.claimed_at', [id]);
 export interface OrderMessage { id: string; kind: string; channel: 'email' | 'whatsapp'; to_addr: string; body: string; status: 'sent' | 'to_send' | 'failed' | 'no_address'; detail: string; created_at: string; sent_at: string | null }
 export const orderMessages = (app: App, id: string): OrderMessage[] => app.db.all<OrderMessage>('SELECT * FROM order_messages WHERE order_id = ? ORDER BY created_at, id', [id]);
 export const orderJobs = (app: App, id: string): { id: string; product: string; qty: number; stage: string; promised_date: string | null }[] => app.db.all('SELECT id, product, qty, stage, promised_date FROM work_orders WHERE order_id = ? ORDER BY created_at', [id]);
 
-function createOrder(app: App, actor: Employee, dealId: string): Order {
+function createOrder(app: App, actor: Employee, dealId: string, estimateId: string): Order {
   const d = app.db.get<{ id: string; customer_id: string; owner_id: string; title: string; value: number; discount_pct: number }>('SELECT id, customer_id, owner_id, title, value, discount_pct FROM deals WHERE id = ?', [dealId])!;
   const id = app.db.nextId('ORD'); const at = new Date().toISOString();
-  // The lines come from the deal's estimate: the accepted one if there is one, otherwise the latest. With no estimate the deal itself is the one line.
-  const est = app.db.get<{ id: string; total: number }>("SELECT id, total FROM estimates WHERE deal_id = ? ORDER BY CASE status WHEN 'accepted' THEN 0 ELSE 1 END, version DESC, estimate_date DESC LIMIT 1", [d.id]);
+  // The lines and the value come from the estimate the salesperson chose when claiming.
+  const est = app.db.get<{ id: string; total: number }>('SELECT id, total FROM estimates WHERE id = ?', [estimateId]);
   // The order's value is what the customer has to pay: the estimate's total with tax when there is one, otherwise the deal's value after discount.
   const value = est && est.total > 0 ? Math.round(est.total * 100) / 100 : Math.round(d.value * (1 - (d.discount_pct || 0) / 100) * 100) / 100;
-  app.db.run('INSERT INTO orders (id, deal_id, customer_id, owner_id, value, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [id, d.id, d.customer_id, d.owner_id, value, actor.id, at, at]);
+  app.db.run('INSERT INTO orders (id, deal_id, estimate_id, customer_id, owner_id, value, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', [id, d.id, estimateId, d.customer_id, d.owner_id, value, actor.id, at, at]);
   const items = est ? app.db.all<{ product_id: string | null; name: string; qty: number; unit: string; rate: number }>('SELECT product_id, name, qty, unit, rate FROM estimate_items WHERE estimate_id = ? ORDER BY position', [est.id]) : [];
   if (items.length) items.forEach((it, i) => app.db.run('INSERT INTO order_lines (order_id, position, product_id, name, qty, unit, price) VALUES (?, ?, ?, ?, ?, ?, ?)', [id, i + 1, it.product_id, it.name, it.qty, it.unit, it.rate || 0]));
   else app.db.run('INSERT INTO order_lines (order_id, position, name, qty, price) VALUES (?, 1, ?, 1, ?)', [id, d.title || 'Order', value]);

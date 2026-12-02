@@ -1533,5 +1533,13 @@ CREATE INDEX idx_order_messages_order ON order_messages (order_id);
 ALTER TABLE work_orders ADD COLUMN order_id TEXT;
 CREATE INDEX idx_work_orders_order ON work_orders (order_id);
 `
+  },
+  {
+    id: '0036_claims_by_estimate',
+    sql: `
+ALTER TABLE orders ADD COLUMN estimate_id TEXT;
+ALTER TABLE payment_claims ADD COLUMN estimate_id TEXT;
+CREATE INDEX idx_payment_claims_estimate ON payment_claims (estimate_id);
+`
   }
 ];

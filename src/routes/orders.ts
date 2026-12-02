@@ -1,10 +1,12 @@
 // Orders, and the payments that create them.
 import type { App } from '../app.ts';
-import { Router, htmlResponse, HttpError } from '../lib/http.ts';
+import { Router, htmlResponse, redirect, HttpError } from '../lib/http.ts';
 import type { Employee } from '../modules/people/model.ts';
 import { isExecutive } from '../lib/scope.ts';
 import * as os from '../modules/orders/service.ts';
-import { ordersPage, paymentsPage, uploadModal, claimModal, orderPage } from '../ui/pages/orders.ts';
+import { ordersPage, paymentsPage, uploadModal, claimPage, orderPage } from '../ui/pages/orders.ts';
+import { estimateDocument } from '../ui/pages/estimates.ts';
+import { requireEstimate, estimateItems, estimateSettings } from '../modules/sales/estimates.ts';
 import { done, fail, view, user, str, num } from './helpers.ts';
 
 export function register(r: Router<Employee>, app: App): void {
@@ -24,9 +26,18 @@ export function register(r: Router<Employee>, app: App): void {
     const result = os.uploadPayments(app, user(ctx), str(b, 'fileName') || 'payments.xlsx', Buffer.from(data.includes(',') ? data.slice(data.indexOf(',') + 1) : data, 'base64'));
     lastUpload = { by: user(ctx).id, result }; return { redirect: '/orders/payments?uploaded=1' };
   }));
-  r.get('/orders/payments/:id/claim', (ctx) => { const u = see(ctx); if (!os.canClaim(app, u)) throw new HttpError(403, 'Payments are claimed by the sales team.'); const p = os.getPayment(app, ctx.params.id); if (!p) throw new HttpError(404, 'That payment is not on record.'); return htmlResponse(claimModal(p, os.claimableDeals(app, u, p.payer || p.description))); });
+  r.get('/orders/payments/:id/claim', (ctx) => {
+    const u = see(ctx); if (!os.canClaim(app, u)) throw new HttpError(403, 'Payments are claimed by the sales team.'); const p = os.getPayment(app, ctx.params.id); if (!p) throw new HttpError(404, 'That payment is not on record.');
+    if (p.status === 'ignored' || p.left <= 0) return redirect('/orders/payments');
+    const customers = os.claimCustomers(app, u, p.payer || p.description); const likely = customers.filter((c) => c.likely);
+    // With one clear match the customer is chosen already; the salesperson can still change it.
+    const customerId = ctx.query.get('customer') ?? (likely.length === 1 ? likely[0].id : customers.length === 1 ? customers[0].id : '');
+    const estimates = customerId ? os.unpaidEstimates(app, u, customerId) : []; const at = Math.max(0, estimates.findIndex((e) => e.id === ctx.query.get('est'))); const cur = estimates[at];
+    const doc = cur ? estimateDocument(requireEstimate(app, cur.id), estimateItems(app, cur.id), estimateSettings(app), `/estimates/${cur.id}/img`) : null;
+    return htmlResponse(claimPage(view(ctx), { p, customers, customerId, estimates, at, doc }));
+  });
   r.post('/orders/payments/:id/claim', (ctx) => attempt(ctx, async (b) => {
-    const out = os.claimPayment(app, user(ctx), ctx.params.id, { dealId: str(b, 'dealId'), amount: num(b, 'amount') ?? undefined, note: str(b, 'note') }); await out.pending;
+    const out = os.claimPayment(app, user(ctx), ctx.params.id, { estimateId: str(b, 'estimateId'), amount: num(b, 'amount') ?? undefined, note: str(b, 'note'), confirmed: b.confirmed === true || b.confirmed === 'on' || b.confirmed === 'true' }); await out.pending;
     return { redirect: `/orders/${out.order.id}`, toast: { title: out.created ? `Order ${out.order.id} created` : 'Payment claimed', body: out.created ? 'The customer has been told, and Production and Support can see it.' : `Added to order ${out.order.id}.`, kind: 'success' }, confetti: out.created };
   }));
   r.post('/orders/payments/:id/ignore', (ctx) => attempt(ctx, (b) => { os.ignorePayment(app, user(ctx), ctx.params.id, str(b, 'reason')); return { reload: true, toast: { title: 'Set aside', kind: 'info' } }; }));

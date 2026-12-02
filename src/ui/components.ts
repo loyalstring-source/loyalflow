@@ -185,8 +185,8 @@ export function textarea(name: string, opts: { value?: string; placeholder?: str
   return html`<textarea class="input" id="f-${name}" name="${name}" placeholder="${opts.placeholder || ''}" rows="${opts.rows || 3}" ${when(opts.required, 'required')}>${opts.value || ''}</textarea>`;
 }
 
-export function select(name: string, options: { value: string; label: HtmlValue; selected?: boolean }[], opts: { id?: string; blank?: string } = {}): Raw {
-  return html`<select class="input" id="${opts.id || 'f-' + name}" name="${name}">${when(opts.blank !== undefined, () => html`<option value="">${opts.blank}</option>`)}${options.map((o) => html`<option value="${o.value}" ${when(o.selected, 'selected')}>${o.label}</option>`)}</select>`;
+export function select(name: string, options: { value: string; label: HtmlValue; selected?: boolean }[], opts: { id?: string; blank?: string; auto?: boolean } = {}): Raw {
+  return html`<select class="input" id="${opts.id || 'f-' + name}" name="${name}" ${when(opts.auto, 'data-autosubmit')}>${when(opts.blank !== undefined, () => html`<option value="">${opts.blank}</option>`)}${options.map((o) => html`<option value="${o.value}" ${when(o.selected, 'selected')}>${o.label}</option>`)}</select>`;
 }
 
 export function chips(name: string, options: { value: string; label: HtmlValue }[], selected: string): Raw {

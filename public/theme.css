@@ -718,3 +718,15 @@ a.tm-tile:hover{text-decoration:none;color:inherit;border-color:var(--tc);box-sh
 .os-n{flex:none;width:24px;height:24px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:700;background:var(--line2);color:var(--text2)}
 .os-l{line-height:1.25}.os-done{color:var(--ink)}.os-done .os-n{background:var(--good);color:#fff}.os-now{color:var(--ink);font-weight:600}.os-now .os-n{background:var(--accent);color:#fff;box-shadow:0 0 0 3px var(--accent-soft)}
 @media (max-width:900px){.os{grid-template-columns:repeat(2,minmax(0,1fr))}.ob-board{grid-template-columns:repeat(6,220px)}}
+
+/* ---------- Claiming a payment against an estimate ---------- */
+.cl{display:grid;grid-template-columns:minmax(300px,380px) minmax(0,1fr);gap:16px;align-items:start}
+.cl-side{display:flex;flex-direction:column;gap:12px;position:sticky;top:calc(var(--shell-h,96px) + 12px)}
+.cl-side h2{display:flex;align-items:center;gap:8px;font-size:14.5px}
+.cl-n{flex:none;width:22px;height:22px;border-radius:50%;background:var(--accent);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700}
+.cl-dl{margin:0 0 4px}.cl-dl div{display:flex;justify-content:space-between;gap:10px;padding:5px 0;font-size:13px}.cl-dl div + div{border-top:1px solid var(--line2)}.cl-dl dt{color:var(--muted)}.cl-dl dd{margin:0;font-weight:600}
+.cl-ok{display:flex;gap:9px;align-items:flex-start;padding:10px 12px;border:1.5px solid #C28A1A;border-radius:var(--radius-sm);background:#FFF8E6;font-size:13px;line-height:1.4;cursor:pointer}.cl-ok input{margin-top:2px;width:18px;height:18px;flex:none}
+.cl-nav{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;position:sticky;top:var(--shell-h,96px);z-index:5;background:var(--ground);padding:8px 0}
+.cl-doc{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:8px;overflow-x:auto}
+.cl-empty{min-height:260px;display:flex;align-items:center;justify-content:center}
+@media (max-width:1000px){.cl{grid-template-columns:1fr}.cl-side{position:static}}

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.46.0 — 2 Dec 2026
+
+- **Claiming a payment now follows the estimate.** The bank does not say who paid, so the salesperson says it. Step 1: choose the customer (only customers with an unpaid estimate are listed). Step 2: that customer's unpaid estimates are shown one at a time as the estimate itself, with Previous and Next to move between them. Step 3: claim.
+- With one unpaid estimate the salesperson simply claims. With more than one, a tick is required to confirm that the estimate on screen is the one the customer paid for.
+- The order takes its lines and its value (with tax) from the chosen estimate, and each payment on the order shows which estimate it was claimed for.
+- If the deal is still open when the money arrives, claiming marks it as won. A discount still waiting for approval stops the claim until it is decided.
+
 ## 1.45.0 — 2 Dec 2026
 
 Orders, part one: from a closed deal to an order that Production and Support can see (steps 1 to 5 of the order-to-dispatch flow).
