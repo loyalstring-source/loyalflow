@@ -10,6 +10,7 @@ import { requireEstimate, estimateItems, estimateSettings } from '../modules/sal
 import { done, fail, view, user, str, num } from './helpers.ts';
 import { making, canMake } from '../modules/orders/making.ts';
 import { orderBom, listItems, canSeeSupply } from '../modules/orders/supply.ts';
+import * as dp from '../modules/orders/dispatch.ts';
 
 export function register(r: Router<Employee>, app: App): void {
   const see = (ctx: Parameters<Parameters<typeof r.get>[1]>[0]): Employee => { const u = user(ctx); if (!os.canSeeOrders(app, u)) throw new HttpError(403, 'Orders are open to Sales, Production, Support and Accounts.'); return u; };
@@ -48,7 +49,8 @@ export function register(r: Router<Employee>, app: App): void {
 
   r.get('/orders/:id', (ctx) => {
     const u = see(ctx); const o = os.requireOrder(app, u, ctx.params.id);
-    return htmlResponse(orderPage(view(ctx), { o, lines: os.orderLines(app, o.id), claims: os.orderClaims(app, o.id), messages: os.orderMessages(app, o.id), jobs: os.orderJobs(app, o.id), canUndo: os.canUpload(app, u), canAct: os.canClaim(app, u) || isExecutive(u), m: making(app, o.id), bom: orderBom(app, o.id), items: listItems(app).map((i) => ({ id: i.id, name: i.name, unit: i.unit })), canMake: canMake(app, u), canSupply: canSeeSupply(app, u) }));
+    return htmlResponse(orderPage(view(ctx), { o, lines: os.orderLines(app, o.id), claims: os.orderClaims(app, o.id), messages: os.orderMessages(app, o.id), jobs: os.orderJobs(app, o.id), canUndo: os.canUpload(app, u), canAct: os.canClaim(app, u) || isExecutive(u), m: making(app, o.id), bom: orderBom(app, o.id), items: listItems(app).map((i) => ({ id: i.id, name: i.name, unit: i.unit })), canMake: canMake(app, u), canSupply: canSeeSupply(app, u),
+      closing: { s: dp.shipping(app, o.id), updates: dp.shipUpdates(app, o.id), block: dp.dispatchBlock(app, o), support: dp.supportPeople(app), carriers: dp.carriers(app), can: { confirm: dp.canConfirmPay(app, u, o), verify: dp.canVerify(app, u), override: dp.canOverride(app, u), make: canMake(app, u), ship: dp.canShipNote(app, u, o), plan: dp.canPlan(app, u) } } }));
   });
   r.post('/orders/:id/welcome-call', (ctx) => attempt(ctx, (b) => { const u = see(ctx); const o = os.requireOrder(app, u, ctx.params.id); if (!os.canClaim(app, u)) throw new HttpError(403, 'The welcome call is made by the sales team.'); os.welcomeCallDone(app, u, o, str(b, 'note')); return { reload: true, toast: { title: 'Welcome call recorded', kind: 'success' } }; }));
   r.post('/orders/:id/messages/:mid/sent', (ctx) => attempt(ctx, () => { const u = see(ctx); const o = os.requireOrder(app, u, ctx.params.id); os.markSentByHand(app, u, o, ctx.params.mid); return { reload: true }; }));

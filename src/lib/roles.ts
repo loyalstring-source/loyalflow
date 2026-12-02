@@ -8,7 +8,7 @@ import { audit } from './audit.ts';
 export const LEVELS = ['none', 'link', 'view', 'work', 'manage'] as const;
 export type Level = typeof LEVELS[number];
 export const rank = (l: Level): number => LEVELS.indexOf(l);
-export type ModuleKey = 'desk' | 'dev' | 'sales' | 'production' | 'procurement' | 'budgets' | 'analytics' | 'company' | 'sops' | 'tasks' | 'people' | 'attendance' | 'appraisals' | 'hire' | 'payroll' | 'settings';
+export type ModuleKey = 'desk' | 'dev' | 'sales' | 'production' | 'orders' | 'procurement' | 'budgets' | 'analytics' | 'company' | 'sops' | 'tasks' | 'people' | 'attendance' | 'appraisals' | 'hire' | 'payroll' | 'settings';
 export type DataScope = 'self' | 'team' | 'company';
 
 export interface ModuleDef { key: ModuleKey; group: string; name: string; levels: Partial<Record<Level, string>> }
@@ -18,6 +18,7 @@ export const MODULE_DEFS: ModuleDef[] = [
   { key: 'dev', group: 'Work', name: 'Development', levels: { none: 'No access', link: 'Not in the menu; can open an issue from a link', view: 'See the board, sprints and releases', work: 'Create and move issues, run sprints and releases' } },
   { key: 'sales', group: 'Work', name: 'Sales pipeline', levels: { none: 'No access', link: 'Not in the menu; can open a deal or customer from a link', view: 'See deals and customers', work: 'Create and move own deals, log calls and visits', manage: 'Also work on anyone\'s deals' } },
   { key: 'production', group: 'Work', name: 'Production', levels: { none: 'No access', link: 'Not in the menu; can open a work order from a link', view: 'See the production board', work: 'Create and move work orders' } },
+  { key: 'orders', group: 'Work', name: 'Orders and dispatch', levels: { work: 'The usual order steps for their team', manage: 'Can also allow dispatch before full payment is verified' } },
   { key: 'procurement', group: 'Work', name: 'Procurement', levels: { none: 'No access', link: 'Not in the menu', view: 'See forecast, materials and purchases' } },
   { key: 'sops', group: 'Work', name: 'SOPs', levels: { work: 'Do own checklists', manage: 'Also create and change SOPs' } },
   { key: 'tasks', group: 'Work', name: 'Tasks and approvals', levels: { work: 'Own tasks and requests', manage: 'Also give tasks to other people' } },
@@ -54,6 +55,7 @@ export function defaultPerms(code: string, frole: string): { perms: Perms; scope
     dev: hr ? 'none' : exec || ['DEV', 'QA'].includes(code) ? 'work' : seen('dev'),
     sales: hr ? 'none' : exec || (['SAL', 'PRE'].includes(code) && manager) ? 'manage' : ['SAL', 'PRE'].includes(code) ? 'work' : seen('sales'),
     production: hr ? 'none' : prodWork ? max('work', 'work') : seen('production'),
+    orders: 'work',
     procurement: hr ? 'none' : wide || menu.includes('procurement') ? 'view' : 'link',
     sops: manager ? 'manage' : 'work',
     tasks: manager ? 'manage' : 'work',
@@ -118,7 +120,8 @@ export function roleOf(db: Db, user: Who): Role {
 }
 /** How much this person can do in a module. Administrators can do everything, so nobody can lock the company out. */
 export function levelOf(db: Db, user: Who, module: ModuleKey): Level {
-  if (user.is_admin === 1) { const offered = LEVELS.filter((l) => moduleDef(module).levels[l] !== undefined); return offered[offered.length - 1]; }
+  // Allowing dispatch before full payment is never automatic, even for an administrator: it is given by name in a role.
+  if (user.is_admin === 1 && module !== 'orders') { const offered = LEVELS.filter((l) => moduleDef(module).levels[l] !== undefined); return offered[offered.length - 1]; }
   return roleOf(db, user).perms[module];
 }
 export const atLeast = (db: Db, user: Who, module: ModuleKey, level: Level): boolean => rank(levelOf(db, user, module)) >= rank(level);

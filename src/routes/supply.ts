@@ -6,6 +6,7 @@ import { isExecutive } from '../lib/scope.ts';
 import { localDateString } from '../lib/time.ts';
 import * as sp from '../modules/orders/supply.ts';
 import * as mk from '../modules/orders/making.ts';
+import * as dp from '../modules/orders/dispatch.ts';
 import { requireOrder } from '../modules/orders/service.ts';
 import { decideTask } from '../modules/tasks/service.ts';
 import { isAccounts, PAY_MODES } from '../modules/money/service.ts';
@@ -81,6 +82,21 @@ export function register(r: Router<Employee>, app: App): void {
   r.post('/orders/:id/start', (ctx) => attempt(ctx, () => { mk.startOrder(app, user(ctx), ord(ctx)); return { reload: true, toast: { title: 'Order taken up', body: 'Send the tag design to the customer next.', kind: 'success' } }; }));
   r.post('/orders/:id/design', (ctx) => attempt(ctx, async (b) => { await mk.sendDesign(app, user(ctx), ord(ctx), str(b, 'file') ? { base64: str(b, 'file'), name: str(b, 'fileName') || 'design.png' } : null, app.cfg.baseUrl); return { reload: true, toast: { title: 'Design sent to the customer', kind: 'success' } }; }));
   r.post('/orders/:id/design/decide', (ctx) => attempt(ctx, async (b) => { await mk.decideDesign(app, ord(ctx), str(b, 'decision') === 'approved' ? 'approved' : 'changes', str(b, 'by'), str(b, 'note'), user(ctx)); return { reload: true, toast: { title: 'Recorded', kind: 'success' } }; }));
+  // Steps 11 to 15: payment check, dispatch, shipment status, implementation, delivery.
+  const up = (b: Record<string, unknown>, k: string): { base64: string; name: string } | null => (str(b, k) ? { base64: str(b, k), name: str(b, `${k}Name`) || 'photo.jpg' } : null);
+  r.post('/orders/:id/pay/confirm', (ctx) => attempt(ctx, (b) => { dp.confirmPayment(app, user(ctx), ord(ctx), str(b, 'note')); return { reload: true, toast: { title: 'Sent to Accounts to verify', kind: 'success' } }; }));
+  r.post('/orders/:id/pay/verify', (ctx) => attempt(ctx, () => { dp.verifyPayment(app, user(ctx), ord(ctx), true, ''); return { reload: true, toast: { title: 'Full payment verified', body: 'The order can be dispatched once it is ready.', kind: 'success' } }; }));
+  r.post('/orders/:id/pay/back', (ctx) => attempt(ctx, (b) => { dp.verifyPayment(app, user(ctx), ord(ctx), false, str(b, 'reason')); return { reload: true, toast: { title: 'Sent back to the salesperson', kind: 'info' } }; }));
+  r.post('/orders/:id/override/ask', (ctx) => attempt(ctx, (b) => { dp.askOverride(app, user(ctx), ord(ctx), str(b, 'reason')); return { reload: true, toast: { title: 'Sent to the COO', body: 'You will be told when it is decided.', kind: 'success' } }; }));
+  r.post('/orders/:id/override', (ctx) => attempt(ctx, (b) => { dp.allowDispatch(app, user(ctx), ord(ctx), str(b, 'reason')); return { reload: true, toast: { title: 'Dispatch allowed before full payment', kind: 'success' } }; }));
+  r.post('/orders/:id/dispatch', (ctx) => attempt(ctx, async (b) => {
+    await dp.dispatchOrder(app, user(ctx), ord(ctx), { mode: str(b, 'mode'), carrier: str(b, 'carrier'), trackingNo: str(b, 'trackingNo'), trackingUrl: str(b, 'trackingUrl'), invoiceNo: str(b, 'invoiceNo'), packages: num(b, 'packages') ?? 1, insured: str(b, 'insured') !== 'no', insuredValue: num(b, 'insuredValue') ?? 0, insurer: str(b, 'insurer'), policyNo: str(b, 'policyNo'), noInsuranceReason: str(b, 'noInsuranceReason'), expectedOn: str(b, 'expectedOn'), note: str(b, 'note') }, up(b, 'photo'));
+    return { reload: true, toast: { title: 'Order dispatched', body: 'The customer, Support and the salesperson have been told.', kind: 'success' } };
+  }));
+  r.post('/orders/:id/ship', (ctx) => attempt(ctx, async (b) => { await dp.shipUpdate(app, user(ctx), ord(ctx), str(b, 'status'), str(b, 'note')); return { reload: true, toast: { title: 'Shipment status recorded', kind: 'success' } }; }));
+  r.post('/orders/:id/implementation', (ctx) => attempt(ctx, async (b) => { await dp.planImplementation(app, user(ctx), ord(ctx), { on: str(b, 'on'), mode: str(b, 'mode'), personId: str(b, 'personId'), note: str(b, 'note') }); return { reload: true, toast: { title: 'Implementation planned', kind: 'success' } }; }));
+  r.post('/orders/:id/delivered', (ctx) => attempt(ctx, async (b) => { await dp.confirmDelivery(app, user(ctx), ord(ctx), { receivedBy: str(b, 'receivedBy'), on: str(b, 'on'), note: str(b, 'note') }, up(b, 'photo')); return { reload: true, toast: { title: 'Delivered. Order closed.', kind: 'success' }, confetti: true }; }));
+  r.get('/orders/:id/file/:which', (ctx) => { const o = ord(ctx); const f = dp.shipFile(app, o.id, ctx.params.which === 'delivery' ? 'delivery' : 'packing'); if (!f) throw new HttpError(404, 'No photo has been attached.'); return { status: 200, headers: { 'content-type': f.type, 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' }, body: f.body }; });
   r.get('/orders/:id/design/file', (ctx) => { const o = ord(ctx); const f = mk.designFile(app, o.id); if (!f) throw new HttpError(404, 'No design has been attached.'); return { status: 200, headers: { 'content-type': f.type, 'content-disposition': `inline; filename="${f.name.replace(/"/g, '')}"`, 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' }, body: f.body }; });
   r.post('/orders/:id/making', (ctx) => attempt(ctx, async () => { const out = await mk.startMaking(app, user(ctx), ord(ctx)); return { reload: true, toast: { title: 'Manufacturing started', body: out.short.length ? `Short in stock: ${out.short.join(', ')}` : 'Materials issued from stock.', kind: out.short.length ? 'info' : 'success' } }; }));
   r.post('/orders/:id/step/:step', (ctx) => attempt(ctx, () => { const step = ctx.params.step === 'binding' ? 'binding' : 'laser'; mk.stepDone(app, user(ctx), ord(ctx), step); return { reload: true, toast: { title: step === 'laser' ? 'Laser marking done' : 'Data binding done: ready to dispatch', kind: 'success' } }; }));

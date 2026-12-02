@@ -1574,5 +1574,52 @@ ALTER TABLE orders ADD COLUMN binding_at TEXT;
 ALTER TABLE orders ADD COLUMN binding_by TEXT;
 CREATE UNIQUE INDEX idx_orders_design_token ON orders (design_token) WHERE design_token IS NOT NULL;
 `
+  },
+  {
+    id: '0038_payment_dispatch_delivery',
+    sql: `
+ALTER TABLE orders ADD COLUMN pay_confirmed_at TEXT;
+ALTER TABLE orders ADD COLUMN pay_confirmed_by TEXT;
+ALTER TABLE orders ADD COLUMN pay_note TEXT NOT NULL DEFAULT '';
+ALTER TABLE orders ADD COLUMN pay_task_id TEXT;
+ALTER TABLE orders ADD COLUMN pay_verified_at TEXT;
+ALTER TABLE orders ADD COLUMN pay_verified_by TEXT;
+ALTER TABLE orders ADD COLUMN pay_back_note TEXT NOT NULL DEFAULT '';
+ALTER TABLE orders ADD COLUMN override_at TEXT;
+ALTER TABLE orders ADD COLUMN override_by TEXT;
+ALTER TABLE orders ADD COLUMN override_reason TEXT NOT NULL DEFAULT '';
+ALTER TABLE orders ADD COLUMN override_task_id TEXT;
+ALTER TABLE orders ADD COLUMN dispatched_at TEXT;
+ALTER TABLE orders ADD COLUMN dispatched_by TEXT;
+ALTER TABLE orders ADD COLUMN ship_mode TEXT NOT NULL DEFAULT '';
+ALTER TABLE orders ADD COLUMN carrier TEXT NOT NULL DEFAULT '';
+ALTER TABLE orders ADD COLUMN tracking_no TEXT NOT NULL DEFAULT '';
+ALTER TABLE orders ADD COLUMN tracking_url TEXT NOT NULL DEFAULT '';
+ALTER TABLE orders ADD COLUMN invoice_no TEXT NOT NULL DEFAULT '';
+ALTER TABLE orders ADD COLUMN packages INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE orders ADD COLUMN insured INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE orders ADD COLUMN insured_value REAL NOT NULL DEFAULT 0;
+ALTER TABLE orders ADD COLUMN insurer TEXT NOT NULL DEFAULT '';
+ALTER TABLE orders ADD COLUMN policy_no TEXT NOT NULL DEFAULT '';
+ALTER TABLE orders ADD COLUMN no_insurance_reason TEXT NOT NULL DEFAULT '';
+ALTER TABLE orders ADD COLUMN expected_on TEXT;
+ALTER TABLE orders ADD COLUMN pack_photo TEXT NOT NULL DEFAULT '';
+ALTER TABLE orders ADD COLUMN ship_note TEXT NOT NULL DEFAULT '';
+ALTER TABLE orders ADD COLUMN ship_status TEXT NOT NULL DEFAULT '';
+ALTER TABLE orders ADD COLUMN impl_on TEXT;
+ALTER TABLE orders ADD COLUMN impl_mode TEXT NOT NULL DEFAULT '';
+ALTER TABLE orders ADD COLUMN impl_person TEXT;
+ALTER TABLE orders ADD COLUMN impl_note TEXT NOT NULL DEFAULT '';
+ALTER TABLE orders ADD COLUMN impl_planned_at TEXT;
+ALTER TABLE orders ADD COLUMN impl_planned_by TEXT;
+ALTER TABLE orders ADD COLUMN impl_tasks TEXT NOT NULL DEFAULT '';
+ALTER TABLE orders ADD COLUMN delivered_at TEXT;
+ALTER TABLE orders ADD COLUMN delivered_by TEXT;
+ALTER TABLE orders ADD COLUMN received_by TEXT NOT NULL DEFAULT '';
+ALTER TABLE orders ADD COLUMN delivery_note TEXT NOT NULL DEFAULT '';
+ALTER TABLE orders ADD COLUMN delivery_photo TEXT NOT NULL DEFAULT '';
+CREATE TABLE order_ship_updates (id INTEGER PRIMARY KEY AUTOINCREMENT, order_id TEXT NOT NULL REFERENCES orders(id), status TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', by_id TEXT REFERENCES employees(id), at TEXT NOT NULL);
+CREATE INDEX idx_order_ship_updates_order ON order_ship_updates (order_id);
+`
   }
 ];

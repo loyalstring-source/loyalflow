@@ -16,6 +16,8 @@ import * as lists from '../../lib/lists.ts';
 import { dailyLog } from '../presales/daily.ts';
 import { periodBoard } from '../brief/people-targets.ts';
 import { localDateString, addDays, fiscalYear } from '../../lib/time.ts';
+import { listOrders, listPayments, seesAllOrders, canSeeOrders, ORDER_STAGES, STAGE_NAME } from '../orders/service.ts';
+import { shipping } from '../orders/dispatch.ts';
 
 export type Fmt = 'text' | 'int' | 'money' | 'pct' | 'num' | 'date' | 'link';
 export interface Column { header: string; fmt?: Fmt; width?: number }
@@ -66,6 +68,10 @@ const sales = (app: App, u: Employee): boolean => atLeast(app.db, u, 'sales', 'v
 const desk = (app: App, u: Employee): boolean => atLeast(app.db, u, 'desk', 'view');
 const dev = (app: App, u: Employee): boolean => atLeast(app.db, u, 'dev', 'view');
 const prod = (app: App, u: Employee): boolean => atLeast(app.db, u, 'production', 'view');
+const ordersAll = (app: App, u: Employee): boolean => seesAllOrders(app, u);
+const ordersAny = (app: App, u: Employee): boolean => canSeeOrders(app, u);
+const daysSince = (iso: string | null | undefined): number | null => (iso ? Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 86400000)) : null);
+const payWord = (s: { pay_verified_at: string | null; override_at: string | null; pay_confirmed_at: string | null }): string => (s.pay_verified_at ? 'Verified by Accounts' : s.override_at ? 'Dispatch allowed before payment' : s.pay_confirmed_at ? 'Waiting for Accounts' : 'Not confirmed by Sales');
 const managerOrAbove = (app: App, u: Employee): boolean => can(app.db, u, 'reports.company');
 const attendanceAllowed = (app: App, u: Employee): boolean => can(app.db, u, 'attendance.manage') || scopeFor(app.db, u).level !== 'self';
 const netValue = 'd.value * (1 - COALESCE(d.discount_pct, 0) / 100.0)';
@@ -316,6 +322,40 @@ export const REPORTS: ReportDef[] = [
         WHERE w.kind = 'order' AND w.promised_date BETWEEN ? AND ? AND ((w.dispatched_at IS NULL AND w.promised_date < ?) OR (w.dispatched_at IS NOT NULL AND ${ld('w.dispatched_at')} > w.promised_date)) ORDER BY w.promised_date`, [c.from, c.to, today])
         .map((r): Cell[] => [link(r.id, `/work-orders/${r.id}`), r.customer, r.product, r.promised, r.disp, Math.round((Date.parse(r.disp || today) - Date.parse(r.promised)) / 86400000), r.disp ? 'Left late' : `Not dispatched · ${lists.label('production.stages', r.stage)}`, r.mat === 'short' || r.mat === 'waiting' ? `Materials ${r.mat}${r.note ? ': ' + r.note : ''}` : r.note, r.who]);
       return { columns: [{ header: 'Order', fmt: 'link' }, { header: 'Customer' }, { header: 'Product' }, { header: 'Promised', fmt: 'date' }, { header: 'Dispatched', fmt: 'date' }, { header: 'Days late', fmt: 'int' }, { header: 'Status' }, { header: 'Reason noted', width: 40 }, { header: 'With' }], rows };
+    } },
+
+  // ===== Orders, from payment to delivery =====
+  { key: 'orders-by-stage', module: 'production', title: 'Orders at each stage', about: 'How many orders stand at each stage today, what they are worth, what is still to be collected and how old the oldest one is.', filters: [], noRange: true, allowed: ordersAny,
+    run(app, c) {
+      const all = listOrders(app, c.viewer);
+      const rows = ORDER_STAGES.map((st): Cell[] => { const os = all.filter((o) => o.stage === st); return [STAGE_NAME[st], os.length, os.reduce((a, o) => a + o.value, 0), os.reduce((a, o) => a + o.balance, 0), os.length ? Math.max(...os.map((o) => daysSince(o.created_at) || 0)) : null]; });
+      return { columns: [{ header: 'Stage' }, { header: 'Orders', fmt: 'int' }, { header: 'Value', fmt: 'money' }, { header: 'To be collected', fmt: 'money' }, { header: 'Oldest (days)', fmt: 'int' }], rows, totals: ['Total', sum(rows, 1), sum(rows, 2), sum(rows, 3), null],
+        chart: { title: 'Orders at each stage', labels: rows.map((r) => String(r[0])), values: rows.map((r) => Number(r[1])) }, note: all.length ? undefined : 'No orders yet. An order is created when a salesperson claims a payment.' };
+    } },
+  { key: 'orders-open-age', module: 'production', title: 'Open orders by age', about: 'Every order not yet delivered, oldest first: where it stands, how long it has been open and whether the payment is cleared for dispatch.', filters: [], noRange: true, allowed: ordersAny,
+    run(app, c) {
+      const rows = listOrders(app, c.viewer, { open: true }).sort((a, b) => a.created_at.localeCompare(b.created_at)).map((o): Cell[] => { const s = shipping(app, o.id); return [link(o.id, `/orders/${o.id}`), o.customer, o.owner, STAGE_NAME[o.stage], localDateString(new Date(o.created_at)), daysSince(o.created_at), o.value, o.balance, payWord(s)]; });
+      return { columns: [{ header: 'Order', fmt: 'link' }, { header: 'Customer' }, { header: 'Salesperson' }, { header: 'Stage' }, { header: 'Placed', fmt: 'date' }, { header: 'Days open', fmt: 'int' }, { header: 'Value', fmt: 'money' }, { header: 'To be collected', fmt: 'money' }, { header: 'Full payment' }], rows, totals: ['Total', null, null, null, null, null, sum(rows, 6), sum(rows, 7), null] };
+    } },
+  { key: 'orders-dispatched', module: 'production', title: 'Dispatches: time taken, on time and insurance', about: 'Orders dispatched in the period: days from order to dispatch, whether they left by the promised date, who carried them, the insured value, and any that left before full payment.', filters: [], allowed: ordersAll,
+    run(app, c) {
+      const list = app.db.all<{ id: string; customer: string; created_at: string; dispatched_at: string; disp: string; carrier: string; ship_mode: string; tracking_no: string; insured: number; insured_value: number; pay_verified_at: string | null; delivered_at: string | null; promised: string | null }>(`SELECT o.id, c.name AS customer, o.created_at, o.dispatched_at, ${ld('o.dispatched_at')} AS disp, o.carrier, o.ship_mode, o.tracking_no, o.insured, o.insured_value, o.pay_verified_at, o.delivered_at, (SELECT MAX(w.promised_date) FROM work_orders w WHERE w.order_id = o.id) AS promised
+        FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.dispatched_at IS NOT NULL AND ${ld('o.dispatched_at')} BETWEEN ? AND ? ORDER BY o.dispatched_at`, [c.from, c.to]);
+      const rows = list.map((r): Cell[] => [link(r.id, `/orders/${r.id}`), r.customer, localDateString(new Date(r.created_at)), r.disp, Math.max(0, Math.round((Date.parse(r.disp) - Date.parse(localDateString(new Date(r.created_at)))) / 86400000)), r.promised, r.promised ? (r.disp <= r.promised ? 'On time' : 'Late') : 'No date promised', r.ship_mode === 'hand' ? 'Our own person' : r.carrier, r.tracking_no, r.insured ? r.insured_value : null, r.insured ? 'Insured' : 'Not insured', r.pay_verified_at && r.pay_verified_at <= r.dispatched_at ? 'After full payment' : 'Before full payment', r.delivered_at ? localDateString(new Date(r.delivered_at)) : null]);
+      const dated = rows.filter((r) => r[6] !== 'No date promised'); const ok = dated.filter((r) => r[6] === 'On time').length;
+      return { columns: [{ header: 'Order', fmt: 'link' }, { header: 'Customer' }, { header: 'Placed', fmt: 'date' }, { header: 'Dispatched', fmt: 'date' }, { header: 'Days taken', fmt: 'int' }, { header: 'Promised', fmt: 'date' }, { header: 'On time' }, { header: 'Carried by' }, { header: 'Tracking' }, { header: 'Insured for', fmt: 'money' }, { header: 'Insurance' }, { header: 'Payment' }, { header: 'Delivered', fmt: 'date' }], rows,
+        note: rows.length ? `${rows.length} dispatched. ${dated.length ? `${ok} of ${dated.length} with a promised date left on time.` : 'None had a promised date, so on-time cannot be worked out.'} ${rows.filter((r) => r[10] === 'Not insured').length} without insurance, ${rows.filter((r) => r[11] === 'Before full payment').length} before full payment.` : undefined };
+    } },
+  { key: 'orders-payment-pending', module: 'sales', title: 'Orders with payment pending', about: 'Orders where money is still to be collected or the full payment has not been verified by Accounts, with those already dispatched shown first.', filters: [], noRange: true, allowed: ordersAny,
+    run(app, c) {
+      const rows = listOrders(app, c.viewer).map((o) => ({ o, s: shipping(app, o.id) })).filter((x) => x.o.balance > 0.5 || !x.s.pay_verified_at).sort((a, b) => Number(!!b.s.dispatched_at) - Number(!!a.s.dispatched_at) || b.o.balance - a.o.balance)
+        .map(({ o, s }): Cell[] => [link(o.id, `/orders/${o.id}`), o.customer, o.owner, STAGE_NAME[o.stage], o.value, o.received, o.balance, payWord(s), s.dispatched_at ? localDateString(new Date(s.dispatched_at)) : null, daysSince(s.dispatched_at), s.override_at ? s.override_reason : null]);
+      return { columns: [{ header: 'Order', fmt: 'link' }, { header: 'Customer' }, { header: 'Salesperson' }, { header: 'Stage' }, { header: 'Order value', fmt: 'money' }, { header: 'Received', fmt: 'money' }, { header: 'To be collected', fmt: 'money' }, { header: 'Full payment' }, { header: 'Dispatched', fmt: 'date' }, { header: 'Days since dispatch', fmt: 'int' }, { header: 'Why it left before payment', width: 40 }], rows, totals: ['Total', null, null, null, sum(rows, 4), sum(rows, 5), sum(rows, 6), null, null, null, null] };
+    } },
+  { key: 'orders-unclaimed-payments', module: 'finance', title: 'Payments not claimed yet', about: 'Money that has reached the bank and is still waiting for a salesperson to say which customer and estimate it is for, oldest first.', filters: [], noRange: true, allowed: (app, u) => isAccounts(app, u),
+    run(app) {
+      const rows = listPayments(app, { status: 'open' }).sort((a, b) => a.paid_on.localeCompare(b.paid_on)).map((p): Cell[] => [p.paid_on, p.payer || p.description.slice(0, 60), p.mode, p.reference, p.amount, p.left, daysSince(`${p.paid_on}T00:00:00+05:30`)]);
+      return { columns: [{ header: 'Received on', fmt: 'date' }, { header: 'From (as the bank shows it)', width: 40 }, { header: 'How' }, { header: 'Reference' }, { header: 'Amount', fmt: 'money' }, { header: 'Not claimed', fmt: 'money' }, { header: 'Days waiting', fmt: 'int' }], rows, totals: ['Total', null, null, null, sum(rows, 4), sum(rows, 5), null] };
     } },
 
   // ===== Finance =====

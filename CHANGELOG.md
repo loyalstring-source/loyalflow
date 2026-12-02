@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.48.0 — 2 Dec 2026
+
+Orders, part three: full payment, dispatch with insurance, shipment status, implementation and delivery (steps 11 to 15). The order-to-dispatch flow is now complete.
+
+- **Full payment** (step 11): the salesperson confirms the customer has paid in full; Accounts verifies it or sends it back with a reason. If money is still to come, the salesperson must say why the order counts as settled (TDS, credit note). Accounts gets a task for each one.
+- **No dispatch before full payment.** Only the COO can let an order go earlier, with a reason that stays on the order. Anyone on the order can ask, and the request reaches the COO in Approvals. The right can be given to others in Settings → Roles and permissions → "Orders and dispatch: Manage"; it is not automatic for anyone else, administrators included.
+- **Dispatch with insurance** (step 12), entered by Production: courier, CHA for exports, transport or our own person; tracking number, invoice number, packages, expected date, insured value, insurer and policy, an optional packing photo and tracking link. An order can go without insurance only with a written reason. Dispatch is refused while manufacturing is unfinished.
+- **Shipment status** (step 13): the customer is told on dispatch and on every status change (in transit, at customs, out for delivery, held up, coming back), unless the order is set not to notify. Support and the salesperson are told every time.
+- **Implementation** (step 14): on dispatch the salesperson and the Support lead each get a task to agree the date with the customer. The plan (date, at the customer or remote, who from Support) is entered on the order, can be changed, and gives the Support person a task for that day.
+- **Delivery** (step 15): Production confirms who received the goods, with an optional proof of delivery. That closes the order.
+- The production jobs linked to an order move to dispatched and delivered with it, so the Production board and its on-time figures stay right.
+- **Five new reports**: Orders at each stage; Open orders by age; Dispatches (time taken, on time, insurance, any before full payment); Orders with payment pending; Payments not claimed yet.
+- WhatsApp Business templates used by these steps: `order_dispatched`, `shipment_update`, `implementation_planned`, `order_delivered`.
+
 ## 1.47.0 — 2 Dec 2026
 
 Orders, part two: BOM, stock, buying with vendors, design approval and manufacturing (steps 6 to 10 of the order-to-dispatch flow).

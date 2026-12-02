@@ -53,6 +53,7 @@ export function register(r: Router<Employee>, app: App): void {
     const e = getEmployee(db, ctx.query.get('id') || ''); if (!e) return fail(ctx, 404, 'No such person.');
     const c = getSetting(db, 'company'); const extras: string[] = [];
     if (e.id === c.salesHeadId) extras.push('Named as Sales Head in Settings, so can always work on anyone\'s deals.');
+    if (e.id === c.cooId) extras.push('Named as COO in Settings, so can always allow an order to be dispatched before full payment.');
     if (e.id === c.productionHodId) extras.push('Named as Production HOD in Settings, so can always create and move work orders.');
     return htmlResponse(roleCheckPage(v, { person: e, role: roleOf(db, e), scope: dataScope(db, e), extras, rows: MODULE_DEFS.map((m) => { const level = levelOf(db, e, m.key); return { group: m.group, name: m.name, level, meaning: m.levels[level] || '' }; }) }));
   });

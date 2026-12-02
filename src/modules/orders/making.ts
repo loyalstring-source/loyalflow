@@ -19,11 +19,11 @@ const now = (): string => new Date().toISOString();
 const first = (s: string): string => (s || '').trim().split(/\s+/)[0] || 'Customer';
 const set = (app: App, id: string, sql: string, p: (string | number | null)[]): void => { app.db.run(`UPDATE orders SET ${sql}, updated_at = ? WHERE id = ?`, [...p, now(), id]); };
 /** Tell the customer by email and WhatsApp, unless the order is set not to notify. */
-async function tell(app: App, o: Order, kind: string, subject: string, text: string, params: string[]): Promise<void> {
+export async function tell(app: App, o: Order, kind: string, subject: string, text: string, params: string[]): Promise<void> {
   if (!making(app, o.id).notify_customer) return;
   await sendOrderMessage(app, o, kind, 'email', subject, text); await sendOrderMessage(app, o, kind, 'whatsapp', '', text, { name: process.env[`WHATSAPP_TPL_${kind.toUpperCase()}`] || kind, params });
 }
-const staff = (app: App, o: Order, title: string, body: string): void => { const ids = new Set([o.owner_id, ...app.db.all<{ id: string }>("SELECT e.id FROM employees e JOIN departments d ON d.id = e.department_id WHERE d.code = 'PRD' AND e.status = 'active'").map((e) => e.id)]); for (const id of ids) app.notify.send({ employeeId: id, title, body, link: `/orders/${o.id}`, kind: 'info', email: false }); };
+export const staff = (app: App, o: Order, title: string, body: string): void => { const ids = new Set([o.owner_id, ...app.db.all<{ id: string }>("SELECT e.id FROM employees e JOIN departments d ON d.id = e.department_id WHERE d.code = 'PRD' AND e.status = 'active'").map((e) => e.id)]); for (const id of ids) app.notify.send({ employeeId: id, title, body, link: `/orders/${o.id}`, kind: 'info', email: false }); };
 
 export function setNotify(app: App, actor: Employee, o: Order, on: boolean): void { if (!canMake(app, actor) && actor.id !== o.owner_id) throw new HttpError(403, 'This is set by Production or the salesperson.'); set(app, o.id, 'notify_customer = ?', [on ? 1 : 0]); audit(app.db, { entity: 'order', entityId: o.id, action: on ? 'notify_on' : 'notify_off', actorId: actor.id }); }
 
