@@ -8,6 +8,7 @@ import { listTickets } from '../modules/desk/service.ts';
 import { listDeals } from '../modules/sales/service.ts';
 import { listTasks } from '../modules/tasks/service.ts';
 import { requestPasswordReset, logoutEverywhere, setTemporaryPassword } from '../lib/auth.ts';
+import { assetsOf, hrPeople } from '../modules/assets/service.ts';
 import { randomInt } from 'node:crypto';
 import { savePhoto, removePhoto, photoFile, canChangePhoto } from '../modules/people/photo.ts';
 import { audit } from '../lib/audit.ts';
@@ -89,6 +90,8 @@ export function register(r: Router<Employee>, app: App): void {
       app.db.run('UPDATE employees SET full_name = ?, email = ?, designation = ?, department_id = ?, sub_team = ?, site_id = ?, functional_role = ?, reporting_manager_id = ?, shift_code = ?, join_date = ?, status = ?, lang = ?, mobile = ?, updated_at = ? WHERE id = ?',
         [fields.full_name, fields.email, fields.designation, fields.department_id, fields.sub_team, fields.site_id, fields.functional_role, fields.reporting_manager_id, fields.shift_code, fields.join_date, fields.status, fields.lang, fields.mobile, nowIso, existing.id]);
       if (fields.status === 'inactive') logoutEverywhere(app, existing.id);
+      // Someone leaving with company assets still in their name: HR is told at once, so nothing walks out of the door.
+      if (fields.status === 'inactive' && existing.status === 'active') { const held = assetsOf(app, existing.id); if (held.length) for (const id of hrPeople(app)) app.notify.send({ employeeId: id, title: `${existing.full_name} is leaving with ${held.length} asset${held.length === 1 ? '' : 's'} in their name`, body: held.slice(0, 5).map((a) => a.name).join(', '), link: '/assets/people', kind: 'warn', email: false }); }
       // Leaving: the last working day is what the staff-leaving report counts from. Marking someone inactive without a date uses today.
       const day = (k: string): string | null => (/^\d{4}-\d{2}-\d{2}$/.test(str(b, k)) ? str(b, k) : null);
       const leftOn = fields.status === 'inactive' ? day('left_on') || existing.left_on || localDateString(new Date()) : day('left_on');

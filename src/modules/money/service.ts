@@ -423,7 +423,62 @@ export function recordStandingPayment(app: App, actor: Employee, input: { recurr
 }
 
 // ---------- petty cash ----------
-export function pettyBalance(app: App): number { return round2(app.db.get<{ b: number }>("SELECT COALESCE(SUM(debit - credit), 0) AS b FROM expense_ledger WHERE party = 'petty'")!.b); }
+/** The box Accounts keeps: every petty-cash line except those of people who hold their own float. */
+export function pettyBalance(app: App): number { const h = pettyHolders(app); return round2(app.db.get<{ b: number }>(`SELECT COALESCE(SUM(debit - credit), 0) AS b FROM expense_ledger WHERE party = 'petty' ${h.length ? `AND employee_id NOT IN (${h.map(() => '?').join(',')})` : ''}`, h)!.b); }
+
+// ---------- petty cash held by people outside Accounts (HR, the Production lead) ----------
+/** The people who hold a petty-cash float of their own. Chosen on the petty cash page; until then, HR and the Production lead named by the COO. */
+export function pettyHolders(app: App): string[] {
+  const raw = app.db.get<{ value: string }>("SELECT value FROM money_settings WHERE key = 'petty_holders'")?.value;
+  const ids = raw !== undefined ? raw.split(',').filter(Boolean) : [app.db.get<{ id: string }>("SELECT e.id FROM employees e JOIN departments d ON d.id = e.department_id WHERE e.status = 'active' AND d.code = 'HR' ORDER BY CASE e.functional_role WHEN 'hod' THEN 0 WHEN 'team_lead' THEN 1 ELSE 2 END, e.id LIMIT 1")?.id || '', app.db.get<{ id: string }>("SELECT id FROM employees WHERE status = 'active' AND lower(email) = 'lukman.nishad@loyalstring.com'")?.id || ''].filter(Boolean);
+  return ids.filter((id) => !!app.db.get("SELECT 1 AS x FROM employees WHERE id = ? AND status = 'active'", [id]));
+}
+export function savePettyHolders(app: App, actor: Employee, ids: string[]): void {
+  if (!isAccounts(app, actor)) throw new HttpError(403, 'Petty-cash holders are chosen by Accounts or an executive.');
+  const before = pettyHolders(app); const next = [...new Set(ids)].filter((id) => !!app.db.get("SELECT 1 AS x FROM employees WHERE id = ? AND status = 'active'", [id]));
+  for (const id of before) if (!next.includes(id) && Math.abs(holderBalance(app, id)) > 0.5) throw new HttpError(409, `${app.db.get<{ n: string }>('SELECT full_name AS n FROM employees WHERE id = ?', [id])?.n || id} still holds ${inr(holderBalance(app, id))}. Take it back first.`);
+  app.db.run("INSERT INTO money_settings (key, value) VALUES ('petty_holders', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [next.join(',')]); audit(app.db, { entity: 'petty_cash', entityId: 'holders', action: 'holders', actorId: actor.id, before: { ids: before }, after: { ids: next } });
+}
+export function holderBalance(app: App, holderId: string): number { return round2(app.db.get<{ b: number }>("SELECT COALESCE(SUM(debit - credit), 0) AS b FROM expense_ledger WHERE party = 'petty' AND employee_id = ?", [holderId])!.b); }
+export const holderEntries = (app: App, holderId: string, limit = 60): Entry[] => ledger(app, { party: 'petty' }).filter((e) => e.employee_id === holderId).reverse().slice(0, limit);
+/** Accounts hands cash to a holder (or takes some back with a negative amount is not allowed: use "returned"). */
+export function pettyGive(app: App, actor: Employee, holderId: string, input: PayInput): number {
+  if (!isAccounts(app, actor)) throw new HttpError(403, 'Petty cash is given out by Accounts.'); if (!pettyHolders(app).includes(holderId)) throw new HttpError(400, 'Choose one of the people who hold petty cash.');
+  const amount = Number(input.amount); if (!(amount > 0)) throw new HttpError(400, 'Enter the amount given.'); const today = localDateString(new Date()); const date = isDate(input.date) ? input.date : today; if (date > today) throw new HttpError(400, 'The date cannot be in the future.');
+  const mode = PAY_MODES.includes(String(input.mode)) ? String(input.mode) : 'Cash';
+  post(app, actor, { id: null, employee_id: holderId }, 'petty_topup', amount, { date, mode, ref: String(input.ref || '').trim().slice(0, 80), note: String(input.note || '').trim().slice(0, 300) || 'Cash given for small purchases' });
+  audit(app.db, { entity: 'petty_cash', entityId: holderId, action: 'given', actorId: actor.id, after: { amount } });
+  if (holderId !== actor.id) app.notify.send({ employeeId: holderId, title: `${inr(amount)} petty cash given to you`, body: `You now hold ${inr(holderBalance(app, holderId))}.`, link: '/office/petty', kind: 'success', email: false });
+  return holderBalance(app, holderId);
+}
+/** A holder records what they paid from their float: amount, what for, category and the bill. No approval; the cap keeps each one small. */
+export function holderSpend(app: App, actor: Employee, input: VendorBill): Claim {
+  if (!pettyHolders(app).includes(actor.id)) throw new HttpError(403, 'You do not hold petty cash.'); const amount = Number(input.amount); if (!(amount > 0)) throw new HttpError(400, 'Enter the amount paid.');
+  const { pettyCap } = moneySettings(app); if (amount > pettyCap) throw new HttpError(400, `One petty-cash payment can be at most ${inr(pettyCap)}. Raise anything larger as an office purchase.`);
+  const bal = holderBalance(app, actor.id); if (amount > bal + 0.5) throw new HttpError(400, `You hold only ${inr(bal)}. Ask Accounts for more first.`);
+  const description = String(input.description || '').trim().slice(0, 1000); if (description.length < 3) throw new HttpError(400, 'Say what it was paid for.');
+  const b = billDetails(input, amount); const today = localDateString(new Date()); const date = isDate(input.billDate) && input.billDate <= today ? input.billDate : today; const category = String(input.category || '').trim() || 'Other';
+  const id = app.db.nextId('E');
+  app.db.transaction(() => {
+    app.db.run('INSERT INTO expenses (id, employee_id, category, amount, description, status, created_at, kind, expense_date, department_id, vendor_name, vendor_gstin, bill_no, gst_amount, paid_at, paid_by, pay_mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [id, actor.id, category, round2(amount), description, 'paid', new Date().toISOString(), 'petty', date, actor.department_id, b.vendor, b.gstin, b.billNo, b.gst, `${date}T06:30:00.000Z`, actor.id, 'Petty cash']);
+    post(app, actor, { id, employee_id: actor.id }, 'petty_spend', amount, { date, mode: 'Petty cash', note: `${category}: ${description}`.slice(0, 300) });
+    audit(app.db, { entity: 'expense', entityId: id, action: 'petty', actorId: actor.id, after: { amount, category } });
+  });
+  if (input.doc) addDoc(app, actor, id, 'bill', input.doc, input.docName || 'bill.jpg');
+  return getClaim(app, id)!;
+}
+/** A holder asks Accounts for more cash. */
+export function pettyAsk(app: App, actor: Employee, amount: number, note: string): void {
+  if (!pettyHolders(app).includes(actor.id)) throw new HttpError(403, 'You do not hold petty cash.'); if (!(amount > 0)) throw new HttpError(400, 'Enter how much you need.');
+  for (const id of accountsPeople(app)) app.notify.send({ employeeId: id, title: `${actor.full_name} asks for ${inr(amount)} petty cash`, body: `Holding ${inr(holderBalance(app, actor.id))} now.${note.trim() ? ` ${note.trim().slice(0, 200)}` : ''}`, link: '/office/petty', kind: 'info', email: false });
+}
+export interface PettySpendRow { id: string; date: string; category: string; amount: number; description: string; holder: string; holder_id: string; vendor: string; docs: number }
+/** What was paid from petty cash in a period, by anyone: the Accounts box and every holder. */
+export function pettySpends(app: App, from: string, to: string, holderId = ''): PettySpendRow[] {
+  return app.db.all<PettySpendRow>(`SELECT x.id, x.expense_date AS date, x.category, x.amount, x.description, e.full_name AS holder, x.employee_id AS holder_id, COALESCE(x.vendor_name, '') AS vendor, (SELECT COUNT(*) FROM expense_docs d WHERE d.expense_id = x.id) AS docs
+    FROM expenses x JOIN employees e ON e.id = x.employee_id WHERE x.kind = 'petty' AND x.expense_date BETWEEN ? AND ? ${holderId ? 'AND x.employee_id = ?' : ''} ORDER BY x.expense_date DESC, x.created_at DESC`, holderId ? [from, to, holderId] : [from, to]);
+}
 /** Cash put into the petty-cash box. */
 export function pettyTopUp(app: App, actor: Employee, input: PayInput): number {
   if (!isAccounts(app, actor)) throw new HttpError(403, 'Petty cash is kept by Accounts.');

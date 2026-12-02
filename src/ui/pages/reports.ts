@@ -20,7 +20,7 @@ const faceFor = (text: string, href = ''): Raw => { const m = /^\/people\/([\w-]
 const cellHtml = (c: Cell, col: Column): Raw => (c && typeof c === 'object' ? html`${faceFor(c.text, c.href)}<a href="${c.href}">${c.text}</a>` : typeof c === 'string' && col.fmt !== 'date' && statusTone(c) ? pill(c, statusTone(c)!) : typeof c === 'string' ? html`${faceFor(c)}${cellText(c, col)}` : html`${cellText(c, col)}`);
 
 const TONE: Record<string, string> = { sales: 'orange', support: 'blue', dev: 'violet', production: 'grey', company: 'navy', people: 'green', admin: 'grey' };
-const ICON: Record<ModuleId, string> = { sales: 'star', support: 'ticket', dev: 'code', production: 'factory', finance: 'rupee', attendance: 'calendar', hiring: 'user', appraisals: 'star', sops: 'checklist', approvals: 'approval', dsr: 'checklist', admin: 'settings' };
+const ICON: Record<ModuleId, string> = { sales: 'star', support: 'ticket', dev: 'code', production: 'factory', finance: 'rupee', attendance: 'calendar', hiring: 'user', appraisals: 'star', sops: 'checklist', approvals: 'approval', dsr: 'checklist', assets: 'laptop', admin: 'settings' };
 
 export function reportsHubPage(v: View, d: { reports: ReportDef[]; menu: string; floor?: boolean; views?: { name: string; href: string }[] }): Raw {
   const groups = [...new Set(d.reports.map((r) => r.module))];

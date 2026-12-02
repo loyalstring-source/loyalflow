@@ -1,5 +1,9 @@
 // Sample data for the newer screens (daily review, products and estimates, monthly targets), loaded with the demo data only.
 // Never runs on a real system: it is called only when LOYALFLOW_DEMO=1 (or `npm run demo`).
+import { saveAsset, giveAsset, acknowledge, assetsOf, askTransfer } from '../modules/assets/service.ts';
+import { requestOffice, officeReceived } from '../modules/orders/supply.ts';
+import { pettyHolders, pettyGive, holderSpend } from '../modules/money/service.ts';
+import { decideTask } from '../modules/tasks/service.ts';
 import { saveItem, saveVendor, setBomLine, buildOrderBom, askToBuy } from '../modules/orders/supply.ts';
 import { claimPayment } from '../modules/orders/service.ts';
 import { seedDemoLeads } from './seed-presales.ts';
@@ -279,4 +283,24 @@ export function seedDemoExtras(app: App, now = new Date()): void {
       askToBuy(app, coo, { lines: [{ itemId: b.id, qty: 5000 }], reason: 'Loops are below the level to buy again' }); void v;
     }
   } catch (e) { console.error(`sample stock skipped: ${(e as Error).message}`); }
+
+  // Sample assets, office purchases and petty cash, for the demo only.
+  try {
+    const coo = app.db.get<Employee>("SELECT * FROM employees WHERE id = 'LS002'");
+    if (coo && !app.db.get('SELECT 1 AS x FROM assets LIMIT 1')) {
+      const staff = app.db.all<{ id: string }>("SELECT id FROM employees WHERE status = 'active' AND id <> 'LS001' ORDER BY id LIMIT 14").map((r) => r.id); const ago = (n: number): string => localDateString(new Date(now.getTime() - n * 86_400_000));
+      staff.slice(0, 9).forEach((id, i) => { const a = saveAsset(app, coo, null, { type: 'Laptop', name: i % 2 ? 'Lenovo ThinkPad E14' : 'Dell Latitude 5440', model: i % 2 ? 'E14 Gen 5' : 'Latitude 5440', serialNo: `SN${48200 + i * 37}`, vendor: 'Sample Computers', purchaseDate: ago(200 + i * 40), cost: 62000 + i * 1500, warrantyUntil: ago(-(160 + i * 40) + 365) }); giveAsset(app, coo, a.id, id, 'With charger and bag'); if (i < 6) acknowledge(app, app.db.get<Employee>('SELECT * FROM employees WHERE id = ?', [id])!, a.id); });
+      staff.slice(2, 6).forEach((id, i) => { const a = saveAsset(app, coo, null, { type: 'SIM card', name: 'Company SIM', serialNo: `98XXXXXX${10 + i}`, vendor: 'Sample Telecom' }); giveAsset(app, coo, a.id, id); });
+      saveAsset(app, coo, null, { type: 'Laptop', name: 'HP ProBook 440', serialNo: 'SN99001', cost: 55000, purchaseDate: ago(700) }); saveAsset(app, coo, null, { type: 'RFID reader', name: 'Handheld reader (demo unit)', serialNo: 'RD-2207', cost: 38000 });
+      const team = saveAsset(app, coo, null, { type: 'Subscription', name: 'Claude Team plan', vendor: 'Anthropic', seats: 5, monthlyCost: 12500, renewsOn: ago(-20), loginNote: 'Under the company admin email' }); staff.slice(0, 3).forEach((id) => giveAsset(app, coo, team.id, id));
+      const solo = saveAsset(app, coo, null, { type: 'Subscription', name: 'Claude Pro (individual)', vendor: 'Anthropic', seats: 1, monthlyCost: 2000, renewsOn: ago(-9) }); giveAsset(app, coo, solo.id, staff[4]);
+      saveAsset(app, coo, null, { type: 'Software licence', name: 'Microsoft 365 Business', vendor: 'Microsoft', seats: 20, monthlyCost: 14000, renewsOn: ago(-45) });
+      const from = app.db.get<Employee>('SELECT * FROM employees WHERE id = ?', [staff[1]]); const lap = from ? assetsOf(app, from.id)[0] : undefined; if (from && lap) askTransfer(app, from, lap.id, { toId: staff[10], reason: 'Moving to a desktop; passing the laptop to a new joiner' });
+      const hr = app.db.get<Employee>("SELECT e.* FROM employees e JOIN departments d ON d.id = e.department_id WHERE d.code = 'HR' AND e.status = 'active' LIMIT 1") || coo;
+      const p1 = requestOffice(app, hr, { vendorName: 'City Stationers', category: 'Stationery', lines: [{ name: 'A4 paper ream', qty: 20, unit: 'ream', rate: 260 }, { name: 'Ball pens (box)', qty: 4, unit: 'box', rate: 180 }], reason: 'Monthly stock', onCredit: true, payBy: ago(-12) });
+      requestOffice(app, hr, { vendorName: 'CleanHome Supplies', category: 'Toiletries and cleaning', lines: [{ name: 'Hand wash 5 L', qty: 2, unit: 'can', rate: 640 }, { name: 'Tissue rolls', qty: 48, unit: 'Nos', rate: 22 }], reason: 'Washrooms, two floors' });
+      if (p1.task_id) { decideTask(app, coo, p1.task_id, 'approved', ''); officeReceived(app, hr, p1.id, 'CS/1182'); }
+      const holders = pettyHolders(app); for (const id of holders) { pettyGive(app, coo, id, { amount: 5000, mode: 'Cash' }); const h = app.db.get<Employee>('SELECT * FROM employees WHERE id = ?', [id])!; holderSpend(app, h, { amount: 380, category: 'Pantry (tea, coffee, water)', description: 'Tea, sugar and milk for the week', billDate: ago(2) }); holderSpend(app, h, { amount: 240, category: 'Toiletries and cleaning', description: 'Floor cleaner', billDate: ago(1) }); }
+    }
+  } catch (e) { console.error(`sample assets skipped: ${(e as Error).message}`); }
 }

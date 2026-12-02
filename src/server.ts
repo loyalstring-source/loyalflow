@@ -51,6 +51,7 @@ import { sharedTravelApprovals } from './modules/money/service.ts';
 import * as geoRoutes from './routes/geo.ts';
 import * as orderRoutes from './routes/orders.ts';
 import * as supplyRoutes from './routes/supply.ts';
+import * as assetRoutes from './routes/assets.ts';
 import { loadPinFile, fillStates, fillFromPins } from './modules/geo/service.ts';
 import * as attendanceRoutes from './routes/attendance.ts';
 import { registerApi, registerPublicApi } from './routes/api.ts';
@@ -147,6 +148,7 @@ export function createServer(app: App, opts: { log?: (line: string) => void } = 
   geoRoutes.register(auth, app);
   orderRoutes.register(auth, app);
   supplyRoutes.register(auth, app);
+  assetRoutes.register(auth, app);
   attendanceRoutes.register(auth, app);
   registerApi(auth, app);
   auth.get('/search', (ctx) => {

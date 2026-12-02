@@ -1621,5 +1621,29 @@ ALTER TABLE orders ADD COLUMN delivery_photo TEXT NOT NULL DEFAULT '';
 CREATE TABLE order_ship_updates (id INTEGER PRIMARY KEY AUTOINCREMENT, order_id TEXT NOT NULL REFERENCES orders(id), status TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', by_id TEXT REFERENCES employees(id), at TEXT NOT NULL);
 CREATE INDEX idx_order_ship_updates_order ON order_ship_updates (order_id);
 `
+  },
+  {
+    id: '0039_assets_office_petty',
+    sql: `
+CREATE TABLE assets (id TEXT PRIMARY KEY, tag TEXT NOT NULL UNIQUE, kind TEXT NOT NULL DEFAULT 'physical', type TEXT NOT NULL, name TEXT NOT NULL, model TEXT NOT NULL DEFAULT '', serial_no TEXT NOT NULL DEFAULT '', vendor TEXT NOT NULL DEFAULT '',
+  purchase_date TEXT, cost REAL NOT NULL DEFAULT 0, warranty_until TEXT, seats INTEGER NOT NULL DEFAULT 1, monthly_cost REAL NOT NULL DEFAULT 0, renews_on TEXT, recurring_id TEXT, login_note TEXT NOT NULL DEFAULT '',
+  condition TEXT NOT NULL DEFAULT 'good', status TEXT NOT NULL DEFAULT 'active', confirmed INTEGER NOT NULL DEFAULT 1, department_id TEXT, purchase_id TEXT, bill_file TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '',
+  created_by TEXT REFERENCES employees(id), created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE INDEX idx_assets_type ON assets (type);
+CREATE TABLE asset_holders (id INTEGER PRIMARY KEY AUTOINCREMENT, asset_id TEXT NOT NULL REFERENCES assets(id), employee_id TEXT NOT NULL REFERENCES employees(id), given_at TEXT NOT NULL, given_by TEXT REFERENCES employees(id), ack_at TEXT,
+  returned_at TEXT, returned_to TEXT REFERENCES employees(id), note TEXT NOT NULL DEFAULT '');
+CREATE INDEX idx_asset_holders_asset ON asset_holders (asset_id);
+CREATE INDEX idx_asset_holders_emp ON asset_holders (employee_id);
+CREATE TABLE asset_transfers (id TEXT PRIMARY KEY, asset_id TEXT NOT NULL REFERENCES assets(id), from_id TEXT REFERENCES employees(id), to_id TEXT REFERENCES employees(id), reason TEXT NOT NULL DEFAULT '', asked_by TEXT REFERENCES employees(id), asked_at TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending', task_id TEXT, decided_by TEXT REFERENCES employees(id), decided_at TEXT, note TEXT NOT NULL DEFAULT '');
+CREATE INDEX idx_asset_transfers_asset ON asset_transfers (asset_id);
+CREATE TABLE asset_events (id INTEGER PRIMARY KEY AUTOINCREMENT, asset_id TEXT NOT NULL REFERENCES assets(id), type TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', cost REAL NOT NULL DEFAULT 0, by_id TEXT REFERENCES employees(id), at TEXT NOT NULL);
+CREATE INDEX idx_asset_events_asset ON asset_events (asset_id);
+ALTER TABLE purchases ADD COLUMN category TEXT NOT NULL DEFAULT '';
+ALTER TABLE purchases ADD COLUMN department_id TEXT;
+ALTER TABLE purchases ADD COLUMN on_credit INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE purchases ADD COLUMN pay_by TEXT;
+ALTER TABLE purchases ADD COLUMN bill_file TEXT NOT NULL DEFAULT '';
+`
   }
 ];

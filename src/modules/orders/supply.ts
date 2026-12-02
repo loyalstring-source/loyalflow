@@ -2,6 +2,9 @@
 // orders, and buying it. Buying follows the company's practice: Accounts raises the request, the COO or CEO approves, the purchase
 // order goes to the vendor, Production receives the goods into stock, and Accounts pays.
 import type { App } from '../../app.ts';
+import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { canManage as canManageAssets } from '../assets/service.ts';
 import { HttpError } from '../../lib/http.ts';
 import { audit } from '../../lib/audit.ts';
 import { localDateString, inr } from '../../lib/time.ts';
@@ -101,7 +104,7 @@ export const listVendors = (app: App, all = false): Vendor[] => app.db.all<Vendo
 export const getVendor = (app: App, id: string): Vendor | undefined => app.db.get<Vendor>('SELECT * FROM vendors WHERE id = ?', [id]);
 export const canBuy = (app: App, u: Employee): boolean => isExecutive(u) || isAccounts(app, u);
 export function saveVendor(app: App, actor: Employee, id: string | null, v: Partial<Vendor>): Vendor {
-  need(canBuy(app, actor) || isProduction(app, actor), 'Vendors are kept by Accounts and Production.'); const name = (v.name || '').trim(); if (name.length < 2) throw new HttpError(400, 'Give the vendor a name.');
+  need(canBuy(app, actor) || isProduction(app, actor) || canRaiseOffice(app, actor), 'Vendors are kept by Accounts, Production and HR.'); const name = (v.name || '').trim(); if (name.length < 2) throw new HttpError(400, 'Give the vendor a name.');
   const gstin = (v.gstin || '').trim().toUpperCase(); if (gstin && !/^[0-9A-Z]{15}$/.test(gstin)) throw new HttpError(400, 'A GSTIN has 15 letters and digits.');
   const f = [name, (v.contact_name || '').trim(), (v.phone || '').trim(), (v.email || '').trim(), gstin, (v.address || '').trim(), (v.supplies || '').trim(), (v.terms || '').trim(), (v.notes || '').trim()];
   if (app.db.get('SELECT 1 AS x FROM vendors WHERE lower(name) = lower(?) AND id <> ?', [name, id || ''])) throw new HttpError(409, `${name} is already a vendor.`);
@@ -115,13 +118,13 @@ export const pastRates = (app: App, itemId: string): { vendor: string; rate: num
 // ---------- buying ----------
 export type PurchaseStatus = 'draft' | 'requested' | 'approved' | 'declined' | 'ordered' | 'part_received' | 'received' | 'paid' | 'cancelled';
 export const PURCHASE_WORD: Record<PurchaseStatus, string> = { draft: 'Asked by Production', requested: 'Waiting for approval', approved: 'Approved, to be ordered', declined: 'Declined', ordered: 'Ordered', part_received: 'Partly received', received: 'Received, to be paid', paid: 'Paid', cancelled: 'Cancelled' };
-export interface Purchase { id: string; vendor_id: string | null; status: PurchaseStatus; reason: string; order_id: string | null; needed_by: string | null; total: number; asked_by: string | null; requested_by: string | null; requested_at: string | null; task_id: string | null; decided_by: string | null; decided_at: string | null; decision_note: string; po_number: string; ordered_at: string | null; expected_on: string | null; received_at: string | null; bill_no: string; paid_at: string | null; expense_id: string | null; created_at: string;
+export interface Purchase { id: string; vendor_id: string | null; status: PurchaseStatus; reason: string; order_id: string | null; needed_by: string | null; total: number; asked_by: string | null; requested_by: string | null; requested_at: string | null; task_id: string | null; decided_by: string | null; decided_at: string | null; decision_note: string; po_number: string; ordered_at: string | null; expected_on: string | null; received_at: string | null; bill_no: string; paid_at: string | null; expense_id: string | null; created_at: string; category: string; department_id: string | null; on_credit: number; pay_by: string | null; bill_file: string;
   vendor: string | null; asker: string | null; requester: string | null; decider: string | null }
 export interface PurchaseLine { id: number; item_id: string | null; name: string; qty: number; unit: string; rate: number; received: number }
 const PUR = 'SELECT p.*, v.name AS vendor, a.full_name AS asker, r.full_name AS requester, d.full_name AS decider FROM purchases p LEFT JOIN vendors v ON v.id = p.vendor_id LEFT JOIN employees a ON a.id = p.asked_by LEFT JOIN employees r ON r.id = p.requested_by LEFT JOIN employees d ON d.id = p.decided_by';
 export const getPurchase = (app: App, id: string): Purchase | undefined => app.db.get<Purchase>(`${PUR} WHERE p.id = ?`, [id]);
 export const purchaseLines = (app: App, id: string): PurchaseLine[] => app.db.all<PurchaseLine>('SELECT * FROM purchase_lines WHERE purchase_id = ? ORDER BY id', [id]);
-export const listPurchases = (app: App, open = false): Purchase[] => app.db.all<Purchase>(`${PUR} ${open ? "WHERE p.status NOT IN ('paid', 'declined', 'cancelled')" : ''} ORDER BY p.created_at DESC LIMIT 400`);
+export const listPurchases = (app: App, open = false, office = false): Purchase[] => app.db.all<Purchase>(`${PUR} WHERE 1 = 1 ${open ? "AND p.status NOT IN ('paid', 'declined', 'cancelled')" : ''} ${office ? "AND p.category <> ''" : ''} ORDER BY p.created_at DESC LIMIT 400`);
 function mine(app: App, id: string): Purchase { const p = getPurchase(app, id); if (!p) throw new HttpError(404, 'That purchase is not on record.'); return p; }
 const retotal = (app: App, id: string): void => { app.db.run('UPDATE purchases SET total = (SELECT COALESCE(ROUND(SUM(qty * rate), 2), 0) FROM purchase_lines WHERE purchase_id = ?), updated_at = ? WHERE id = ?', [id, new Date().toISOString(), id]); };
 export interface LineInput { itemId?: string; name?: string; qty: number; unit?: string; rate?: number }
@@ -138,14 +141,14 @@ export function askToBuy(app: App, actor: Employee, input: { lines: LineInput[];
   return mine(app, id);
 }
 /** Accounts raises the request: vendor, items and rates. It goes to the COO or CEO for approval. */
-export function requestPurchase(app: App, actor: Employee, id: string | null, input: { vendorId: string; lines: LineInput[]; reason?: string; neededBy?: string; orderId?: string }): Purchase {
-  need(canBuy(app, actor), 'Purchase requests are raised by Accounts.'); if (!getVendor(app, input.vendorId)) throw new HttpError(400, 'Choose the vendor.'); const at = new Date().toISOString();
+export function requestPurchase(app: App, actor: Employee, id: string | null, input: { vendorId: string; lines: LineInput[]; reason?: string; neededBy?: string; orderId?: string; category?: string; departmentId?: string | null; onCredit?: boolean; payBy?: string }): Purchase {
+  need(canBuy(app, actor) || (!!input.category && canRaiseOffice(app, actor)), 'Purchase requests are raised by Accounts.'); if (!getVendor(app, input.vendorId)) throw new HttpError(400, 'Choose the vendor.'); const at = new Date().toISOString();
   let pid = id; if (pid) { const p = mine(app, pid); if (p.status !== 'draft' && p.status !== 'declined') throw new HttpError(409, 'This purchase has already been sent for approval.'); } else { pid = app.db.nextId('PR'); app.db.run("INSERT INTO purchases (id, status, order_id, created_at, updated_at) VALUES (?, 'draft', ?, ?, ?)", [pid, input.orderId || null, at, at]); }
   putLines(app, pid, input.lines); if (input.lines.some((l) => l.qty > 0 && !(Number(l.rate) > 0))) throw new HttpError(400, 'Enter the rate for every item.');
   const p0 = mine(app, pid); const company = getSetting(app.db, 'company'); const v = getVendor(app, input.vendorId)!;
-  const task = createTask(app, actor, { kind: 'approval', type: 'purchase', title: `Purchase: ${v.name}, ${inr(p0.total)}`, details: `${purchaseLines(app, pid).map((l) => `${l.name} × ${l.qty} at ${inr(l.rate)}`).join('; ')}${input.reason ? `. ${input.reason}` : ''}`, amount: p0.total, assigneeId: company.cooId, requesterId: actor.id, payload: { purchaseId: pid }, link: `/purchases/${pid}` });
-  app.db.run("UPDATE purchases SET status = 'requested', vendor_id = ?, reason = ?, needed_by = ?, requested_by = ?, requested_at = ?, task_id = ?, decided_by = NULL, decided_at = NULL, decision_note = '', updated_at = ? WHERE id = ?", [v.id, (input.reason || p0.reason || '').trim(), input.neededBy || p0.needed_by, actor.id, at, task.id, at, pid]);
-  if (company.ceoId && company.ceoId !== company.cooId) app.notify.send({ employeeId: company.ceoId, title: `Purchase to approve: ${v.name}, ${inr(p0.total)}`, body: 'Either you or the COO can approve it.', link: `/purchases/${pid}`, kind: 'info', email: false });
+  const task = createTask(app, actor, { kind: 'approval', type: 'purchase', title: `${input.category ? `${input.category}: ` : 'Purchase: '}${v.name}, ${inr(p0.total)}${input.onCredit ? ' (on credit)' : ''}`, details: `${purchaseLines(app, pid).map((l) => `${l.name} × ${l.qty} at ${inr(l.rate)}`).join('; ')}${input.reason ? `. ${input.reason}` : ''}`, amount: p0.total, assigneeId: company.cooId, requesterId: actor.id, payload: { purchaseId: pid }, link: `/${input.category ? 'office' : 'purchases'}/${pid}` });
+  app.db.run("UPDATE purchases SET status = 'requested', vendor_id = ?, reason = ?, needed_by = ?, requested_by = ?, requested_at = ?, task_id = ?, decided_by = NULL, decided_at = NULL, decision_note = '', category = ?, department_id = ?, on_credit = ?, pay_by = ?, updated_at = ? WHERE id = ?", [v.id, (input.reason || p0.reason || '').trim(), input.neededBy || p0.needed_by, actor.id, at, task.id, input.category ?? p0.category, input.departmentId ?? p0.department_id ?? actor.department_id, input.onCredit ? 1 : 0, input.onCredit && /^\d{4}-\d{2}-\d{2}$/.test(input.payBy || '') ? input.payBy! : null, at, pid]);
+  if (company.ceoId && company.ceoId !== company.cooId) app.notify.send({ employeeId: company.ceoId, title: `Purchase to approve: ${v.name}, ${inr(p0.total)}`, body: 'Either you or the COO can approve it.', link: `/${input.category ? 'office' : 'purchases'}/${pid}`, kind: 'info', email: false });
   audit(app.db, { entity: 'purchase', entityId: pid, action: 'requested', after: { vendor: v.name, total: p0.total }, actorId: actor.id }); return mine(app, pid);
 }
 /** Called when the COO or CEO decides the approval, from the Approvals page or from the purchase itself. */
@@ -175,11 +178,42 @@ export function receiveGoods(app: App, actor: Employee, id: string, got: Record<
 /** Accounts pays the vendor: the bill and the payment go into the ledger. */
 export function payPurchase(app: App, actor: Employee, id: string, input: { amount?: number; date: string; mode: string; ref: string; note?: string }): Purchase {
   need(isAccounts(app, actor), 'Vendors are paid by Accounts.'); const p = mine(app, id); if (!['ordered', 'part_received', 'received'].includes(p.status)) throw new HttpError(409, p.status === 'paid' ? 'This purchase is already paid.' : 'Only an ordered purchase can be paid.');
-  const exp = recordStandingPayment(app, actor, { recurringId: '', name: `${p.po_number || p.id}: ${p.vendor}`, vendor: p.vendor || '', category: 'Purchase', departmentId: null, amount: input.amount && input.amount > 0 ? input.amount : p.total, date: input.date, mode: input.mode, ref: input.ref, note: input.note || '' });
+  const exp = recordStandingPayment(app, actor, { recurringId: '', name: `${p.po_number || p.id}: ${p.vendor}`, vendor: p.vendor || '', category: p.category || 'Purchase', departmentId: p.department_id, amount: input.amount && input.amount > 0 ? input.amount : p.total, date: input.date, mode: input.mode, ref: input.ref, note: input.note || '' });
   app.db.run('UPDATE expenses SET recurring_id = NULL WHERE id = ?', [exp.id]); const at = new Date().toISOString();
   app.db.run("UPDATE purchases SET status = CASE WHEN status = 'received' THEN 'paid' ELSE status END, paid_at = ?, expense_id = ?, updated_at = ? WHERE id = ?", [at, exp.id, at, id]); audit(app.db, { entity: 'purchase', entityId: id, action: 'paid', after: { expense: exp.id }, actorId: actor.id }); return mine(app, id);
 }
 export function cancelPurchase(app: App, actor: Employee, id: string, reason: string): void {
   need(canBuy(app, actor), 'Only Accounts can cancel a purchase.'); const p = mine(app, id); if (['received', 'paid', 'part_received'].includes(p.status)) throw new HttpError(409, 'Goods have already arrived for this purchase.'); if (reason.trim().length < 3) throw new HttpError(400, 'Say why it is cancelled.');
   app.db.run("UPDATE purchases SET status = 'cancelled', decision_note = ?, updated_at = ? WHERE id = ?", [reason.trim(), new Date().toISOString(), id]); if (p.task_id) app.db.run("UPDATE tasks SET status = 'cancelled' WHERE id = ? AND status = 'open'", [p.task_id]);
+}
+
+// ---------- office purchases: what HR buys for the office (stationery, toiletries, pantry), on the same approval and payment track ----------
+export const OFFICE_CATEGORIES = ['Stationery', 'Toiletries and cleaning', 'Pantry (tea, coffee, water)', 'Housekeeping', 'IT and devices', 'Furniture and fittings', 'Repairs and maintenance', 'Printing', 'Other office'];
+export const canRaiseOffice = (app: App, u: Employee): boolean => canBuy(app, u) || canManageAssets(app, u);
+/** HR raises a request to buy for the office. The shop can be picked from the list or typed in; "on credit" means the shop is paid later. */
+export function requestOffice(app: App, actor: Employee, input: { vendorId?: string; vendorName?: string; category: string; lines: LineInput[]; reason?: string; neededBy?: string; onCredit?: boolean; payBy?: string }): Purchase {
+  need(canRaiseOffice(app, actor), 'Office purchases are raised by HR.'); const category = OFFICE_CATEGORIES.includes(input.category) ? input.category : ''; if (!category) throw new HttpError(400, 'Choose what kind of purchase this is.');
+  let vendorId = input.vendorId || ''; const typed = (input.vendorName || '').trim();
+  if (!vendorId && typed) vendorId = app.db.get<{ id: string }>('SELECT id FROM vendors WHERE lower(name) = lower(?)', [typed])?.id || saveVendor(app, actor, null, { name: typed, supplies: category }).id;
+  if (!vendorId) throw new HttpError(400, 'Choose the shop or vendor, or type its name.'); if (input.onCredit && input.payBy && input.payBy < localDateString(new Date())) throw new HttpError(400, 'The date to pay by cannot be in the past.');
+  return requestPurchase(app, actor, null, { vendorId, lines: input.lines, reason: input.reason, neededBy: input.neededBy, category, departmentId: actor.department_id, onCredit: !!input.onCredit, payBy: input.payBy });
+}
+const billDir = (app: App): string => join(app.cfg.uploadsDir, 'purchases'); const BILL_TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', pdf: 'application/pdf' };
+/** The things were bought and are in the office: everything on the request is taken as received, and Accounts is told what is to be paid and by when. */
+export function officeReceived(app: App, actor: Employee, id: string, billNo: string, file: { base64: string; name: string } | null = null): Purchase {
+  const p = mine(app, id); need(canRaiseOffice(app, actor) || p.requested_by === actor.id, 'This is recorded by HR.'); if (!p.category) throw new HttpError(409, 'Goods for production are received from the Purchases page.'); if (!['approved', 'ordered', 'part_received'].includes(p.status)) throw new HttpError(409, p.status === 'requested' ? 'This purchase is not approved yet.' : 'This purchase is not waiting to be received.');
+  let name = p.bill_file;
+  if (file?.base64) { const ext = (file.name.split('.').pop() || '').toLowerCase(); if (!BILL_TYPES[ext]) throw new HttpError(400, 'Attach the bill as a picture or a PDF.'); const buf = Buffer.from(file.base64.includes(',') ? file.base64.slice(file.base64.indexOf(',') + 1) : file.base64, 'base64'); if (!buf.length || buf.length > 8 * 1024 * 1024) throw new HttpError(400, 'The file is empty or larger than 8 MB.'); mkdirSync(billDir(app), { recursive: true }); name = `${id}-${Date.now()}.${ext}`; writeFileSync(join(billDir(app), name), buf); }
+  const at = new Date().toISOString(); app.db.run('UPDATE purchase_lines SET received = qty WHERE purchase_id = ?', [id]);
+  app.db.run("UPDATE purchases SET status = ?, received_at = ?, bill_no = ?, bill_file = ?, updated_at = ? WHERE id = ?", [p.paid_at ? 'paid' : 'received', at, billNo.trim().slice(0, 40) || p.bill_no, name, at, id]);
+  for (const e of app.db.all<{ id: string }>("SELECT e.id FROM employees e JOIN departments d ON d.id = e.department_id WHERE d.code = 'ACC' AND e.status = 'active'")) if (e.id !== actor.id) app.notify.send({ employeeId: e.id, title: `To pay: ${p.vendor}, ${inr(p.total)}`, body: `${p.category}, received by ${actor.full_name}.${p.on_credit ? ` On credit${p.pay_by ? `, pay by ${p.pay_by}` : ''}.` : ''}`, link: `/office/${id}`, kind: 'info', email: false });
+  audit(app.db, { entity: 'purchase', entityId: id, action: 'received', after: { billNo }, actorId: actor.id }); return mine(app, id);
+}
+export function purchaseBill(app: App, id: string): { body: Buffer; type: string } | null { const p = getPurchase(app, id); const f = p?.bill_file ? join(billDir(app), p.bill_file) : ''; if (!f || !f.startsWith(billDir(app)) || !existsSync(f)) return null; return { body: readFileSync(f), type: BILL_TYPES[(p!.bill_file.split('.').pop() || '').toLowerCase()] || 'application/octet-stream' }; }
+export interface Owed { vendor_id: string; vendor: string; bills: number; amount: number; credit: number; oldest: string | null; next_due: string | null; overdue: number }
+/** What the company owes each vendor right now: goods received and not yet paid for. */
+export function owedToVendors(app: App): Owed[] {
+  const t = localDateString(new Date());
+  return app.db.all<Owed>(`SELECT v.id AS vendor_id, v.name AS vendor, COUNT(*) AS bills, ROUND(SUM(p.total), 2) AS amount, ROUND(SUM(CASE WHEN p.on_credit = 1 THEN p.total ELSE 0 END), 2) AS credit, MIN(p.received_at) AS oldest, MIN(p.pay_by) AS next_due, ROUND(SUM(CASE WHEN p.pay_by IS NOT NULL AND p.pay_by < ? THEN p.total ELSE 0 END), 2) AS overdue
+    FROM purchases p JOIN vendors v ON v.id = p.vendor_id WHERE p.status IN ('received', 'part_received') AND p.paid_at IS NULL GROUP BY v.id ORDER BY overdue DESC, amount DESC`, [t]);
 }

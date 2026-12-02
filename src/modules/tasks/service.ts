@@ -1,6 +1,7 @@
 import type { App } from '../../app.ts';
 import { purchaseDecided } from '../orders/supply.ts';
 import { overrideDecided } from '../orders/dispatch.ts';
+import { transferDecided } from '../assets/service.ts';
 import { stopItem, startWork, stopWork, openSession } from '../work/service.ts';
 import { expenseDecided, travelDecision, isTravel, startTravelApproval } from '../money/service.ts';
 import { audit } from '../../lib/audit.ts';
@@ -9,7 +10,7 @@ import { getSetting, type ApprovalRule } from '../../lib/settings.ts';
 import { getDepartment, getEmployee, type Employee } from '../people/model.ts';
 
 export type TaskKind = 'task' | 'approval';
-export type TaskType = 'general' | 'leave' | 'expense' | 'discount' | 'offer' | 'invoice_request' | 'purchase' | 'design' | 'dispatch';
+export type TaskType = 'general' | 'leave' | 'expense' | 'discount' | 'offer' | 'invoice_request' | 'purchase' | 'design' | 'dispatch' | 'asset';
 export type TaskStatus = 'open' | 'in_progress' | 'done' | 'approved' | 'declined' | 'cancelled';
 
 export interface Task {
@@ -116,7 +117,8 @@ export function decideTask(app: App, actor: Employee, id: string, decision: 'app
   app.db.transaction(() => {
     app.db.run('UPDATE tasks SET status = ?, decided_at = ?, decided_by = ?, decision_note = ?, updated_at = ? WHERE id = ?', [decision, nowIso, actor.id, note, nowIso, id]);
     audit(app.db, { entity: 'task', entityId: id, action: decision, actorId: actor.id, after: { note } });
-    const p = payloadOf<{ leaveId?: string; expenseId?: string; dealId?: string; travelStep?: string; purchaseId?: string; orderId?: string; reason?: string }>(t);
+    const p = payloadOf<{ leaveId?: string; expenseId?: string; dealId?: string; travelStep?: string; purchaseId?: string; orderId?: string; reason?: string; transferId?: string }>(t);
+    if (t.type === 'asset' && p.transferId) transferDecided(app, actor, p.transferId, decision, note);
     if (t.type === 'dispatch' && p.orderId) overrideDecided(app, actor, p.orderId, decision, note, p.reason || '');
     if (t.type === 'purchase' && p.purchaseId) purchaseDecided(app, actor, p.purchaseId, decision, note);
     if (t.type === 'leave' && p.leaveId) leaveDecision(app, actor, t, p.leaveId, decision, note, nowIso);

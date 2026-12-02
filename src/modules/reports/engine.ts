@@ -18,6 +18,9 @@ import { periodBoard } from '../brief/people-targets.ts';
 import { localDateString, addDays, fiscalYear } from '../../lib/time.ts';
 import { listOrders, listPayments, seesAllOrders, canSeeOrders, ORDER_STAGES, STAGE_NAME } from '../orders/service.ts';
 import { shipping } from '../orders/dispatch.ts';
+import { listAssets, canManage as canManageAssets, heldByLeavers, CONDITIONS } from '../assets/service.ts';
+import { owedToVendors } from '../orders/supply.ts';
+import { pettySpends, pettyHolders, holderBalance } from '../money/service.ts';
 
 export type Fmt = 'text' | 'int' | 'money' | 'pct' | 'num' | 'date' | 'link';
 export interface Column { header: string; fmt?: Fmt; width?: number }
@@ -27,7 +30,7 @@ export interface Chart { title: string; unit?: string; labels: string[]; values:
 export interface PersonProgress { id: string; name: string; value: number; target: number | null; today: number; week: number; trend: number[] }
 export interface ReportResult { columns: Column[]; rows: Cell[][]; totals?: Cell[]; chart?: Chart; note?: string; people?: PersonProgress[]; peopleTitle?: string }
 export interface RunCtx { from: string; to: string; departmentId: string; personId: string; /** People whose records the viewer may see; null means everyone. */ people: Set<string> | null; viewer: Employee }
-export type ModuleId = 'sales' | 'support' | 'dev' | 'production' | 'finance' | 'attendance' | 'hiring' | 'appraisals' | 'sops' | 'approvals' | 'dsr' | 'admin';
+export type ModuleId = 'sales' | 'support' | 'dev' | 'production' | 'finance' | 'attendance' | 'hiring' | 'appraisals' | 'sops' | 'approvals' | 'dsr' | 'assets' | 'admin';
 export interface ReportDef {
   key: string; module: ModuleId; title: string; about: string;
   /** Which filters mean something for this report. The date range always applies unless `noRange`. */
@@ -35,9 +38,9 @@ export interface ReportDef {
   allowed: (app: App, user: Employee) => boolean;
   run: (app: App, c: RunCtx) => ReportResult;
 }
-export const MODULE_NAME: Record<ModuleId, string> = { sales: 'Sales', support: 'Support', dev: 'Development', production: 'Production', finance: 'Finance', attendance: 'Attendance and leave', hiring: 'Hiring', appraisals: 'Appraisals', sops: 'SOPs', approvals: 'Approvals', dsr: 'Daily review', admin: 'Administration' };
+export const MODULE_NAME: Record<ModuleId, string> = { sales: 'Sales', support: 'Support', dev: 'Development', production: 'Production', finance: 'Finance', attendance: 'Attendance and leave', hiring: 'Hiring', appraisals: 'Appraisals', sops: 'SOPs', approvals: 'Approvals', dsr: 'Daily review', assets: 'Assets and office', admin: 'Administration' };
 /** Which menu module each group of reports sits under. */
-export const MENU_OF: Record<ModuleId, string> = { sales: 'sales', support: 'support', dev: 'dev', production: 'production', finance: 'company', attendance: 'people', hiring: 'people', appraisals: 'people', sops: 'company', approvals: 'company', dsr: 'company', admin: 'admin' };
+export const MENU_OF: Record<ModuleId, string> = { sales: 'sales', support: 'support', dev: 'dev', production: 'production', finance: 'company', attendance: 'people', hiring: 'people', appraisals: 'people', sops: 'company', approvals: 'company', dsr: 'company', assets: 'company', admin: 'admin' };
 
 import { ledger, advanceState, isAccounts, ENTRY_LABEL } from '../money/service.ts';
 // ---------- helpers ----------
@@ -72,6 +75,8 @@ const ordersAll = (app: App, u: Employee): boolean => seesAllOrders(app, u);
 const ordersAny = (app: App, u: Employee): boolean => canSeeOrders(app, u);
 const daysSince = (iso: string | null | undefined): number | null => (iso ? Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 86400000)) : null);
 const payWord = (s: { pay_verified_at: string | null; override_at: string | null; pay_confirmed_at: string | null }): string => (s.pay_verified_at ? 'Verified by Accounts' : s.override_at ? 'Dispatch allowed before payment' : s.pay_confirmed_at ? 'Waiting for Accounts' : 'Not confirmed by Sales');
+const assetsHr = (app: App, u: Employee): boolean => canManageAssets(app, u);
+const officeMoney = (app: App, u: Employee): boolean => canManageAssets(app, u) || isAccounts(app, u);
 const managerOrAbove = (app: App, u: Employee): boolean => can(app.db, u, 'reports.company');
 const attendanceAllowed = (app: App, u: Employee): boolean => can(app.db, u, 'attendance.manage') || scopeFor(app.db, u).level !== 'self';
 const netValue = 'd.value * (1 - COALESCE(d.discount_pct, 0) / 100.0)';
@@ -356,6 +361,46 @@ export const REPORTS: ReportDef[] = [
     run(app) {
       const rows = listPayments(app, { status: 'open' }).sort((a, b) => a.paid_on.localeCompare(b.paid_on)).map((p): Cell[] => [p.paid_on, p.payer || p.description.slice(0, 60), p.mode, p.reference, p.amount, p.left, daysSince(`${p.paid_on}T00:00:00+05:30`)]);
       return { columns: [{ header: 'Received on', fmt: 'date' }, { header: 'From (as the bank shows it)', width: 40 }, { header: 'How' }, { header: 'Reference' }, { header: 'Amount', fmt: 'money' }, { header: 'Not claimed', fmt: 'money' }, { header: 'Days waiting', fmt: 'int' }], rows, totals: ['Total', null, null, null, sum(rows, 4), sum(rows, 5), null] };
+    } },
+
+  // ===== Assets and office =====
+  { key: 'assets-register', module: 'assets', title: 'Asset register', about: 'Every asset in use, physical and digital, with who has it, what it cost and its warranty or renewal date.', filters: [], noRange: true, allowed: assetsHr,
+    run(app) {
+      const gone = heldByLeavers(app);
+      const rows = listAssets(app).map((a): Cell[] => [link(a.tag, `/assets/${a.id}`), a.name, a.type, a.kind === 'digital' ? 'Digital' : 'Physical', a.holders || (a.kind === 'digital' ? 'Nobody' : 'In the store'), a.serial_no, a.vendor, a.purchase_date, a.kind === 'physical' ? a.cost : null, a.kind === 'digital' ? a.monthly_cost : null, a.kind === 'digital' ? a.renews_on : a.warranty_until, CONDITIONS[a.condition] || a.condition, gone.has(a.id) ? 'Holder has left' : a.used && a.kind === 'digital' && a.used < a.seats ? `${a.seats - a.used} seat(s) unused` : '']);
+      return { columns: [{ header: 'Tag', fmt: 'link' }, { header: 'Name', width: 30 }, { header: 'Type' }, { header: 'Kind' }, { header: 'With', width: 30 }, { header: 'Serial number' }, { header: 'Bought from' }, { header: 'Bought on', fmt: 'date' }, { header: 'Cost', fmt: 'money' }, { header: 'Cost a month', fmt: 'money' }, { header: 'Warranty or renewal', fmt: 'date' }, { header: 'Condition' }, { header: 'To look at' }], rows, totals: ['Total', null, null, null, null, null, null, null, sum(rows, 8), sum(rows, 9), null, null, null] };
+    } },
+  { key: 'assets-by-person', module: 'assets', title: 'Assets by person', about: 'What each person holds today, with the value of the physical items in their name. People who have left and still hold something are listed first.', filters: [], noRange: true, allowed: assetsHr,
+    run(app) {
+      const list = app.db.all<{ id: string; name: string; team: string; status: string; n: number; value: number; items: string; unacked: number }>(`SELECT e.id, e.full_name AS name, d.name AS team, e.status, COUNT(*) AS n, COALESCE(SUM(CASE WHEN a.kind = 'physical' THEN a.cost ELSE 0 END), 0) AS value, group_concat(a.name || ' (' || a.tag || ')', '; ') AS items, SUM(CASE WHEN h.ack_at IS NULL THEN 1 ELSE 0 END) AS unacked
+        FROM asset_holders h JOIN assets a ON a.id = h.asset_id JOIN employees e ON e.id = h.employee_id JOIN departments d ON d.id = e.department_id WHERE h.returned_at IS NULL AND a.status = 'active' AND a.confirmed = 1 GROUP BY e.id ORDER BY e.status <> 'active' DESC, d.name, e.full_name`);
+      const rows = list.map((r): Cell[] => [link(r.name, `/people/${r.id}`), r.team, r.status === 'active' ? 'Working' : 'Has left', r.n, r.value, r.unacked, r.items]);
+      return { columns: [{ header: 'Person', fmt: 'link' }, { header: 'Team' }, { header: 'Status' }, { header: 'Items', fmt: 'int' }, { header: 'Value of physical items', fmt: 'money' }, { header: 'Not confirmed by them', fmt: 'int' }, { header: 'What they hold', width: 60 }], rows, totals: ['Total', null, null, sum(rows, 3), sum(rows, 4), sum(rows, 5), null] };
+    } },
+  { key: 'assets-subscriptions', module: 'assets', title: 'Subscriptions and licences', about: 'Every paid plan, licence and login: seats bought, seats in use, what it costs a month and what the unused seats cost.', filters: [], noRange: true, allowed: assetsHr,
+    run(app) {
+      const rows = listAssets(app, { kind: 'digital' }).map((a): Cell[] => { const free = Math.max(0, a.seats - a.used); return [link(a.name, `/assets/${a.id}`), a.type, a.vendor, a.seats, a.used, free, a.monthly_cost, a.seats ? Math.round((a.monthly_cost / a.seats) * free) : 0, a.monthly_cost * 12, a.renews_on, a.holders]; });
+      return { columns: [{ header: 'Plan', fmt: 'link' }, { header: 'Type' }, { header: 'From' }, { header: 'Seats', fmt: 'int' }, { header: 'In use', fmt: 'int' }, { header: 'Unused', fmt: 'int' }, { header: 'Cost a month', fmt: 'money' }, { header: 'Unused seats cost a month', fmt: 'money' }, { header: 'Cost a year', fmt: 'money' }, { header: 'Renews on', fmt: 'date' }, { header: 'Who has it', width: 50 }], rows, totals: ['Total', null, null, sum(rows, 3), sum(rows, 4), sum(rows, 5), sum(rows, 6), sum(rows, 7), sum(rows, 8), null, null],
+        chart: rows.length ? { title: 'Cost a month, by plan', unit: '₹', labels: rows.map((r) => (r[0] as { text: string }).text), values: rows.map((r) => Number(r[6])) } : undefined };
+    } },
+  { key: 'office-spend', module: 'assets', title: 'Office spend by category', about: 'Where the office money went in the period: office purchases paid by Accounts and payments from petty cash, category by category.', filters: [], allowed: officeMoney,
+    run(app, c) {
+      const list = app.db.all<{ category: string; bought: number; petty: number }>(`SELECT x.category, ROUND(SUM(CASE WHEN x.kind = 'petty' THEN 0 ELSE x.amount END), 2) AS bought, ROUND(SUM(CASE WHEN x.kind = 'petty' THEN x.amount ELSE 0 END), 2) AS petty FROM expenses x
+        WHERE x.status = 'paid' AND x.expense_date BETWEEN ? AND ? AND (x.kind = 'petty' OR x.id IN (SELECT expense_id FROM purchases WHERE category <> '' AND expense_id IS NOT NULL)) GROUP BY x.category ORDER BY SUM(x.amount) DESC`, [c.from, c.to]);
+      const rows = list.map((r): Cell[] => [r.category, r.bought, r.petty, r.bought + r.petty]); const all = sum(rows, 3);
+      for (const r of rows) r.push(pct(Number(r[3]), all));
+      return { columns: [{ header: 'Category' }, { header: 'Office purchases', fmt: 'money' }, { header: 'Petty cash', fmt: 'money' }, { header: 'Total', fmt: 'money' }, { header: 'Share', fmt: 'pct' }], rows, totals: ['Total', sum(rows, 1), sum(rows, 2), all, null], chart: rows.length ? { title: 'Office spend by category', unit: '₹', labels: rows.map((r) => String(r[0])), values: rows.map((r) => Number(r[3])) } : undefined };
+    } },
+  { key: 'petty-cash', module: 'assets', title: 'Petty cash: every payment', about: 'Each payment made from petty cash in the period, by whom and for what, and whether a bill is attached.', filters: [], allowed: officeMoney,
+    run(app, c) {
+      const rows = pettySpends(app, c.from, c.to).map((s): Cell[] => [s.date, s.holder, s.category, s.description, s.vendor, s.amount, s.docs ? 'Yes' : 'No']);
+      const held = pettyHolders(app).map((id) => `${app.db.get<{ n: string }>('SELECT full_name AS n FROM employees WHERE id = ?', [id])?.n || id} holds ₹${Math.round(holderBalance(app, id)).toLocaleString('en-IN')}`);
+      return { columns: [{ header: 'Date', fmt: 'date' }, { header: 'Paid by' }, { header: 'Category' }, { header: 'What was bought', width: 40 }, { header: 'Shop' }, { header: 'Amount', fmt: 'money' }, { header: 'Bill attached' }], rows, totals: ['Total', null, null, null, null, sum(rows, 5), null], note: `${held.length ? `Today: ${held.join('; ')}. ` : ''}${rows.filter((r) => r[6] === 'No').length} payment(s) have no bill attached.` };
+    } },
+  { key: 'vendors-owed', module: 'assets', title: 'Owed to vendors', about: 'Goods received and not yet paid for, vendor by vendor, with what was bought on credit and what is past the date agreed with the shop.', filters: [], noRange: true, allowed: officeMoney,
+    run(app) {
+      const rows = owedToVendors(app).map((o): Cell[] => [o.vendor, o.bills, o.amount, o.credit, o.next_due, o.overdue, o.oldest ? localDateString(new Date(o.oldest)) : null]);
+      return { columns: [{ header: 'Vendor' }, { header: 'Bills', fmt: 'int' }, { header: 'Owed', fmt: 'money' }, { header: 'Of which on credit', fmt: 'money' }, { header: 'Next date to pay', fmt: 'date' }, { header: 'Past its date', fmt: 'money' }, { header: 'Oldest received', fmt: 'date' }], rows, totals: ['Total', sum(rows, 1), sum(rows, 2), sum(rows, 3), null, sum(rows, 5), null] };
     } },
 
   // ===== Finance =====

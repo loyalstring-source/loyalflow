@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.49.0 — 2 Dec 2026
+
+Assets, office purchases and petty cash.
+
+- **Assets** (left menu, for everyone). **My assets** shows each person what is in their name: devices, SIM cards, and the subscriptions and logins they use. They confirm receipt ("I have received this"), report a problem, hand an asset to a colleague or back to HR, and can tell HR about something they hold that is not listed.
+- **Company register** (HR): every physical and digital asset with tag (LS-LAP-001 and so on), serial number, cost, bill, warranty, condition and history. A subscription has seats: one for an individual plan, several for a team plan, each seat given to a person. Unused seats and what they cost a month are shown.
+- **Handovers**: anyone can ask to hand over what is in their own name; nothing moves until HR approves, from the Handovers tab or from Approvals. HR can also give, take back and transfer directly.
+- **Upload from Excel**, with a sample file, and a "By person" view. HR is told when someone marked as left still holds assets, and those assets are flagged in the register.
+- **Office purchases** (HR, Accounts, COO and CEO): HR raises a request by category (stationery, toiletries, pantry, repairs…), the COO or CEO approves, HR records it received with the bill, and Accounts pays. A purchase can be **on credit** with a date to pay by; **Owed to vendors** shows what is unpaid and what is past its date. Payments go into the ledger under their category.
+- **Petty cash held by people**: Accounts chooses the holders (to start with, the first person in HR and Lukman Nishad), gives them cash, and each holder enters every payment with category and bill photo. Balances per holder, a cap per payment, and a request for more cash. The Accounts petty-cash box stays separate.
+- **Reports** under "Assets and office": Asset register; Assets by person; Subscriptions and licences; Office spend by category; Petty cash: every payment; Owed to vendors.
+
 ## 1.48.1 — 2 Dec 2026
 
 - Home, today's attendance: the CEO is left out of the count and of the list of people not in, since he does not check in.
