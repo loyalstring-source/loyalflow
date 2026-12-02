@@ -9,6 +9,7 @@ import { listDeals } from '../modules/sales/service.ts';
 import { listTasks } from '../modules/tasks/service.ts';
 import { requestPasswordReset, logoutEverywhere, setTemporaryPassword } from '../lib/auth.ts';
 import { assetsOf, hrPeople } from '../modules/assets/service.ts';
+import { startChecklist } from '../modules/people/checklists.ts';
 import { randomInt } from 'node:crypto';
 import { savePhoto, removePhoto, photoFile, canChangePhoto } from '../modules/people/photo.ts';
 import { audit } from '../lib/audit.ts';
@@ -90,6 +91,8 @@ export function register(r: Router<Employee>, app: App): void {
       app.db.run('UPDATE employees SET full_name = ?, email = ?, designation = ?, department_id = ?, sub_team = ?, site_id = ?, functional_role = ?, reporting_manager_id = ?, shift_code = ?, join_date = ?, status = ?, lang = ?, mobile = ?, updated_at = ? WHERE id = ?',
         [fields.full_name, fields.email, fields.designation, fields.department_id, fields.sub_team, fields.site_id, fields.functional_role, fields.reporting_manager_id, fields.shift_code, fields.join_date, fields.status, fields.lang, fields.mobile, nowIso, existing.id]);
       if (fields.status === 'inactive') logoutEverywhere(app, existing.id);
+      // Leaving starts its checklist: assets back, logins closed, work handed over, final settlement.
+      if (fields.status === 'inactive' && existing.status === 'active') startChecklist(app, null, existing.id, 'leaving');
       // Someone leaving with company assets still in their name: HR is told at once, so nothing walks out of the door.
       if (fields.status === 'inactive' && existing.status === 'active') { const held = assetsOf(app, existing.id); if (held.length) for (const id of hrPeople(app)) app.notify.send({ employeeId: id, title: `${existing.full_name} is leaving with ${held.length} asset${held.length === 1 ? '' : 's'} in their name`, body: held.slice(0, 5).map((a) => a.name).join(', '), link: '/assets/people', kind: 'warn', email: false }); }
       // Leaving: the last working day is what the staff-leaving report counts from. Marking someone inactive without a date uses today.
@@ -103,6 +106,7 @@ export function register(r: Router<Employee>, app: App): void {
       [id, fields.full_name, fields.email, fields.designation, fields.department_id, fields.sub_team, fields.site_id, fields.functional_role, fields.reporting_manager_id, fields.shift_code, fields.join_date, 'full_time', fields.status, fields.lang, fields.mobile, '', nowIso, nowIso]);
     if (/^\d{4}-\d{2}-\d{2}$/.test(str(b, 'date_of_birth'))) app.db.run('UPDATE employees SET date_of_birth = ? WHERE id = ?', [str(b, 'date_of_birth'), id]);
     audit(app.db, { entity: 'employee', entityId: id, action: 'create', actorId: me.id, after: fields });
+    startChecklist(app, null, id, 'joining');
     const sent = requestPasswordReset(app, email, { hours: 24 });
     return done(ctx, { redirect: `/people/${id}`, toast: { title: `${fields.full_name} added as ${id}`, body: sent.emailed ? `A link to set a password has been emailed to ${email}. It works for 24 hours.` : 'Email is not set up, so no link was sent. Press “Sign-in link” on this page and pass the link on yourself.', kind: sent.emailed ? 'success' : 'warn' } });
   };

@@ -217,6 +217,8 @@ async function announceOrder(app: App, actor: Employee, id: string): Promise<voi
 /** Send one message about an order and keep a record of it, whatever happens: sent, waiting to be sent by hand, failed, or no address. */
 export async function sendOrderMessage(app: App, o: Order, kind: string, channel: 'email' | 'whatsapp', subject: string, text: string, tpl?: { name: string; params: string[] }): Promise<OrderMessage> {
   const id = app.db.nextId('OM'); const at = new Date().toISOString(); let status: OrderMessage['status'] = 'failed'; let detail = ''; let to = '';
+  // Every message carries the customer's own tracking link, except the design link, which has its own.
+  if (kind !== 'design_approval') text = `${text} Track your order: ${trackLink(app, o.id)}`;
   if (channel === 'email') {
     to = (o.email || '').trim();
     if (!/^\S+@\S+\.\S+$/.test(to)) { status = 'no_address'; detail = 'The customer has no email address on record.'; }
@@ -241,3 +243,13 @@ export function welcomeCallDone(app: App, actor: Employee, o: Order, note: strin
   audit(app.db, { entity: 'order', entityId: o.id, action: 'welcome_call', after: { note }, actorId: actor.id });
 }
 export const today = (): string => localDateString(new Date());
+
+// ---------- the customer's tracking page ----------
+import { randomBytes } from 'node:crypto';
+/** The private link a customer uses to see where their order stands. Made the first time it is needed and never changed. */
+export function trackToken(app: App, orderId: string): string {
+  const have = app.db.get<{ t: string | null }>('SELECT track_token AS t FROM orders WHERE id = ?', [orderId])?.t; if (have) return have;
+  const t = randomBytes(16).toString('base64url'); app.db.run('UPDATE orders SET track_token = ? WHERE id = ?', [t, orderId]); return t;
+}
+export const trackLink = (app: App, orderId: string): string => `${app.cfg.baseUrl}/t/${trackToken(app, orderId)}`;
+export const orderByTrackToken = (app: App, token: string): Order | undefined => { const r = token ? app.db.get<{ id: string }>('SELECT id FROM orders WHERE track_token = ?', [token]) : undefined; return r ? getOrder(app, r.id) : undefined; };

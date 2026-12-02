@@ -5,7 +5,7 @@ import { reportsFor, MENU_OF } from '../modules/reports/engine.ts';
 import { html, raw, when, jsonScript, type Raw, type HtmlValue } from '../lib/html.ts';
 import type { App } from '../app.ts';
 import type { Employee } from '../modules/people/model.ts';
-import { can, hrRestricted, type Action } from '../lib/scope.ts';
+import { can, hrRestricted, isExecutive, type Action } from '../lib/scope.ts';
 import { icon, avatar, brand } from './components.ts';
 import { fmtDateFull, fmtDate, localDateString } from '../lib/time.ts';
 import { buildWall } from '../modules/wins/service.ts';
@@ -38,7 +38,7 @@ export function navFor(v: View): NavItem[] {
     { key: 'dev', label: 'Development', href: '/dev', icon: 'code' },
     { key: 'pipeline', label: 'Pipeline', href: '/pipeline', icon: 'funnel' },
     { key: 'production', label: 'Production', href: '/production', icon: 'factory' },
-    { key: 'procurement', label: 'Procurement', href: '/procurement', icon: 'truck' },
+    { key: 'procurement', label: 'Forecast', href: '/procurement', icon: 'truck' },
     { key: 'sops', label: 'SOPs', href: '/sops', icon: 'checklist', mobile: true },
     { key: 'approvals', label: 'Approvals', href: '/approvals', icon: 'approval', badge: v.approvalsPending, mobile: true },
     { key: 'tasks', label: 'Tasks', href: '/tasks', icon: 'check' },
@@ -93,7 +93,7 @@ export const ASSET_V = '53';
 /** The modules of the app, each with its own tabs. A person sees a module when their role lets them into at least one of its tabs. */
 interface ModuleDef { key: string; name: string; icon: string; tone: string; tabs: string[] }
 const MODULES: ModuleDef[] = [
-  { key: 'home', name: 'Home', icon: 'home', tone: 'blue', tabs: ['home', 'overview', 'today', 'near', 'track', 'trips', 'wins', 'dsr', 'approvals', 'tasks', 'money', 'orders', 'stock', 'purchases', 'assets', 'notifications'] },
+  { key: 'home', name: 'Home', icon: 'home', tone: 'blue', tabs: ['home', 'overview', 'today', 'near', 'track', 'trips', 'wins', 'dsr', 'approvals', 'tasks', 'waiting', 'money', 'orders', 'stock', 'purchases', 'assets', 'notifications'] },
   { key: 'sales', name: 'Sales', icon: 'star', tone: 'orange', tabs: ['pipeline', 'orders', 'presales', 'estimates', 'products', 'customers', 'reports:sales'] },
   { key: 'support', name: 'Support', icon: 'ticket', tone: 'blue', tabs: ['desk', 'orders', 'reports:support'] },
   { key: 'dev', name: 'Development', icon: 'code', tone: 'violet', tabs: ['dev', 'reports:dev'] },
@@ -109,6 +109,7 @@ export function modulesFor(v: View): ModuleNav[] {
   // Tabs that live under a menu entry and follow its access.
   if (byKey.has('pipeline')) { if (canWorkLeads(v.app, v.user)) byKey.set('presales', { key: 'presales', label: 'Pre-sales leads', href: '/presales', icon: 'phone' }); byKey.set('estimates', { key: 'estimates', label: 'Estimates', href: '/estimates', icon: 'file' }); byKey.set('products', { key: 'products', label: 'Products', href: '/products', icon: 'grid' }); byKey.set('customers', { key: 'customers', label: 'Customers', href: '/customers', icon: 'people' }); }
   if (canSeeSupply(v.app, v.user)) { byKey.set('stock', { key: 'stock', label: 'Stock and BOM', href: '/stock', icon: 'grid' }); byKey.set('purchases', { key: 'purchases', label: 'Purchases', href: '/purchases', icon: 'rupee' }); }
+  byKey.set('waiting', { key: 'waiting', label: isExecutive(v.user) ? 'What is stuck' : 'Waiting on me', href: '/waiting', icon: 'clock' });
   byKey.set('assets', { key: 'assets', label: 'Assets', href: '/assets', icon: 'laptop' });
   if (canSeeOrders(v.app, v.user)) byKey.set('orders', { key: 'orders', label: 'Orders', href: '/orders', icon: 'checklist' });
   if (byKey.has('settings')) { byKey.set('lists', { key: 'lists', label: 'Lists and options', href: '/lists', icon: 'checklist' }); byKey.set('roles', { key: 'roles', label: 'Roles', href: '/roles', icon: 'user' }); }

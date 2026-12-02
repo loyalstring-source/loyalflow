@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.50.0 — 2 Dec 2026
+
+Less chasing: a morning list of what is waiting on each person, joining and leaving checklists, a tracking page for the customer, and the old purchase screens closed.
+
+- **Waiting on me** (left menu, everyone): what is waiting for that person to act on, worked out live from orders, payments, purchases and assets. It clears by itself when the thing is done. For the COO and CEO the same page is **What is stuck**: everything, grouped by the team it is stuck with.
+- **Every working morning from 9:45** each person with something waiting gets one notification listing it, and the COO and CEO get one summary. Nobody is told when nothing waits on them. Covered: payments unclaimed for 2 days; welcome calls not made; full payment to confirm or verify; orders not taken up, designs unanswered for 3 days, orders ready and not dispatched, shipments not delivered in time; implementation not planned; purchases waiting for approval, to be ordered, to be received; money owed to vendors and credit bills due; asset handovers, assets to confirm, assets with people who left, warranties and renewals ending, unused paid seats, assets not confirmed by the holder; open joining and leaving checklists.
+- **Joining and leaving checklists** (People → Joining and leaving). A joining checklist starts when a person is added; a leaving checklist starts when a person is marked inactive, or HR starts it earlier for someone on notice. A leaving checklist cannot be closed while the person still has an asset, a paid seat, petty cash or an unsettled advance in their name. A step can be marked "not needed" with a reason.
+- **Tracking page for the customer**: every order has a private link (no login, no prices) showing order placed, design approval, manufacturing, dispatch with courier and tracking number, delivery, and the implementation date. Every message to the customer carries the link, and staff can open it from the order.
+- **Old screens closed**: the simple "Purchase request" form in Approvals is removed (HR and Accounts raise purchases from Office purchases and Purchases). The old Procurement item list takes no new entries and shows only while it still has open items; the page is now "Forecast and material check".
+
 ## 1.49.0 — 2 Dec 2026
 
 Assets, office purchases and petty cash.

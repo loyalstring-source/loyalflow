@@ -1645,5 +1645,16 @@ ALTER TABLE purchases ADD COLUMN on_credit INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE purchases ADD COLUMN pay_by TEXT;
 ALTER TABLE purchases ADD COLUMN bill_file TEXT NOT NULL DEFAULT '';
 `
+  },
+  {
+    id: '0040_checklists_tracking',
+    sql: `
+CREATE TABLE people_checklists (id TEXT PRIMARY KEY, employee_id TEXT NOT NULL REFERENCES employees(id), kind TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', created_by TEXT REFERENCES employees(id), created_at TEXT NOT NULL, closed_at TEXT, closed_by TEXT REFERENCES employees(id));
+CREATE INDEX idx_people_checklists_emp ON people_checklists (employee_id);
+CREATE TABLE people_checklist_items (id INTEGER PRIMARY KEY AUTOINCREMENT, checklist_id TEXT NOT NULL REFERENCES people_checklists(id), position INTEGER NOT NULL, key TEXT NOT NULL, label TEXT NOT NULL, owner TEXT NOT NULL DEFAULT 'HR', hint TEXT NOT NULL DEFAULT '', na INTEGER NOT NULL DEFAULT 0, done_at TEXT, done_by TEXT REFERENCES employees(id), note TEXT NOT NULL DEFAULT '');
+CREATE INDEX idx_people_checklist_items_list ON people_checklist_items (checklist_id);
+ALTER TABLE orders ADD COLUMN track_token TEXT;
+CREATE UNIQUE INDEX idx_orders_track_token ON orders (track_token);
+`
   }
 ];

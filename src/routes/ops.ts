@@ -1,3 +1,4 @@
+import { canSeeSupply } from '../modules/orders/supply.ts';
 import type { App } from '../app.ts';
 import { Router, htmlResponse, file, HttpError } from '../lib/http.ts';
 import { type Employee, listDepartments, getDepartment, listEmployees } from '../modules/people/model.ts';
@@ -37,9 +38,9 @@ export function register(r: Router<Employee>, app: App): void {
   r.get('/procurement', (ctx) => {
     const v = view(ctx);
     const canWrite = can(app.db, v.user, 'production.write');
-    const tab = ['items', 'forecast', 'materials'].includes(ctx.query.get('tab') || '') ? ctx.query.get('tab')! : 'items';
+    const tab = ['items', 'forecast', 'materials'].includes(ctx.query.get('tab') || '') ? ctx.query.get('tab')! : 'forecast';
     const shortOrders = listWorkOrders(app, { open: true, limit: 500 }).filter((w) => w.stage === 'queued' && (w as unknown as { materials_status: string }).materials_status !== 'ready');
-    return htmlResponse(procurementPage(v, { items: listProcurement(app), forecast: forecast(app), shortOrders, canWrite, tab }));
+    return htmlResponse(procurementPage(v, { items: listProcurement(app), forecast: forecast(app), shortOrders, canWrite, canBuy: canSeeSupply(app, v.user), tab }));
   });
   const procModal = (ctx: Parameters<typeof view>[0], id?: string) => {
     const v = view(ctx); requireCan(app.db, v.user, 'production.write');
@@ -47,7 +48,6 @@ export function register(r: Router<Employee>, app: App): void {
     if (id && !item) throw new HttpError(404, 'Item not found');
     return htmlResponse(procurementModal(v, { item, orders: listWorkOrders(app, { open: true, limit: 300 }), deals: listDeals(app, { open: true, limit: 300 }), prefill: { item: ctx.query.get('item') || undefined, qty: ctx.query.get('qty') || undefined, wo: ctx.query.get('wo') || undefined, deal: ctx.query.get('deal') || undefined } }));
   };
-  r.get('/procurement/new', (ctx) => procModal(ctx));
   r.get('/procurement/:id/edit', (ctx) => procModal(ctx, ctx.params.id));
   const saveProc = async (ctx: Parameters<typeof user>[0], id?: string) => {
     const me = user(ctx); requireCan(app.db, me, 'production.write');
@@ -57,7 +57,8 @@ export function register(r: Router<Employee>, app: App): void {
       return done(ctx, { reload: true, toast: { title: `${i.id} saved`, body: i.item, kind: 'success' } });
     } catch (err) { if (err instanceof HttpError) return fail(ctx, err.status, err.message); throw err; }
   };
-  r.post('/procurement', (ctx) => saveProc(ctx));
+  // New things to buy are raised under Purchases; the old list only lets its remaining entries be finished.
+  r.post('/procurement', (ctx) => fail(ctx, 410, 'This list is closed. Raise it under Purchases.'));
   r.post('/procurement/:id', (ctx) => saveProc(ctx, ctx.params.id));
   r.post('/procurement/:id/status', async (ctx) => {
     const me = user(ctx); requireCan(app.db, me, 'production.write');

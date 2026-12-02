@@ -7,7 +7,7 @@ import type { Employee } from '../../modules/people/model.ts';
 import { fmtDate, fmtDateTime, relativeAge, inr, fmtDuration } from '../../lib/time.ts';
 import type { TodayData } from './today.ts';
 
-export interface ApprovalsData { now: Date; forMe: Task[]; mine: Task[]; history: Task[]; tab: string; budgetByRequester: Record<string, { remaining: number; amount: number; department: string }>; leave: TodayData['leave']; leaveRows: { id: string; type: string; from_date: string; to_date: string; days: number; status: string; reason: string }[]; expenseRows: { id: string; category: string; amount: number; status: string; description: string; created_at: string }[] }
+export interface ApprovalsData { canOffice: boolean; now: Date; forMe: Task[]; mine: Task[]; history: Task[]; tab: string; budgetByRequester: Record<string, { remaining: number; amount: number; department: string }>; leave: TodayData['leave']; leaveRows: { id: string; type: string; from_date: string; to_date: string; days: number; status: string; reason: string }[]; expenseRows: { id: string; category: string; amount: number; status: string; description: string; created_at: string }[] }
 
 function statusPill(s: string): Raw { return pill(s === 'open' ? 'Waiting' : s === 'approved' ? 'Approved' : s === 'declined' ? 'Declined' : s, s === 'approved' ? 'good' : s === 'declined' ? 'crit' : s === 'open' ? 'warn' : 'ink'); }
 
@@ -20,7 +20,7 @@ export function approvalsPage(v: View, d: ApprovalsData): Raw {
     ${decide ? html`<span class="row" style="gap:6px"><button class="btn btn-sm btn-good" data-post="/tasks/${t.id}/decide" data-body='{"decision":"approved"}' ${when(t.title.startsWith('Miss punch') || t.type === 'leave', () => html`data-prompt="${t.title.startsWith('Miss punch') ? 'Your comment (required — it is kept with the request)' : 'Comment (optional)'}" data-prompt-key="note"`)} data-remove-on-success="li">${icon('check', 14)} Approve</button><button class="btn btn-sm" data-post="/tasks/${t.id}/decide" data-body='{"decision":"declined"}' data-prompt="Reason for declining (the requester will see it)" data-prompt-key="note" data-remove-on-success="li">Decline</button></span>` : html`${statusPill(t.status)}${when(t.status === 'open' && t.assignee_name, () => html`<span class="xs muted">with ${t.assignee_name}</span>`)}`}</li>`;
   return page(v, {
     title: 'Approvals', subtitle: 'Leave, expenses, discounts, purchases and target proposals, routed by the thresholds in Settings.',
-    actions: html`${button('Request leave', { modal: '/approvals/leave/new', icon: 'calendar' })}${button('Expenses and advances', { href: '/money', icon: 'rupee' })}${when(v.isManager, button('Purchase request', { modal: '/approvals/purchase/new', icon: 'file' }))}`,
+    actions: html`${button('Request leave', { modal: '/approvals/leave/new', icon: 'calendar' })}${button('Expenses and advances', { href: '/money', icon: 'rupee' })}${when(d.canOffice, () => button('Office purchase', { href: '/office/new', icon: 'file' }))}`,
     body: html`<div class="tabs">${tabs.map((t) => html`<a href="/approvals?tab=${t.key}" class="${d.tab === t.key ? 'active' : ''}">${t.label}</a>`)}</div>
       ${d.tab === 'forme' ? html`<section class="card">${d.forMe.length ? html`<ul class="list">${d.forMe.map((t) => row(t, true))}</ul>` : empty('Nothing waiting for you. Enjoy it while it lasts.', '🎉')}</section>`
       : d.tab === 'mine' ? html`<section class="card"><h2>Requests</h2>${d.mine.length ? html`<ul class="list">${d.mine.map((t) => row(t, false))}</ul>` : empty('You have not requested anything yet.', '📝')}</section>
@@ -46,12 +46,5 @@ export function expenseModal(v: View, deals: { id: string; label: string }[] = [
     <div class="row between"><span class="small muted">Up to ₹10,000: team lead. Up to ₹50,000: HOD. Above: COO.${when(budget && budget.amount > 0, () => html` Department budget left: <b>${inr(budget!.remaining)}</b>.`)}</span><button class="btn btn-primary" type="submit">Submit claim</button></div></form>` });
 }
 
-export function purchaseModal(v: View): Raw {
-  return modal({ title: 'Purchase request', body: html`<form class="form" data-ajax action="/purchases">
-    ${field('What do you need?', input('title', { required: true, placeholder: 'Item or service' }))}
-    <div class="grid grid-2">${field('Estimated amount (₹)', input('amount', { type: 'number', min: 1, step: 1, required: true }))}${field('Needed by', input('neededBy', { type: 'date' }))}</div>
-    ${field('Why?', textarea('details', { rows: 2, required: true }))}
-    <div class="row" style="justify-content:flex-end"><button class="btn btn-primary" type="submit">Send request</button></div></form>` });
-}
 
 export { fmtDateTime };

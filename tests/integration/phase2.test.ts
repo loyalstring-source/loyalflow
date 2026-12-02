@@ -135,7 +135,7 @@ after(async () => { await srv.close(); });
 test('phase 2 pages render and the upload flow works over HTTP', async () => {
   const c = new Client(srv.base);
   await c.login(COO);
-  for (const p of ['/procurement', '/procurement?tab=forecast', '/procurement?tab=materials', '/procurement/new', '/budgets', '/travel', '/hours', '/imports', '/imports/leads/template.xlsx', '/exports/travel.xlsx', '/exports/hours.xlsx', '/approvals/expense/new']) {
+  for (const p of ['/procurement', '/procurement?tab=forecast', '/procurement?tab=materials', '/procurement?tab=items', '/budgets', '/travel', '/hours', '/imports', '/imports/leads/template.xlsx', '/exports/travel.xlsx', '/exports/hours.xlsx', '/approvals/expense/new']) {
     const r = await c.get(p); assert.equal(r.status, 200, `${p} → ${r.status}`);
   }
   const file = buildXlsx([{ name: 'C', columns: [{ header: 'Customer' }, { header: 'City' }], rows: [['HTTP Import Ltd', 'Pune']] }]);

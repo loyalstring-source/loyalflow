@@ -1,4 +1,5 @@
 // Background jobs: run by the in-process scheduler (server.ts) and on demand from Settings.
+import { chaseDigest } from './modules/nudges/chase.ts';
 import { join } from 'node:path';
 import { runAssessmentJobs } from './modules/hr/assessment.ts';
 import { existsSync, mkdirSync, readdirSync, statSync, unlinkSync } from 'node:fs';
@@ -81,7 +82,7 @@ export function jobDigest(app: App, now = new Date()): JobResult {
 export function createScheduler(app: App, log: (msg: string) => void): { start(): void; stop(): void; tick(now?: Date): void } {
   let timer: ReturnType<typeof setInterval> | null = null;
   let lastSnapshot = 0, lastSopDay = '', lastBackupDay = '', lastDigestWeek = '', lastEscalation = 0, lastAssess = 0, assessBusy = false, lastMoneyDay = '';
-  const quiet = new Set(['morning', 'idle', 'idle-lead', 'renewals']);
+  const quiet = new Set(['morning', 'idle', 'idle-lead', 'renewals', 'chase']);
   const safe = (name: string, fn: () => JobResult) => { try { const r = fn(); if (name !== 'sla' && !(quiet.has(name) && /^0 /.test(r.detail))) log(`job ${r.job}: ${r.detail}`); } catch (e) { log(`job ${name} failed: ${(e as Error).message}`); } };
   const tick = (now = new Date()) => {
     const local = toLocal(now);
@@ -102,6 +103,8 @@ export function createScheduler(app: App, log: (msg: string) => void): { start()
     if (local.minuteOfDay >= 570 && local.minuteOfDay < 720) safe('morning', () => record('morning', `${morningSummary(app, now)} morning summaries`));
     if (local.minuteOfDay >= 660 && local.minuteOfDay < 780) safe('idle', () => record('idle', `${idleNudges(app, now, 'self')} reminders`));
     if (local.minuteOfDay >= 705 && local.minuteOfDay < 780) safe('idle-lead', () => record('idle-lead', `${idleNudges(app, now, 'lead')} lead reminders`));
+    // From 9:45: each person's list of what is waiting on them, and the summary of what is stuck for the COO and CEO. Once a day each.
+    if (local.minuteOfDay >= 585 && local.minuteOfDay < 780) safe('chase', () => record('chase', `${chaseDigest(app, now)} waiting lists`));
     // Renewals: from nine in the morning, tell Accounts what is due soon, due today or late. Each reminder goes once.
     if (local.hh >= 9 && local.hh < 19) safe('renewals', () => record('renewals', `${recurringReminders(app, now)} renewal reminders`));
     // Early morning: work out states and PIN positions for new records, and ask Google for up to 300 addresses when a key is set.

@@ -1,3 +1,4 @@
+import { canRaiseOffice } from '../modules/orders/supply.ts';
 import * as lists from '../lib/lists.ts';
 import type { App } from '../app.ts';
 import { Router, htmlResponse, HttpError } from '../lib/http.ts';
@@ -10,7 +11,7 @@ import { applyAppraisalDecision } from '../modules/hr/appraisal.ts';
 import { applyRequisitionDecision, applyOfferDecision } from '../modules/hr/recruiting.ts';
 import { can, requireCan, scopeFor } from '../lib/scope.ts';
 import { getSetting } from '../lib/settings.ts';
-import { approvalsPage, leaveModal, expenseModal, purchaseModal, type ApprovalsData } from '../ui/pages/tasks.ts';
+import { approvalsPage, leaveModal, expenseModal, type ApprovalsData } from '../ui/pages/tasks.ts';
 import { myWorkPage, teamWorkPage, newTaskModal, passModal } from '../ui/pages/work.ts';
 import { openSession, startWork, takeBreak, resumeWork, stopWork, pendingFor, dayOf, canWatch, watchable, colleagues, passTask } from '../modules/work/service.ts';
 import { localDateString } from '../lib/time.ts';
@@ -27,7 +28,7 @@ export function register(r: Router<Employee>, app: App): void {
     const tab = ['forme', 'mine', 'history'].includes(ctx.query.get('tab') || '') ? ctx.query.get('tab')! : 'forme';
     const since = new Date(now.getTime() - 90 * 86_400_000).toISOString();
     const d: ApprovalsData = {
-      now, tab,
+      now, tab, canOffice: canRaiseOffice(app, me),
       forMe: [...listTasks(app, { assigneeId: me.id, kind: 'approval', status: ['open'], limit: 200 }), ...sharedTravelApprovals(app, me).map((id) => getTask(app, id)).filter((t): t is NonNullable<typeof t> => !!t)],
       mine: listTasks(app, { requesterId: me.id, kind: 'approval', limit: 100 }).filter((t) => t.created_at >= since),
       history: listTasks(app, { kind: 'approval', status: ['approved', 'declined'], limit: 500 }).filter((t) => t.decided_by === me.id).slice(0, 60),
@@ -40,7 +41,6 @@ export function register(r: Router<Employee>, app: App): void {
   });
   r.get('/approvals/leave/new', (ctx) => { const v = view(ctx); return htmlResponse(leaveModal(v, leaveBalance(app, v.user.id))); });
   r.get('/approvals/expense/new', (ctx) => { const v = view(ctx); const deals = ['SAL', 'PRE'].includes(v.deptCode) || v.isManager ? listDeals(app, { ownerIds: v.isManager ? undefined : [v.user.id], open: true, limit: 200 }).map((d) => ({ id: d.id, label: `${d.customer_name} · ${d.title || d.id}` })) : []; const b = budgetFor(app, v.user.id); return htmlResponse(expenseModal(v, deals, b ? { remaining: b.remaining, amount: b.amount } : null)); });
-  r.get('/approvals/purchase/new', (ctx) => htmlResponse(purchaseModal(view(ctx))));
 
   r.post('/leave', async (ctx) => {
     const me = user(ctx); const b = await ctx.body();
@@ -61,14 +61,6 @@ export function register(r: Router<Employee>, app: App): void {
     return done(ctx, { reload: true, toast: { title: 'Expense submitted', body: `Routed to ${task.assignee_name}.`, kind: 'success' } });
   });
 
-  r.post('/purchases', async (ctx) => {
-    const me = user(ctx); const b = await ctx.body();
-    const amount = num(b, 'amount');
-    if (!amount || amount <= 0 || !str(b, 'title')) return fail(ctx, 400, 'Give the request a title and an amount.');
-    const task = requestApproval(app, me, 'purchase', amount, `Purchase: ${str(b, 'title')} (₹${Math.round(amount).toLocaleString('en-IN')})`, `${str(b, 'details')}${str(b, 'neededBy') ? ` Needed by ${str(b, 'neededBy')}.` : ''}`, {}, '/approvals');
-    if (task.assignee_id && task.assignee_id !== me.id) app.notify.send({ employeeId: task.assignee_id, title: `Purchase request from ${me.full_name}`, body: task.title, link: '/approvals', kind: 'info' });
-    return done(ctx, { reload: true, toast: { title: 'Purchase request sent', body: `Routed to ${task.assignee_name}.`, kind: 'success' } });
-  });
 
   r.post('/tasks/:id/decide', async (ctx) => {
     const me = user(ctx); const b = await ctx.body();

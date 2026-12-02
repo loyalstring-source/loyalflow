@@ -7,12 +7,12 @@ import { localDateString } from '../lib/time.ts';
 import * as sp from '../modules/orders/supply.ts';
 import * as mk from '../modules/orders/making.ts';
 import * as dp from '../modules/orders/dispatch.ts';
-import { requireOrder } from '../modules/orders/service.ts';
+import { requireOrder, orderByTrackToken, orderLines } from '../modules/orders/service.ts';
 import { decideTask } from '../modules/tasks/service.ts';
 import { isAccounts, PAY_MODES } from '../modules/money/service.ts';
 import { listProducts, estimateSettings } from '../modules/sales/estimates.ts';
 import { stockPage, itemModal, adjustModal, movesModal, needsPage, bomProductsPage, bomPage, vendorsPage, vendorModal, purchasesPage, purchaseFormPage, purchasePage, poPrintPage } from '../ui/pages/supply.ts';
-import { designPublicPage } from '../ui/pages/orders.ts';
+import { designPublicPage, trackPublicPage } from '../ui/pages/orders.ts';
 import { done, fail, view, user, str, num } from './helpers.ts';
 
 type Ctx = Parameters<Parameters<Router<Employee>['get']>[1]>[0];
@@ -23,6 +23,8 @@ export function registerPublic(r: Router<Employee>, app: App): void {
   const quiet = (res: Response): Response => { res.headers = { ...res.headers, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-robots-tag': 'noindex' }; return res; };
   const show = (token: string, msg: { ok?: string; error?: string } = {}, status = 200): Response => { const o = mk.orderByDesignToken(app, token); return quiet(htmlResponse(designPublicPage(o ? { o, m: mk.making(app, o.id), token, seller: estimateSettings(app).sellerName } : null, msg), o ? status : 404)); };
   r.get('/d/:token', (ctx) => show(ctx.params.token));
+  // The customer's tracking page: where the order stands. No login; the link is private to the customer.
+  r.get('/t/:token', (ctx) => { const o = orderByTrackToken(app, ctx.params.token); if (!o) return quiet(htmlResponse(trackPublicPage(null), 404)); const m = mk.making(app, o.id); return quiet(htmlResponse(trackPublicPage({ o, lines: orderLines(app, o.id), m, s: dp.shipping(app, o.id), seller: estimateSettings(app).sellerName, designLink: m.design_token ? `/d/${m.design_token}` : '' }))); });
   r.get('/d/:token/file', (ctx) => { const o = mk.orderByDesignToken(app, ctx.params.token); const f = o ? mk.designFile(app, o.id) : null; if (!f) return { status: 404, headers: { 'content-type': 'text/plain' }, body: 'Not found' }; return quiet({ status: 200, headers: { 'content-type': f.type, 'content-disposition': `inline; filename="${f.name.replace(/"/g, '')}"`, 'x-content-type-options': 'nosniff' }, body: f.body }); });
   r.post('/d/:token', async (ctx) => {
     const o = mk.orderByDesignToken(app, ctx.params.token); if (!o) return show(ctx.params.token); const b = await ctx.body(); const decision = str(b, 'decision');
