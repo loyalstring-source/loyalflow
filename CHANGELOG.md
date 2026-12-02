@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.48.1 — 2 Dec 2026
+
+- Home, today's attendance: the CEO is left out of the count and of the list of people not in, since he does not check in.
+
 ## 1.48.0 — 2 Dec 2026
 
 Orders, part three: full payment, dispatch with insurance, shipment status, implementation and delivery (steps 11 to 15). The order-to-dispatch flow is now complete.

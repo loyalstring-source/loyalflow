@@ -1,3 +1,4 @@
+import { getSetting } from '../../lib/settings.ts';
 // Home for the people who run the company: what is happening today, team by team.
 // Everything here is for one day and is worked out when the page opens. Where a team has entered nothing, the figure is left empty, never shown as zero.
 import type { App } from '../../app.ts';
@@ -27,13 +28,15 @@ export function buildHome(app: App, now = new Date()): Home {
   const inr = (v: number): string => `₹${Math.round(v).toLocaleString('en-IN')}`;
 
   // ----- attendance -----
+  // The CEO does not check in, so he is left out of the count and of the not-in list.
+  const ceo = getSetting(db, 'company').ceoId || '';
   const LEAVE = "EXISTS (SELECT 1 FROM leave_requests l WHERE l.employee_id = e.id AND l.status = 'approved' AND l.from_date <= ? AND l.to_date >= ?)";
   const rows = db.all<AttRow>(`SELECT d.id, d.code, d.name, COUNT(e.id) AS heads, SUM(CASE WHEN a.check_in IS NOT NULL THEN 1 ELSE 0 END) AS inn, SUM(CASE WHEN a.check_out IS NOT NULL THEN 1 ELSE 0 END) AS out,
     SUM(CASE WHEN a.check_in IS NULL AND ${LEAVE} THEN 1 ELSE 0 END) AS leave, 0 AS notIn
-    FROM employees e JOIN departments d ON d.id = e.department_id LEFT JOIN attendance a ON a.employee_id = e.id AND a.date = ? WHERE e.status = 'active' GROUP BY d.id ORDER BY d.name`, [day, day, day]);
+    FROM employees e JOIN departments d ON d.id = e.department_id LEFT JOIN attendance a ON a.employee_id = e.id AND a.date = ? WHERE e.status = 'active' AND e.id <> ? GROUP BY d.id ORDER BY d.name`, [day, day, day, ceo]);
   for (const r of rows) r.notIn = Math.max(0, r.heads - r.inn - r.leave);
   const people = db.all<{ id: string; name: string; team: string; lv: number }>(`SELECT e.id, e.full_name AS name, d.name AS team, CASE WHEN ${LEAVE} THEN 1 ELSE 0 END AS lv FROM employees e JOIN departments d ON d.id = e.department_id
-    LEFT JOIN attendance a ON a.employee_id = e.id AND a.date = ? WHERE e.status = 'active' AND a.check_in IS NULL ORDER BY d.name, e.full_name`, [day, day, day]);
+    LEFT JOIN attendance a ON a.employee_id = e.id AND a.date = ? WHERE e.status = 'active' AND e.id <> ? AND a.check_in IS NULL ORDER BY d.name, e.full_name`, [day, day, day, ceo]);
   const sum = (k: 'heads' | 'inn' | 'out' | 'leave' | 'notIn'): number => rows.reduce((t, r) => t + r[k], 0);
   const att = { rows, heads: sum('heads'), inn: sum('inn'), out: sum('out'), leave: sum('leave'), notIn: sum('notIn'), missing: people.filter((p) => !p.lv), onLeave: people.filter((p) => p.lv) };
 
