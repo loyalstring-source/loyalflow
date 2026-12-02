@@ -13,7 +13,7 @@ const SHEET = ['Account statement,,,,', 'Value Date,Instruments ID,Description,D
   '02/12/2026,,NEFT-OUT-VENDOR PAYMENT,"45,000.00",,"5,87,272.00"'].join('\n');
 before(async () => {
   s = await startServer(); const db = s.app.db; const b = emp(s.app, BDM); const at = new Date().toISOString();
-  for (const t of ['order_messages', 'payment_claims', 'order_lines']) db.run(`DELETE FROM ${t}`); db.run('UPDATE work_orders SET order_id = NULL'); db.run('DELETE FROM orders'); db.run('DELETE FROM payments_received');
+  for (const t of ['order_messages', 'payment_claims', 'order_lines', 'order_bom']) db.run(`DELETE FROM ${t}`); db.run('UPDATE work_orders SET order_id = NULL'); db.run('DELETE FROM orders'); db.run('DELETE FROM payments_received');
   db.run("INSERT INTO customers (id, name, contact_name, phone, email, owner_id, created_at) VALUES ('CX-DJ', 'Deepa Jewellers Limited', 'Deepa Shah', '9820012345', 'deepa@example.com', ?, ?)", [b.id, at]);
   db.run("INSERT INTO customers (id, name, contact_name, phone, email, owner_id, created_at) VALUES ('CX-PJ', 'Prakash Jewellers', 'Prakash', '', '', ?, ?)", [b.id, at]);
   db.run("INSERT INTO deals (id, customer_id, title, stage, value, owner_id, stage_since, won_at, created_at, updated_at) VALUES ('DX-1', 'CX-DJ', 'RFID tags and reader', 'won', 180000, ?, ?, ?, ?, ?)", [b.id, at, at, at, at]);

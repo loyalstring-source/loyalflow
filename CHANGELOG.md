@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.47.0 — 2 Dec 2026
+
+Orders, part two: BOM, stock, buying with vendors, design approval and manufacturing (steps 6 to 10 of the order-to-dispatch flow).
+
+- **Stock** (left menu → Stock and BOM, for Production, Accounts and the people who run the company). A list of parts bought and goods made, with the quantity in the store, a level to buy again at, a count-or-adjust with a reason, and the history of everything in and out.
+- **BOM by product**: what one unit of each product needs. **Order BOM**: made on the order from its lines, times the quantity, and editable by hand.
+- **Needed for orders**: one list across every open order: needed, in stock, being bought, short. Orders that can be made from stock today are listed. One button asks Accounts to buy everything that is short.
+- **Vendors**: name, contact, GSTIN, what they supply, payment terms, number of purchases and the amount paid so far.
+- **Purchases**, following the company's practice: Accounts raises the request with vendor and rates (or completes one Production asked for); the COO or CEO approves, from Approvals or from the purchase; Accounts marks it ordered, which gives it a PO number and a printable purchase order; Production receives the goods, in full or in part, straight into stock; Accounts records the payment, which goes into the ledger.
+- **On each order**: Production starts the order, uploads the tag design and sends it. The customer opens a link, with no login, and approves or asks for changes; an answer given on the phone can be recorded instead. Manufacturing cannot start before approval. Starting it takes the order's materials out of stock. The two steps, laser marking then data binding, are ticked off, and the order becomes ready to dispatch.
+- The customer is sent the design link, a confirmation when it is approved, and a message when manufacturing starts, by email and WhatsApp Business. A switch on the order stops the progress messages; the design link is always sent.
+
 ## 1.46.0 — 2 Dec 2026
 
 - **Claiming a payment now follows the estimate.** The bank does not say who paid, so the salesperson says it. Step 1: choose the customer (only customers with an unpaid estimate are listed). Step 2: that customer's unpaid estimates are shown one at a time as the estimate itself, with Previous and Next to move between them. Step 3: claim.

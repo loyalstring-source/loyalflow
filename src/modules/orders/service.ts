@@ -160,9 +160,10 @@ export const orderOfDeal = (app: App, dealId: string): Order | undefined => { bi
 /** Until the later steps are built on the order itself, its stage follows its production jobs: the least advanced job decides. */
 function bind(app: App): void {
   stageOf = (o) => {
-    if (o.stage === 'closed') return 'closed'; const jobs = app.db.all<{ stage: string }>("SELECT stage FROM work_orders WHERE order_id = ? AND kind = 'order'", [o.id]); if (!jobs.length) return o.stage;
+    if (o.stage === 'closed') return 'closed'; const own = ORDER_STAGES.indexOf(o.stage); const jobs = app.db.all<{ stage: string }>("SELECT stage FROM work_orders WHERE order_id = ? AND kind = 'order'", [o.id]); if (!jobs.length) return o.stage;
     const rank: Record<string, number> = { queued: 0, in_production: 2, qc: 2, packed: 3, dispatched: 4, delivered: 5 }; const least = Math.min(...jobs.map((j) => rank[j.stage] ?? 0));
-    return least === 0 ? (jobs.some((j) => (rank[j.stage] ?? 0) > 0) ? 'production' : o.stage === 'design' ? 'design' : 'placed') : ORDER_STAGES[least];
+    // The order's own steps (design, manufacturing) and its production jobs both move it on: whichever is further along shows.
+    const fromJobs = least === 0 ? (jobs.some((j) => (rank[j.stage] ?? 0) > 0) ? 2 : 0) : least; return ORDER_STAGES[Math.max(own, fromJobs)];
   };
 }
 export function requireOrder(app: App, u: Employee, id: string): Order {

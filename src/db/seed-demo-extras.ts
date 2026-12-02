@@ -1,5 +1,6 @@
 // Sample data for the newer screens (daily review, products and estimates, monthly targets), loaded with the demo data only.
 // Never runs on a real system: it is called only when LOYALFLOW_DEMO=1 (or `npm run demo`).
+import { saveItem, saveVendor, setBomLine, buildOrderBom, askToBuy } from '../modules/orders/supply.ts';
 import { claimPayment } from '../modules/orders/service.ts';
 import { seedDemoLeads } from './seed-presales.ts';
 import type { App } from '../app.ts';
@@ -18,18 +19,6 @@ const PAYERS = ['Kalyani Jewellers', 'Shree Gold House', 'Omkar Ornaments', 'Tan
 
 export function seedDemoExtras(app: App, now = new Date()): void {
   try { seedDemoLeads(app, now); } catch (e) { console.error(`sample leads skipped: ${(e as Error).message}`); }
-  // Sample payments and orders, for the demo only.
-  try {
-    if (!app.db.get('SELECT 1 AS x FROM payments_received LIMIT 1')) {
-      const day = (n: number) => localDateString(new Date(now.getTime() - n * 86_400_000)); const at = now.toISOString(); const coo = app.db.get<Employee>("SELECT * FROM employees WHERE id = 'LS002'");
-      const est = app.db.all<{ id: string; customer: string; total: number }>("SELECT e.id, c.name AS customer, e.total FROM estimates e JOIN deals d ON d.id = e.deal_id JOIN customers c ON c.id = e.customer_id WHERE e.status IN ('final', 'sent', 'accepted') AND d.stage <> 'lost' AND e.total > 0 ORDER BY e.estimate_date DESC LIMIT 4");
-      const rows: [number, number, string, string, string][] = [[1, 100000, 'NEFT', 'YESIG6335002E4D3', 'DEEPA JEWELLERS LIMITED'], [1, 12272, 'Bank transfer', '046887931661', 'SHREEJI JEWELLE'], [1, 120000, 'IMPS', '633517833174', 'PRAKASHJEW'],
-        ...est.map((w, i): [number, number, string, string, string] => [i + 2, Math.round(w.total * (i % 2 ? 1 : 0.5)), i % 2 ? 'RTGS' : 'NEFT', `UTR${880011223300 + i}`, w.customer.toUpperCase().slice(0, 22)])];
-      const ids: string[] = [];
-      for (const [ago, amount, mode, ref, payer] of rows) { const id = app.db.nextId('PAY'); ids.push(id); app.db.run('INSERT INTO payments_received (id, batch_id, paid_on, amount, mode, reference, payer, description, dedupe_key, uploaded_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [id, 'PB-DEMO', day(ago), amount, mode, ref, payer, `${mode}/${ref}/${payer}`, `demo|${ref}`, 'LS002', at]); }
-      if (coo) est.slice(0, 2).forEach((w, i) => { try { void claimPayment(app, coo, ids[3 + i], { estimateId: w.id, confirmed: true }).pending.catch(() => undefined); } catch { /* a sample only */ } });
-    }
-  } catch (e) { console.error(`sample orders skipped: ${(e as Error).message}`); }
   // Sample targets for each salesperson and caller, for the demo only.
   try {
     if (!app.db.get('SELECT 1 AS x FROM person_targets LIMIT 1')) {
@@ -266,4 +255,28 @@ export function seedDemoExtras(app: App, now = new Date()): void {
     }
 
   });
+  // Sample payments and orders, for the demo only.
+  try {
+    if (!app.db.get('SELECT 1 AS x FROM payments_received LIMIT 1')) {
+      const day = (n: number) => localDateString(new Date(now.getTime() - n * 86_400_000)); const at = now.toISOString(); const coo = app.db.get<Employee>("SELECT * FROM employees WHERE id = 'LS002'");
+      const est = app.db.all<{ id: string; customer: string; total: number }>("SELECT e.id, c.name AS customer, e.total FROM estimates e JOIN deals d ON d.id = e.deal_id JOIN customers c ON c.id = e.customer_id WHERE e.status IN ('final', 'sent', 'accepted') AND d.stage <> 'lost' AND e.total > 0 ORDER BY e.estimate_date DESC LIMIT 4");
+      const rows: [number, number, string, string, string][] = [[1, 100000, 'NEFT', 'YESIG6335002E4D3', 'DEEPA JEWELLERS LIMITED'], [1, 12272, 'Bank transfer', '046887931661', 'SHREEJI JEWELLE'], [1, 120000, 'IMPS', '633517833174', 'PRAKASHJEW'],
+        ...est.map((w, i): [number, number, string, string, string] => [i + 2, Math.round(w.total * (i % 2 ? 1 : 0.5)), i % 2 ? 'RTGS' : 'NEFT', `UTR${880011223300 + i}`, w.customer.toUpperCase().slice(0, 22)])];
+      const ids: string[] = [];
+      for (const [ago, amount, mode, ref, payer] of rows) { const id = app.db.nextId('PAY'); ids.push(id); app.db.run('INSERT INTO payments_received (id, batch_id, paid_on, amount, mode, reference, payer, description, dedupe_key, uploaded_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [id, 'PB-DEMO', day(ago), amount, mode, ref, payer, `${mode}/${ref}/${payer}`, `demo|${ref}`, 'LS002', at]); }
+      if (coo) est.slice(0, 2).forEach((w, i) => { try { void claimPayment(app, coo, ids[3 + i], { estimateId: w.id, confirmed: true }).pending.catch(() => undefined); } catch { /* a sample only */ } });
+    }
+  } catch (e) { console.error(`sample orders skipped: ${(e as Error).message}`); }
+  // Sample stock, BOM and vendors, for the demo only.
+  try {
+    const coo = app.db.get<Employee>("SELECT * FROM employees WHERE id = 'LS002'");
+    if (coo && !app.db.get('SELECT 1 AS x FROM stock_items LIMIT 1')) {
+      const a = saveItem(app, coo, null, { name: 'UHF tag inlay', unit: 'Nos', kind: 'bought', opening: 12000, reorderLevel: 5000 }); const b = saveItem(app, coo, null, { name: 'Nylon loop', unit: 'Nos', kind: 'bought', opening: 3000, reorderLevel: 4000 });
+      const c = saveItem(app, coo, null, { name: 'Tag printing ribbon', unit: 'roll', kind: 'bought', opening: 6 }); saveItem(app, coo, null, { name: 'Reader packing carton', unit: 'Nos', kind: 'bought', opening: 40 });
+      const v = saveVendor(app, coo, null, { name: 'Tagmakers India', contact_name: 'Rohit Jain', phone: '98XXXXXXXX', supplies: 'RFID inlays and loops', terms: '50% advance, balance on delivery' }); saveVendor(app, coo, null, { name: 'Shree Packaging', supplies: 'Cartons and packing', terms: '30 days' });
+      const prods = app.db.all<{ id: string }>('SELECT id FROM products WHERE active = 1 ORDER BY name LIMIT 6'); for (const p of prods) { setBomLine(app, coo, p.id, a.id, 1000); setBomLine(app, coo, p.id, b.id, 1000); setBomLine(app, coo, p.id, c.id, 1); }
+      for (const o of app.db.all<{ id: string }>('SELECT id FROM orders')) buildOrderBom(app, coo, o.id);
+      askToBuy(app, coo, { lines: [{ itemId: b.id, qty: 5000 }], reason: 'Loops are below the level to buy again' }); void v;
+    }
+  } catch (e) { console.error(`sample stock skipped: ${(e as Error).message}`); }
 }

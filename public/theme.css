@@ -730,3 +730,11 @@ a.tm-tile:hover{text-decoration:none;color:inherit;border-color:var(--tc);box-sh
 .cl-doc{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:8px;overflow-x:auto}
 .cl-empty{min-height:260px;display:flex;align-items:center;justify-content:center}
 @media (max-width:1000px){.cl{grid-template-columns:1fr}.cl-side{position:static}}
+
+/* ---------- Production steps on an order ---------- */
+.mk{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column}
+.mk li{position:relative;padding:9px 0 9px 34px;display:flex;flex-direction:column;gap:5px;align-items:flex-start;color:var(--muted)}
+.mk li::before{content:"";position:absolute;left:7px;top:11px;width:14px;height:14px;border-radius:50%;background:var(--line2);border:2px solid var(--surface);box-shadow:0 0 0 1.5px var(--line)}
+.mk li::after{content:"";position:absolute;left:14px;top:29px;bottom:-9px;width:2px;background:var(--line2)}.mk li:last-child::after{display:none}
+.mk b{font-size:13.5px;color:inherit}.mk-done{color:var(--ink)}.mk-done::before{background:var(--good)!important;box-shadow:0 0 0 1.5px var(--good)!important}
+.mk-now{color:var(--ink)}.mk-now::before{background:var(--accent)!important;box-shadow:0 0 0 3px var(--accent-soft)!important}

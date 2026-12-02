@@ -1541,5 +1541,38 @@ ALTER TABLE orders ADD COLUMN estimate_id TEXT;
 ALTER TABLE payment_claims ADD COLUMN estimate_id TEXT;
 CREATE INDEX idx_payment_claims_estimate ON payment_claims (estimate_id);
 `
+  },
+  {
+    id: '0037_stock_bom_purchases',
+    sql: `
+CREATE TABLE stock_items (id TEXT PRIMARY KEY, name TEXT NOT NULL, unit TEXT NOT NULL DEFAULT 'Nos', kind TEXT NOT NULL DEFAULT 'bought', product_id TEXT, on_hand REAL NOT NULL DEFAULT 0, reorder_level REAL NOT NULL DEFAULT 0, notes TEXT NOT NULL DEFAULT '', active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL);
+CREATE TABLE stock_moves (id INTEGER PRIMARY KEY AUTOINCREMENT, item_id TEXT NOT NULL REFERENCES stock_items(id), qty REAL NOT NULL, reason TEXT NOT NULL, ref TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', by_id TEXT REFERENCES employees(id), at TEXT NOT NULL);
+CREATE INDEX idx_stock_moves_item ON stock_moves (item_id, at);
+CREATE TABLE bom_lines (id INTEGER PRIMARY KEY AUTOINCREMENT, product_id TEXT NOT NULL, item_id TEXT NOT NULL REFERENCES stock_items(id), qty REAL NOT NULL DEFAULT 1, UNIQUE (product_id, item_id));
+CREATE TABLE order_bom (id INTEGER PRIMARY KEY AUTOINCREMENT, order_id TEXT NOT NULL REFERENCES orders(id), item_id TEXT NOT NULL REFERENCES stock_items(id), qty REAL NOT NULL DEFAULT 0, issued REAL NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '', UNIQUE (order_id, item_id));
+CREATE TABLE vendors (id TEXT PRIMARY KEY, name TEXT NOT NULL, contact_name TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '', gstin TEXT NOT NULL DEFAULT '', address TEXT NOT NULL DEFAULT '', supplies TEXT NOT NULL DEFAULT '', terms TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL);
+CREATE TABLE purchases (id TEXT PRIMARY KEY, vendor_id TEXT REFERENCES vendors(id), status TEXT NOT NULL DEFAULT 'draft', reason TEXT NOT NULL DEFAULT '', order_id TEXT, needed_by TEXT, total REAL NOT NULL DEFAULT 0, asked_by TEXT REFERENCES employees(id), requested_by TEXT REFERENCES employees(id), requested_at TEXT, task_id TEXT, decided_by TEXT REFERENCES employees(id), decided_at TEXT, decision_note TEXT NOT NULL DEFAULT '', po_number TEXT NOT NULL DEFAULT '', ordered_at TEXT, expected_on TEXT, received_at TEXT, bill_no TEXT NOT NULL DEFAULT '', paid_at TEXT, expense_id TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE INDEX idx_purchases_status ON purchases (status);
+CREATE TABLE purchase_lines (id INTEGER PRIMARY KEY AUTOINCREMENT, purchase_id TEXT NOT NULL REFERENCES purchases(id), item_id TEXT REFERENCES stock_items(id), name TEXT NOT NULL, qty REAL NOT NULL DEFAULT 1, unit TEXT NOT NULL DEFAULT 'Nos', rate REAL NOT NULL DEFAULT 0, received REAL NOT NULL DEFAULT 0);
+CREATE INDEX idx_purchase_lines_purchase ON purchase_lines (purchase_id);
+ALTER TABLE orders ADD COLUMN notify_customer INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE orders ADD COLUMN bom_at TEXT;
+ALTER TABLE orders ADD COLUMN started_at TEXT;
+ALTER TABLE orders ADD COLUMN started_by TEXT;
+ALTER TABLE orders ADD COLUMN design_status TEXT NOT NULL DEFAULT 'none';
+ALTER TABLE orders ADD COLUMN design_file TEXT NOT NULL DEFAULT '';
+ALTER TABLE orders ADD COLUMN design_name TEXT NOT NULL DEFAULT '';
+ALTER TABLE orders ADD COLUMN design_token TEXT;
+ALTER TABLE orders ADD COLUMN design_sent_at TEXT;
+ALTER TABLE orders ADD COLUMN design_decided_at TEXT;
+ALTER TABLE orders ADD COLUMN design_by TEXT NOT NULL DEFAULT '';
+ALTER TABLE orders ADD COLUMN design_note TEXT NOT NULL DEFAULT '';
+ALTER TABLE orders ADD COLUMN making_at TEXT;
+ALTER TABLE orders ADD COLUMN laser_at TEXT;
+ALTER TABLE orders ADD COLUMN laser_by TEXT;
+ALTER TABLE orders ADD COLUMN binding_at TEXT;
+ALTER TABLE orders ADD COLUMN binding_by TEXT;
+CREATE UNIQUE INDEX idx_orders_design_token ON orders (design_token) WHERE design_token IS NOT NULL;
+`
   }
 ];

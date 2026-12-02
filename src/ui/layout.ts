@@ -1,5 +1,6 @@
 import { atLeast, type ModuleKey } from '../lib/roles.ts';
 import { canSeeOrders } from '../modules/orders/service.ts';
+import { canSeeSupply } from '../modules/orders/supply.ts';
 import { reportsFor, MENU_OF } from '../modules/reports/engine.ts';
 import { html, raw, when, jsonScript, type Raw, type HtmlValue } from '../lib/html.ts';
 import type { App } from '../app.ts';
@@ -58,7 +59,7 @@ export function navFor(v: View): NavItem[] {
 export function activeKey(path: string): string {
   if (path === '/' || path.startsWith('/today') || path.startsWith('/my-day')) return 'today';
   const seg = path.split('/')[1] || '';
-  const map: Record<string, string> = { attendance: 'attendance', appraisals: 'appraisals', hire: 'hire', payroll: 'payroll', procurement: 'procurement', budgets: 'budgets', imports: 'settings', hours: 'analytics', company: 'company', kpi: 'company', analytics: 'analytics', desk: 'desk', tickets: 'desk', customers: 'pipeline', dev: 'dev', pipeline: 'pipeline', deals: 'pipeline', estimates: 'pipeline', products: 'pipeline', production: 'production', 'work-orders': 'production', sops: 'sops', 'sop-runs': 'sops', approvals: 'approvals', tasks: 'tasks', people: 'people', settings: 'settings', lists: 'settings', roles: 'settings', reports: 'company', me: 'people', notifications: 'today' };
+  const map: Record<string, string> = { attendance: 'attendance', appraisals: 'appraisals', hire: 'hire', payroll: 'payroll', procurement: 'procurement', budgets: 'budgets', imports: 'settings', hours: 'analytics', company: 'company', kpi: 'company', analytics: 'analytics', desk: 'desk', tickets: 'desk', customers: 'pipeline', vendors: 'purchases', dev: 'dev', pipeline: 'pipeline', deals: 'pipeline', estimates: 'pipeline', products: 'pipeline', production: 'production', 'work-orders': 'production', sops: 'sops', 'sop-runs': 'sops', approvals: 'approvals', tasks: 'tasks', people: 'people', settings: 'settings', lists: 'settings', roles: 'settings', reports: 'company', me: 'people', notifications: 'today' };
   return map[seg] || seg;
 }
 
@@ -87,12 +88,12 @@ const HEAD = (title: string) => html`<meta charset="utf-8"><meta name="viewport"
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600&family=Inter:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="/static/theme.css?v=${ASSET_V}">`;
 
-export const ASSET_V = '51';
+export const ASSET_V = '52';
 
 /** The modules of the app, each with its own tabs. A person sees a module when their role lets them into at least one of its tabs. */
 interface ModuleDef { key: string; name: string; icon: string; tone: string; tabs: string[] }
 const MODULES: ModuleDef[] = [
-  { key: 'home', name: 'Home', icon: 'home', tone: 'blue', tabs: ['home', 'overview', 'today', 'near', 'track', 'trips', 'wins', 'dsr', 'approvals', 'tasks', 'money', 'orders', 'notifications'] },
+  { key: 'home', name: 'Home', icon: 'home', tone: 'blue', tabs: ['home', 'overview', 'today', 'near', 'track', 'trips', 'wins', 'dsr', 'approvals', 'tasks', 'money', 'orders', 'stock', 'purchases', 'notifications'] },
   { key: 'sales', name: 'Sales', icon: 'star', tone: 'orange', tabs: ['pipeline', 'orders', 'presales', 'estimates', 'products', 'customers', 'reports:sales'] },
   { key: 'support', name: 'Support', icon: 'ticket', tone: 'blue', tabs: ['desk', 'orders', 'reports:support'] },
   { key: 'dev', name: 'Development', icon: 'code', tone: 'violet', tabs: ['dev', 'reports:dev'] },
@@ -107,6 +108,7 @@ export function modulesFor(v: View): ModuleNav[] {
   const nav = navFor(v); const byKey = new Map(nav.map((n) => [n.key, n]));
   // Tabs that live under a menu entry and follow its access.
   if (byKey.has('pipeline')) { if (canWorkLeads(v.app, v.user)) byKey.set('presales', { key: 'presales', label: 'Pre-sales leads', href: '/presales', icon: 'phone' }); byKey.set('estimates', { key: 'estimates', label: 'Estimates', href: '/estimates', icon: 'file' }); byKey.set('products', { key: 'products', label: 'Products', href: '/products', icon: 'grid' }); byKey.set('customers', { key: 'customers', label: 'Customers', href: '/customers', icon: 'people' }); }
+  if (canSeeSupply(v.app, v.user)) { byKey.set('stock', { key: 'stock', label: 'Stock and BOM', href: '/stock', icon: 'grid' }); byKey.set('purchases', { key: 'purchases', label: 'Purchases', href: '/purchases', icon: 'rupee' }); }
   if (canSeeOrders(v.app, v.user)) byKey.set('orders', { key: 'orders', label: 'Orders', href: '/orders', icon: 'checklist' });
   if (byKey.has('settings')) { byKey.set('lists', { key: 'lists', label: 'Lists and options', href: '/lists', icon: 'checklist' }); byKey.set('roles', { key: 'roles', label: 'Roles', href: '/roles', icon: 'user' }); }
   // A Reports tab in each module that has reports this person may run.
