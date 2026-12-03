@@ -1,15 +1,25 @@
 // Knowledge base: ask, read, write, approve.
 import type { App } from '../app.ts';
-import { Router, htmlResponse, file, HttpError, type Ctx } from '../lib/http.ts';
+import { Router, htmlResponse, file, redirect, HttpError, type Ctx } from '../lib/http.ts';
 import type { Employee } from '../modules/people/model.ts';
 import * as kb from '../modules/kb/service.ts';
-import { kbImportPage, kbFlagModal } from '../ui/pages/kb.ts';
+import { kbImportPage, kbFlagModal, salesDocsPage, salesDocFormPage } from '../ui/pages/kb.ts';
 import { kbHomePage, kbArticlePage, kbFormPage, kbSettingsModal, answerFragment } from '../ui/pages/kb.ts';
 import { done, fail, view, user, str } from './helpers.ts';
 
 export function register(r: Router<Employee>, app: App): void {
   type C = Ctx<Employee>;
   const attempt = async (ctx: C, fn: (b: Record<string, unknown>) => Parameters<typeof done>[1] | Promise<Parameters<typeof done>[1]>) => { try { return done(ctx, await fn(await ctx.body())); } catch (e) { if (e instanceof HttpError) return fail(ctx, e.status, e.message); throw e; } };
+
+  // ----- sales documents -----
+  r.get('/sales-docs', (ctx) => { const v = view(ctx); const type = ctx.query.get('type') || ''; const all = kb.listDocs(app); return htmlResponse(salesDocsPage(v, { docs: type ? all.filter((a) => a.doc_type === type) : all, canManage: kb.canManageDocs(app, v.user), type, types: [...new Set(all.map((a) => a.doc_type))] })); });
+  r.get('/sales-docs/new', (ctx) => { const v = view(ctx); if (!kb.canManageDocs(app, v.user)) throw new HttpError(403, 'Sales documents are added and changed by the COO.'); return htmlResponse(salesDocFormPage(v, null)); });
+  r.get('/sales-docs/:id/edit', (ctx) => { const v = view(ctx); if (!kb.canManageDocs(app, v.user)) throw new HttpError(403, 'Sales documents are added and changed by the COO.'); const a = kb.requireArticle(app, v.user, ctx.params.id); if (a.kind !== 'doc') throw new HttpError(404, 'That document is not on record.'); return htmlResponse(salesDocFormPage(v, a)); });
+  r.post('/sales-docs/save', (ctx) => attempt(ctx, async (b) => {
+    const { article, note } = await kb.saveDoc(app, user(ctx), { id: str(b, 'id') || undefined, title: str(b, 'title'), docType: str(b, 'docType'), product: str(b, 'product'), tags: str(b, 'tags'), body: str(b, 'body'), version: str(b, 'version'), internal: b.internal === 'on' || b.internal === true || b.internal === '1', publicUrl: str(b, 'publicUrl'), validUntil: str(b, 'validUntil'), file: str(b, 'file') ? { base64: str(b, 'file'), name: str(b, 'fileName') || 'file' } : null });
+    return { redirect: `/kb/${article.id}`, toast: { title: 'Saved', body: note || 'The team can find it now.', kind: note ? 'warn' : 'success' } };
+  }));
+  r.post('/sales-docs/:id/shared', (ctx) => attempt(ctx, (b) => { kb.logShare(app, user(ctx), ctx.params.id, str(b, 'to')); return { reload: true, toast: { title: 'Noted', kind: 'success' } }; }));
 
   r.get('/kb', async (ctx) => {
     const v = view(ctx); const u = v.user; const q = (ctx.query.get('q') || '').trim(); const kind = ctx.query.get('kind') || ''; const product = ctx.query.get('product') || ''; const collection = ctx.query.get('collection') || ''; const waitingOf = ctx.query.get('waiting') || '';
@@ -49,9 +59,9 @@ export function register(r: Router<Employee>, app: App): void {
   r.get('/kb/:id', (ctx) => {
     const v = view(ctx); const a = kb.requireArticle(app, v.user, ctx.params.id); if (a.status === 'published') kb.opened(app, a.id);
     let proposed = null; if (a.pending) { try { proposed = JSON.parse(a.pending); } catch { proposed = null; } }
-    return htmlResponse(kbArticlePage(v, { a, canWrite: kb.canWrite(app, v.user), canApprove: kb.canApprove(app, v.user), mine: a.author_id === v.user.id, proposed, flags: kb.flagsOf(app, a.id) }));
+    return htmlResponse(kbArticlePage(v, { a, canWrite: kb.canWrite(app, v.user), canApprove: kb.canApprove(app, v.user), mine: a.author_id === v.user.id, proposed, flags: kb.flagsOf(app, a.id), canManageDocs: kb.canManageDocs(app, v.user), shares: a.kind === 'doc' && (kb.canManageDocs(app, v.user) || kb.canApprove(app, v.user)) ? kb.sharesOf(app, a.id) : [], shareCount: a.kind === 'doc' ? kb.shareCount(app, a.id) : 0 }));
   });
-  r.get('/kb/:id/edit', (ctx) => { const v = view(ctx); if (!kb.canWrite(app, v.user)) throw new HttpError(403, 'Articles are written by Support, team leads and heads of department.'); const a = kb.requireArticle(app, v.user, ctx.params.id); return htmlResponse(kbFormPage(v, { a, canApprove: kb.canApprove(app, v.user), seed: { title: '', body: '', ticketId: a.ticket_id || '', kind: a.kind } })); });
+  r.get('/kb/:id/edit', (ctx) => { const v = view(ctx); if (kb.getArticle(app, ctx.params.id)?.kind === 'doc') return redirect(`/sales-docs/${ctx.params.id}/edit`); if (!kb.canWrite(app, v.user)) throw new HttpError(403, 'Articles are written by Support, team leads and heads of department.'); const a = kb.requireArticle(app, v.user, ctx.params.id); return htmlResponse(kbFormPage(v, { a, canApprove: kb.canApprove(app, v.user), seed: { title: '', body: '', ticketId: a.ticket_id || '', kind: a.kind } })); });
   r.get('/kb/:id/flag', (ctx) => htmlResponse(kbFlagModal(kb.requireArticle(app, user(ctx), ctx.params.id))));
   r.post('/kb/:id/flag', (ctx) => attempt(ctx, (b) => { kb.flag(app, user(ctx), ctx.params.id, str(b, 'note'), str(b, 'fix')); return { reload: true, toast: { title: 'Reported', body: 'The Support lead has been told and will check it.', kind: 'success' } }; }));
   r.post('/kb/:id/flags/dismiss', (ctx) => attempt(ctx, (b) => { kb.dismissFlags(app, user(ctx), ctx.params.id, str(b, 'note')); return { reload: true, toast: { title: 'Closed', body: 'The people who reported it have been told.', kind: 'success' } }; }));

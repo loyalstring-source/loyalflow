@@ -1693,5 +1693,17 @@ CREATE TABLE kb_loads (id TEXT PRIMARY KEY, file_name TEXT NOT NULL, by_id TEXT 
 CREATE TABLE kb_flags (id INTEGER PRIMARY KEY AUTOINCREMENT, article_id TEXT NOT NULL, by_id TEXT REFERENCES employees(id), note TEXT NOT NULL, fix TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'open', closed_by TEXT, closed_at TEXT, created_at TEXT NOT NULL);
 CREATE INDEX idx_kb_flags_open ON kb_flags (status, article_id);
 `
+  },
+  {
+    // Sales documents (tech sheets, company profile, presentations): kept in the knowledge base so one search finds answers and documents.
+    id: '0044_sales_documents',
+    sql: `
+ALTER TABLE kb_articles ADD COLUMN doc_type TEXT NOT NULL DEFAULT '';
+ALTER TABLE kb_articles ADD COLUMN version TEXT NOT NULL DEFAULT '';
+ALTER TABLE kb_articles ADD COLUMN internal INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE kb_articles ADD COLUMN public_url TEXT NOT NULL DEFAULT '';
+CREATE TABLE kb_shares (id INTEGER PRIMARY KEY AUTOINCREMENT, article_id TEXT NOT NULL, by_id TEXT REFERENCES employees(id), sent_to TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL);
+CREATE INDEX idx_kb_shares_article ON kb_shares (article_id, created_at);
+`
   }
 ];

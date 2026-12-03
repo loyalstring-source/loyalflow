@@ -132,7 +132,8 @@ export class Router<User = unknown> {
   }
 }
 
-const MAX_BODY = 8 * 1024 * 1024;
+// Room for one sales document of up to 25 MB, which grows by a third when sent inside a form.
+const MAX_BODY = 36 * 1024 * 1024;
 
 export function readBody(req: IncomingMessage): Promise<Buffer> {
   return new Promise((resolve, reject) => {

@@ -42,7 +42,7 @@ describe('knowledge base', () => {
   test('a text file becomes searchable, and a video needs a few lines of description', async () => {
     const coo = emp(s.app, COO);
     await assert.rejects(() => kb.saveArticle(s.app, coo, { kind: 'video', title: 'Stock audit video', videoUrl: 'https://youtu.be/abcdefghijk', body: '' }), /what the video shows/);
-    await assert.rejects(() => kb.saveArticle(s.app, coo, { kind: 'file', title: 'Printer manual', file: { name: 'manual.exe', base64: Buffer.from('x').toString('base64') } }), /PDF, a Word file/);
+    await assert.rejects(() => kb.saveArticle(s.app, coo, { kind: 'file', title: 'Printer manual', file: { name: 'manual.exe', base64: Buffer.from('x').toString('base64') } }), /PDF, a Word or PowerPoint file/);
     const f = await kb.saveArticle(s.app, coo, { kind: 'file', title: 'Label printer manual', file: { name: 'manual.txt', base64: Buffer.from('To calibrate the label printer hold the feed button until it prints a ribbon test pattern.').toString('base64') } });
     assert.equal(kb.submit(s.app, coo, f.article.id).status, 'published', 'an approver publishes directly');
     assert.equal(kb.search(s.app, 'calibrate ribbon')[0].id, f.article.id); assert.equal(kb.articleFile(s.app, emp(s.app, BDM), f.article.id).name, 'manual.txt');
@@ -179,5 +179,37 @@ describe('a prepared package, reports of wrong answers, and deleting', () => {
     const c = await login(COO); assert.ok((await (await c.get('/kb/settings')).text()).includes('Empty the knowledge base'));
     const res = await c.postJson('/kb/delete-all', { typed: 'DELETE' }); assert.equal(res.status, 200, JSON.stringify(res.json));
     assert.equal(s.app.db.get<{ n: number }>('SELECT COUNT(*) AS n FROM kb_articles')!.n, 0); assert.equal(kb.search(s.app, 'reader').length, 0); assert.equal((await c.get('/kb')).status, 200);
+  });
+});
+
+describe('sales documents', () => {
+  const b64 = (t: string): string => Buffer.from(t).toString('base64');
+  test('the COO adds a document; everyone finds it; a customer gets only the website link; a price list is internal', async () => {
+    const coo = emp(s.app, COO); const sales = emp(s.app, BDM); const lead = emp(s.app, SUPPORT_LEAD);
+    await assert.rejects(() => kb.saveDoc(s.app, lead, { title: 'Handheld reader tech sheet', docType: 'Tech sheet' }), /by the COO/);
+    await assert.rejects(() => kb.saveDoc(s.app, coo, { title: 'Handheld reader tech sheet', docType: 'Tech sheet' }), /Choose the file, or paste its website link/);
+    await assert.rejects(() => kb.saveDoc(s.app, coo, { title: 'Hardware price list', docType: 'Price list', publicUrl: 'https://example.com/prices' }), /internal only/);
+    const d = await kb.saveDoc(s.app, coo, { title: 'Handheld reader tech sheet', docType: 'Tech sheet', product: 'Handheld reader', version: 'v2', file: { name: 'reader.txt', base64: b64('Reads up to eight metres. Battery lasts a full shift. Weight 480 grams.') } });
+    assert.equal(d.article.status, 'published'); assert.equal(d.article.kind, 'doc'); assert.equal(kb.docShareable(d.article), false, 'no website link yet, so nothing to send');
+    const hit = kb.search(s.app, 'tech sheet for the handheld reader')[0]; assert.equal(hit.id, d.article.id); assert.equal(hit.doc_type, 'Tech sheet'); assert.equal(kb.search(s.app, 'battery full shift')[0].id, d.article.id, 'the words inside the file are searchable');
+    assert.throws(() => kb.logShare(s.app, sales, d.article.id, 'Kalyan Jewellers'), /no website link yet/);
+    const oldFile = d.article.file_path; const v3 = await kb.saveDoc(s.app, coo, { id: d.article.id, title: 'Handheld reader tech sheet', docType: 'Tech sheet', product: 'Handheld reader', version: 'v3', publicUrl: 'https://example.com/docs/handheld-reader', file: { name: 'reader-v3.txt', base64: b64('Reads up to ten metres. Battery lasts a full shift.') } });
+    assert.equal(v3.article.version, 'v3'); assert.notEqual(v3.article.file_path, oldFile); assert.equal(kb.search(s.app, 'eight').filter((h) => h.id === d.article.id).length, 0, 'the old version is gone from search');
+    assert.equal(kb.articleFile(s.app, sales, d.article.id).name, 'reader-v3.txt', 'only the current file can be opened');
+    assert.equal(kb.docShareable(v3.article), true); kb.logShare(s.app, sales, d.article.id, 'Kalyan Jewellers'); assert.equal(kb.shareCount(s.app, d.article.id), 1);
+    const price = await kb.saveDoc(s.app, coo, { title: 'Hardware price list', docType: 'Price list', body: 'Internal reference prices for readers, printers and tags.', file: { name: 'prices.txt', base64: b64('Handheld reader 85000. Label printer 120000.') } });
+    assert.equal(price.article.internal, 1); assert.throws(() => kb.logShare(s.app, sales, price.article.id, 'Anyone'), /internal only/); assert.ok(kb.search(s.app, 'hardware price list')[0].evidence.startsWith('Internal only'));
+    const old = await kb.saveDoc(s.app, coo, { title: 'Company profile 2025', docType: 'Company profile', publicUrl: 'https://example.com/profile', validUntil: '2025-12-31' }); assert.equal(kb.docShareable(old.article), false, 'out of date');
+    await assert.rejects(() => kb.saveArticle(s.app, coo, { id: d.article.id, title: 'x title', body: 'y'.repeat(30) }), /Sales documents page/);
+  });
+  test('the pages: sales sees the list and the send box; only the COO sees Add; PowerPoint slides are read', async () => {
+    const c = await login(BDM); let t = await (await c.get('/sales-docs')).text(); assert.ok(t.includes('Handheld reader tech sheet') && t.includes('Copy link for customer') && t.includes('Internal only') && !t.includes('href="/sales-docs/new"'));
+    assert.equal((await c.get('/sales-docs/new')).status, 403); const id = s.app.db.get<{ id: string }>("SELECT id FROM kb_articles WHERE title = 'Handheld reader tech sheet'")!.id;
+    t = await (await c.get(`/kb/${id}`)).text(); assert.ok(t.includes('Send to a customer') && t.includes('https://example.com/docs/handheld-reader') && t.includes('wa.me'));
+    const pid = s.app.db.get<{ id: string }>("SELECT id FROM kb_articles WHERE title = 'Hardware price list'")!.id; t = await (await c.get(`/kb/${pid}`)).text(); assert.ok(t.includes('Do not send this document') && !t.includes('Send to a customer'));
+    assert.equal((await c.postJson(`/sales-docs/${id}/shared`, { to: 'Tanishq, Pune' })).status, 200);
+    const boss = await login(COO); assert.equal((await boss.get('/sales-docs/new')).status, 200); assert.equal((await boss.get(`/sales-docs/${id}/edit`)).status, 200); assert.ok((await (await boss.get(`/kb/${id}`)).text()).includes('Tanishq, Pune'));
+    const slide = (n: number, text: string): [string, string] => [`ppt/slides/slide${n}.xml`, `<p:sld><a:p><a:r><a:t>${text}</a:t></a:r></a:p></p:sld>`];
+    assert.equal(kb.pptxText(zipOf(Object.fromEntries([slide(2, 'Why RFID &amp; why now'), slide(1, 'Loyal String company profile'), slide(10, 'Thank you')]))), 'Loyal String company profile\n\nWhy RFID & why now\n\nThank you');
   });
 });

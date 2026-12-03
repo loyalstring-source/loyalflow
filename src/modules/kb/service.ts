@@ -14,14 +14,14 @@ import { pdfText, docxText, looksLikeText, geminiAccess, storeGeminiKey } from '
 import { unzip, parseTable, mapRows } from '../../lib/tabular.ts';
 import type { Employee } from '../people/model.ts';
 
-export type Kind = 'article' | 'faq' | 'file' | 'video';
-export const KINDS: Kind[] = ['article', 'faq', 'file', 'video'];
-export const KIND_LABEL: Record<Kind, string> = { article: 'Article', faq: 'Question and answer', file: 'File', video: 'Video' };
+export type Kind = 'article' | 'faq' | 'file' | 'video' | 'doc';
+export const KINDS: Kind[] = ['article', 'faq', 'file', 'video', 'doc'];
+export const KIND_LABEL: Record<Kind, string> = { article: 'Article', faq: 'Question and answer', file: 'File', video: 'Video', doc: 'Sales document' };
 export type Status = 'draft' | 'pending' | 'published' | 'archived';
 export interface Article {
   id: string; kind: Kind; title: string; body: string; product: string; tags: string; video_url: string; file_name: string; file_path: string; file_mime: string; file_text: string;
   status: Status; pending: string; pending_by: string | null; pending_at: string | null; sent_back: string; author_id: string | null; approved_by: string | null; approved_at: string | null; review_on: string | null; ticket_id: string | null;
-  views: number; helpful: number; not_helpful: number; ext_id: string; collection: string; evidence: string; source: string; batch: string; created_at: string; updated_at: string; author_name?: string | null; approver_name?: string | null; pending_name?: string | null;
+  views: number; helpful: number; not_helpful: number; ext_id: string; collection: string; evidence: string; source: string; batch: string; doc_type: string; version: string; internal: number; public_url: string; created_at: string; updated_at: string; author_name?: string | null; approver_name?: string | null; pending_name?: string | null;
 }
 export interface Proposed { title: string; body: string; product: string; tags: string; videoUrl: string; reviewOn: string }
 
@@ -62,7 +62,8 @@ export const dueReview = (app: App, today = localDateString(new Date())): Articl
 
 // ---------- files ----------
 const folder = (app: App): string => join(app.cfg.dataDir, 'vault', 'kb');
-const FILE_TYPES: Record<string, string> = { pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', txt: 'text/plain', md: 'text/plain', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg' };
+const OFFICE = 'application/vnd.openxmlformats-officedocument';
+const FILE_TYPES: Record<string, string> = { pptx: `${OFFICE}.presentationml.presentation`, ppt: 'application/vnd.ms-powerpoint', doc: 'application/msword', xlsx: `${OFFICE}.spreadsheetml.sheet`, pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', txt: 'text/plain', md: 'text/plain', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg' };
 export const MAX_FILE = 5 * 1024 * 1024;
 /** Tests replace this to avoid the network. */
 export const kbAi: { ask: ((parts: AskPart[], opts: { schema?: unknown }) => Promise<AskResult>) | null } = { ask: null };
@@ -71,9 +72,16 @@ async function gemini(app: App, parts: AskPart[], opts: { schema?: unknown; time
   const g = geminiAccess(app); return askGemini({ apiKey: g.key, model: g.model }, parts, opts);
 }
 /** The words inside a file. A PDF that is a scan or uses unusual fonts is read by Gemini when AI is on; otherwise it comes back empty. */
+/** The words on the slides of a PowerPoint file, slide by slide. */
+export function pptxText(buf: Buffer): string {
+  const files = unzip(buf); const slides = [...files.keys()].filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n)).sort((a, b) => Number(/(\d+)\.xml$/.exec(a)![1]) - Number(/(\d+)\.xml$/.exec(b)![1]));
+  const un = (s: string): string => s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'");
+  return slides.map((n) => (files.get(n)!.toString('utf8').match(/<a:p[ >][\s\S]*?<\/a:p>/g) || []).map((p) => un((p.match(/<a:t[^>]*>([\s\S]*?)<\/a:t>/g) || []).map((t) => t.replace(/<[^>]+>/g, '')).join(''))).filter((t) => t.trim()).join('\n')).filter(Boolean).join('\n\n');
+}
 async function fileWords(app: App, ext: string, buf: Buffer): Promise<string> {
   if (ext === 'txt' || ext === 'md') return buf.toString('utf8').slice(0, 400_000);
   if (ext === 'docx') { try { return docxText(buf).slice(0, 400_000); } catch { return ''; } }
+  if (ext === 'pptx') { try { return pptxText(buf).slice(0, 400_000); } catch { return ''; } }
   if (ext !== 'pdf') return '';
   let text = ''; try { text = pdfText(buf); } catch { text = ''; }
   if (text.length > 200 && looksLikeText(text)) return text.slice(0, 400_000);
@@ -111,12 +119,13 @@ export async function saveArticle(app: App, actor: Employee, input: ArticleInput
   if (existing && existing.status === 'archived') throw new HttpError(409, 'This article has been removed. Ask the Support lead to bring it back.');
   if (existing && !canApprove(app, actor) && existing.status !== 'published' && existing.author_id !== actor.id) throw new HttpError(403, 'Only the person who wrote this draft can change it.');
   const kind: Kind = existing ? existing.kind : (KINDS as string[]).includes(input.kind || '') ? (input.kind as Kind) : 'article';
+  if (kind === 'doc') throw new HttpError(400, 'Sales documents are added from the Sales documents page.');
   const p = checked(input, kind, !!input.file || !!existing?.file_path);
   // the file, if one came with the form
   let file: { name: string; path: string; mime: string; text: string } | null = null; let note = '';
   if (input.file) {
     if (existing?.status === 'published' && !canApprove(app, actor)) throw new HttpError(400, 'To replace the file of a published article, add a new article with the new file and ask for the old one to be removed.');
-    const ext = (input.file.name.split('.').pop() || '').toLowerCase(); if (!FILE_TYPES[ext]) throw new HttpError(400, 'Upload a PDF, a Word file (.docx), a text file or a picture.');
+    const ext = (input.file.name.split('.').pop() || '').toLowerCase(); if (!FILE_TYPES[ext]) throw new HttpError(400, 'Upload a PDF, a Word or PowerPoint file, a text file or a picture.');
     const buf = Buffer.from(input.file.base64.replace(/^data:[^;]+;base64,/, ''), 'base64'); if (!buf.length) throw new HttpError(400, 'That file is empty.'); if (buf.length > MAX_FILE) throw new HttpError(413, 'The file is larger than 5 MB. Split it, or save it as a smaller PDF.');
     const text = await fileWords(app, ext, buf);
     if (!text && p.body.length < 20) { if (['png', 'jpg', 'jpeg'].includes(ext)) throw new HttpError(400, 'A picture has no words to search. Write a few lines on what it shows.'); throw new HttpError(400, 'LoyalFlow could not read the words in this file (it may be a scan). Write a short summary so people can find it.'); }
@@ -228,7 +237,7 @@ export function passages(text: string, size = 1200): string[] {
 }
 export function reindex(app: App, id: string): void {
   app.db.run('DELETE FROM kb_index WHERE article_id = ?', [id]); const a = getArticle(app, id); if (!a || a.status !== 'published') return;
-  const head = [a.title, a.product, a.tags, a.collection].filter(Boolean).join(' · '); const parts = passages([a.body, a.file_text].filter(Boolean).join('\n\n'));
+  const head = [a.title, a.product, a.tags, a.collection, a.doc_type].filter(Boolean).join(' · '); const parts = passages([a.body, a.file_text].filter(Boolean).join('\n\n')).slice(0, 400);
   for (const t of parts.length ? parts : [a.title]) app.db.run('INSERT INTO kb_index (article_id, title, text) VALUES (?, ?, ?)', [id, head, t]);
 }
 
@@ -236,7 +245,7 @@ const STOP = new Set('a an the is are was were be to of in on at for from with a
 export function terms(q: string): string[] { return [...new Set((q.toLowerCase().normalize('NFKC').match(/[\p{L}\p{N}]+/gu) || []).filter((t) => t.length > 1 && !STOP.has(t)))].slice(0, 14); }
 /** A source note that tells the reader to be careful: a design, an internal figure, something to confirm first. */
 export const cautious = (evidence: string): boolean => /check|confirm|design|internal|approval|required|draft|review|unverified/i.test(evidence);
-export interface Hit { id: string; kind: Kind; title: string; product: string; video_url: string; file_name: string; snippet: string; text: string; collection: string; evidence: string; flags: number }
+export interface Hit { id: string; kind: Kind; title: string; product: string; video_url: string; file_name: string; snippet: string; text: string; collection: string; evidence: string; flags: number; doc_type: string }
 /** Published articles that match, best first, each with its best passage. Marks \u0001 and \u0002 surround the matched words. */
 export function search(app: App, q: string, limit = 6): Hit[] {
   const ts = terms(q); if (!ts.length) return [];
@@ -249,7 +258,7 @@ export function search(app: App, q: string, limit = 6): Hit[] {
   for (const r of rows) {
     if (seen.has(r.article_id)) continue; seen.add(r.article_id); const a = getArticle(app, r.article_id); if (!a || a.status !== 'published') continue;
     if (a.collection) { const n = per.get(a.collection) || 0; if (n >= cap) continue; per.set(a.collection, n + 1); }
-    out.push({ id: a.id, kind: a.kind, title: a.title, product: a.product, video_url: a.video_url, file_name: a.file_name, snippet: r.snip, text: r.text, collection: a.collection, evidence: a.evidence, flags: openFlagCount(app, a.id) }); if (out.length >= limit) break;
+    out.push({ id: a.id, kind: a.kind, title: a.title, product: a.product, video_url: a.video_url, file_name: a.file_name, snippet: r.snip, text: r.text, collection: a.collection, evidence: a.evidence, flags: openFlagCount(app, a.id), doc_type: a.doc_type }); if (out.length >= limit) break;
   }
   return out;
 }
@@ -423,7 +432,7 @@ export const loads = (app: App): Load[] => app.db.all<Load>(`SELECT l.id, l.file
   FROM kb_loads l LEFT JOIN employees e ON e.id = l.by_id ORDER BY l.created_at DESC LIMIT 30`).filter((l) => l.left > 0);
 function wipe(app: App, where: string, params: string[]): number {
   const rows = app.db.all<{ id: string; file_path: string }>(`SELECT id, file_path FROM kb_articles WHERE ${where}`, params); if (!rows.length) return 0;
-  app.db.transaction(() => { for (const r of rows) { app.db.run('DELETE FROM kb_index WHERE article_id = ?', [r.id]); app.db.run('DELETE FROM kb_flags WHERE article_id = ?', [r.id]); app.db.run('DELETE FROM kb_articles WHERE id = ?', [r.id]); } });
+  app.db.transaction(() => { for (const r of rows) { app.db.run('DELETE FROM kb_index WHERE article_id = ?', [r.id]); app.db.run('DELETE FROM kb_flags WHERE article_id = ?', [r.id]); app.db.run('DELETE FROM kb_shares WHERE article_id = ?', [r.id]); app.db.run('DELETE FROM kb_articles WHERE id = ?', [r.id]); } });
   for (const r of rows) if (r.file_path) { try { rmSync(join(folder(app), r.file_path), { force: true }); } catch { /* the record is gone; a stray file is harmless */ } }
   return rows.length;
 }
@@ -438,3 +447,60 @@ export function deleteEverything(app: App, actor: Employee, typed: string): numb
   const n = wipe(app, '1 = 1', []); app.db.run('DELETE FROM kb_loads'); app.db.run('DELETE FROM kb_flags'); app.db.run('DELETE FROM kb_index');
   audit(app.db, { entity: 'kb_article', entityId: 'all', action: 'all_deleted', actorId: actor.id, after: { deleted: n } }); return n;
 }
+
+// ---------- sales documents ----------
+// Tech sheets, the company profile, presentations, price lists. They live in the knowledge base, so one question finds both the
+// answer and the document. A document goes to a customer only as its link on the company website; LoyalFlow gives out no public link.
+export const DOC_TYPES = ['Tech sheet', 'Company profile', 'Brochure', 'Presentation', 'Case study', 'Price list', 'Certificate', 'Manual', 'Video', 'Other'];
+export const MAX_DOC = 25 * 1024 * 1024;
+/** For now only the COO adds and changes sales documents. */
+export const canManageDocs = (app: App, u: Employee): boolean => !!u.id && getSetting(app.db, 'company').cooId === u.id;
+export const docExpired = (a: Article, today = localDateString(new Date())): boolean => !!a.review_on && a.review_on < today;
+/** A document can be sent to a customer when it is not internal, is in date, and has its website link. */
+export const docShareable = (a: Article): boolean => a.kind === 'doc' && a.status === 'published' && !a.internal && !!a.public_url && !docExpired(a);
+export function listDocs(app: App, type = ''): Article[] { return app.db.all<Article>(`${SEL} WHERE a.kind = 'doc' AND a.status = 'published'${type ? ' AND a.doc_type = ?' : ''} ORDER BY a.doc_type, a.title`, type ? [type] : []); }
+export interface DocInput { id?: string; title?: string; docType?: string; product?: string; tags?: string; body?: string; version?: string; internal?: boolean; publicUrl?: string; validUntil?: string; file?: { base64: string; name: string } | null }
+export async function saveDoc(app: App, actor: Employee, input: DocInput): Promise<{ article: Article; note: string }> {
+  if (!canManageDocs(app, actor)) throw new HttpError(403, 'Sales documents are added and changed by the COO.');
+  const existing = input.id ? getArticle(app, input.id) : undefined; if (input.id && (!existing || existing.kind !== 'doc')) throw new HttpError(404, 'That document is not on record.');
+  const title = clean(input.title, 160); if (title.length < 4) throw new HttpError(400, 'Give the document a name people would ask for, for example: Handheld reader tech sheet.');
+  const docType = DOC_TYPES.includes(input.docType || '') ? input.docType! : ''; if (!docType) throw new HttpError(400, 'Choose what kind of document it is.');
+  const internal = !!input.internal || docType === 'Price list'; const publicUrl = clean(input.publicUrl, 400); const body = clean(input.body, 20_000);
+  if (publicUrl && !/^https:\/\/[^\s]+$/.test(publicUrl)) throw new HttpError(400, 'Paste the full website link, starting with https://');
+  if (internal && publicUrl) throw new HttpError(400, docType === 'Price list' ? 'A price list is internal only, so it cannot have a website link.' : 'An internal document cannot have a website link. Untick "Internal only" or remove the link.');
+  const validUntil = /^\d{4}-\d{2}-\d{2}$/.test(input.validUntil || '') ? input.validUntil! : '';
+  let file: { name: string; path: string; mime: string; text: string } | null = null; let note = '';
+  if (input.file) {
+    const ext = (input.file.name.split('.').pop() || '').toLowerCase(); if (!FILE_TYPES[ext]) throw new HttpError(400, 'Upload a PDF, PowerPoint, Word or Excel file, or a picture. For a video, paste its link.');
+    const buf = Buffer.from(input.file.base64.replace(/^data:[^;]+;base64,/, ''), 'base64'); if (!buf.length) throw new HttpError(400, 'That file is empty.'); if (buf.length > MAX_DOC) throw new HttpError(413, 'The file is larger than 25 MB. Save a smaller copy, or put it on the website and paste the link.');
+    const text = buf.length <= 12 * 1024 * 1024 || ext !== 'pdf' ? await fileWords(app, ext, buf) : '';
+    mkdirSync(folder(app), { recursive: true }); const stored = `${existing?.id || 'doc'}-${Date.now()}.${ext}`; writeFileSync(join(folder(app), stored), buf);
+    file = { name: input.file.name.replace(/[^\w.\- ()]/g, '_').slice(-120), path: stored, mime: FILE_TYPES[ext], text };
+    if (!text) note = 'The words inside this file could not be read, so people find it by its name, product and description.';
+  }
+  if (!file && !existing?.file_path && !publicUrl) throw new HttpError(400, 'Choose the file, or paste its website link.');
+  const at = new Date().toISOString(); const version = clean(input.version, 30) || existing?.version || localDateString(new Date()).slice(0, 7); const evidence = internal ? 'Internal only: do not send to customers' : '';
+  let id = existing?.id || '';
+  if (!existing) {
+    id = app.db.nextId('KB');
+    app.db.run(`INSERT INTO kb_articles (id, kind, title, body, product, tags, file_name, file_path, file_mime, file_text, status, author_id, approved_by, approved_at, review_on, doc_type, version, internal, public_url, evidence, collection, created_at, updated_at)
+      VALUES (?, 'doc', ?, ?, ?, ?, ?, ?, ?, ?, 'published', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Sales documents', ?, ?)`, [id, title, body, clean(input.product, 60), clean(input.tags, 200), file?.name || '', file?.path || '', file?.mime || '', file?.text || '', actor.id, actor.id, at, validUntil || null, docType, version, internal ? 1 : 0, publicUrl, evidence, at, at]);
+    audit(app.db, { entity: 'kb_article', entityId: id, action: 'document_added', actorId: actor.id, after: { title, docType, internal } });
+  } else {
+    app.db.run(`UPDATE kb_articles SET title = ?, body = ?, product = ?, tags = ?, review_on = ?, doc_type = ?, version = ?, internal = ?, public_url = ?, evidence = ?, status = 'published', updated_at = ?${file ? ', file_name = ?, file_path = ?, file_mime = ?, file_text = ?' : ''} WHERE id = ?`,
+      [title, body, clean(input.product, 60), clean(input.tags, 200), validUntil || null, docType, version, internal ? 1 : 0, publicUrl, evidence, at, ...(file ? [file.name, file.path, file.mime, file.text] : []), id]);
+    // a new file replaces the old one, so nobody can open or send an outdated copy
+    if (file && existing.file_path) { try { rmSync(join(folder(app), existing.file_path), { force: true }); } catch { /* a stray old file is harmless */ } }
+    audit(app.db, { entity: 'kb_article', entityId: id, action: file ? 'document_replaced' : 'document_edited', actorId: actor.id, after: { version } }); closeFlags(app, actor, id, 'fixed');
+  }
+  reindex(app, id); return { article: getArticle(app, id)!, note };
+}
+export interface Share { id: number; sent_to: string; created_at: string; by_name: string | null }
+/** Note that a document's website link was sent to a customer. */
+export function logShare(app: App, u: Employee, id: string, to: string): void {
+  const a = requireArticle(app, u, id); if (!docShareable(a)) throw new HttpError(409, a.internal ? 'This document is internal only. It must not be sent to customers.' : docExpired(a) ? 'This document is out of date. Ask the COO for the current one.' : 'This document has no website link yet, so it cannot be sent to customers.');
+  const t = to.replace(/\s+/g, ' ').trim().slice(0, 120); if (t.length < 2) throw new HttpError(400, 'Write who you sent it to.');
+  app.db.run('INSERT INTO kb_shares (article_id, by_id, sent_to, created_at) VALUES (?, ?, ?, ?)', [id, u.id, t, new Date().toISOString()]);
+}
+export const sharesOf = (app: App, id: string): Share[] => app.db.all<Share>('SELECT s.id, s.sent_to, s.created_at, e.full_name AS by_name FROM kb_shares s LEFT JOIN employees e ON e.id = s.by_id WHERE s.article_id = ? ORDER BY s.created_at DESC LIMIT 12', [id]);
+export const shareCount = (app: App, id: string): number => app.db.get<{ n: number }>('SELECT COUNT(*) AS n FROM kb_shares WHERE article_id = ?', [id])!.n;

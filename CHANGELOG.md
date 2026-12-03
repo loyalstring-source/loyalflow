@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.56.0 — 4 Dec 2026
+
+- **Sales documents** (left menu, and a tab in Sales): tech sheets, the company profile, brochures, presentations, case studies, price lists, certificates, manuals and videos, each with a kind, product, version and optional valid-until date.
+  - Only the COO adds and changes documents for now. A document is available to the team as soon as it is saved. A new file replaces the old one, so only the current version can be opened.
+  - Files: PDF, PowerPoint, Word, Excel or a picture, up to 25 MB. The words inside PDF, Word (.docx) and PowerPoint (.pptx) files are searchable. A video is added as a link.
+  - Asking the knowledge base for "tech sheet for the handheld reader" returns the document.
+  - **Sending to a customer uses the document's link on the company website.** LoyalFlow gives out no public link of its own. A document with no website link, an internal document, or one past its valid-until date cannot be sent. Copy, WhatsApp and Email buttons carry the website link, and the sender can note who it went to.
+  - A price list is always internal only: no link, a clear warning on its page, and the same warning carried into search results and written answers.
+- The largest upload the server accepts is raised from 8 MB to 36 MB to make room for a 25 MB document. **The developer must allow the same on the web server in front of LoyalFlow** (for nginx: `client_max_body_size 40m;`), otherwise large files fail before they reach LoyalFlow.
+
 ## 1.55.0 — 3 Dec 2026
 
 Knowledge base, made ready for the prepared Loyal String package (504 entries in four collections).
