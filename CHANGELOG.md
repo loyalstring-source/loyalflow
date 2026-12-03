@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.55.0 — 3 Dec 2026
+
+Knowledge base, made ready for the prepared Loyal String package (504 entries in four collections).
+
+- **Loader understands the package.** Columns `id`, `collection`, `category`, `keywords`, `source_id` and `evidence` are kept. In a zip, a folder that has a sheet is read from the sheet and its Markdown copies are ignored; folders named "do-not-index", "admin" or "product-review" are held back and named in the report. Loading a corrected file later updates the same entry by its `id` instead of adding a second one.
+- **Delete.** Under "Files loaded", **Delete this load** removes everything one file brought in, published or not (Support lead, COO, CEO). Under Settings, **Empty the knowledge base** removes everything after typing DELETE (COO or CEO only). Both are recorded in the audit log.
+- **The Support lead checks and publishes**, as well as the COO and CEO. Settings and emptying stay with the COO and CEO.
+- **"This answer is wrong."** Anyone reading an article can report it and write the right answer. The article and its search result show "reported as wrong, being checked". The Support lead sees the reports on the Knowledge base page and in "Waiting on me", corrects the article (which closes the reports and tells the people who raised them) or confirms it is right.
+- **Checking in bulk.** Waiting entries can be taken one collection at a time, approved per collection or per file.
+- **Search.** No one collection takes more than half the results, so a large reference set does not crowd out the short direct answers. Entries marked as a design, an internal figure or "confirm first" carry that note in results, on the article and in the written answer.
+- Browse by collection.
+
 ## 1.54.0 — 3 Dec 2026
 
 - **Knowledge base: load many from a file** (Knowledge base, "Load many from a file"). A CSV or Excel sheet with `question` and `answer` columns (or `title` and `body`; optional `product`, `tags`, `source`, `video`), a Markdown file (one article; the first heading is the title, a `source:` line is kept at the foot), or a zip holding any number of these. Titles already in the knowledge base are skipped, so a file can be loaded again safely. The page reports what was loaded, skipped and left out.

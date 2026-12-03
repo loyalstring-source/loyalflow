@@ -772,3 +772,5 @@ mark{background:var(--warn-soft,#FFF1C2);color:inherit;border-radius:3px;padding
 .job-what{font-size:20px;line-height:1.25;margin:2px 0 0}.job-meta{margin:0;font-size:15px}.job-note{margin:0;font-size:13px;color:var(--muted)}
 .job-actions{display:flex;gap:10px;margin-top:8px;flex-wrap:wrap}
 .btn.job-btn{min-height:56px;font-size:17px;font-weight:600;flex:1 1 180px;justify-content:center}.btn.job-btn-quiet{flex:0 1 auto;font-weight:500;font-size:15px}
+
+.btn.btn-danger{background:var(--crit);border-color:var(--crit);color:#fff}.btn.btn-danger:hover{filter:brightness(.92)}

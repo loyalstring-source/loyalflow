@@ -1677,5 +1677,21 @@ CREATE VIRTUAL TABLE kb_index USING fts5(article_id UNINDEXED, title, text, toke
 CREATE TABLE kb_questions (id INTEGER PRIMARY KEY AUTOINCREMENT, employee_id TEXT REFERENCES employees(id), question TEXT NOT NULL, found INTEGER NOT NULL DEFAULT 0, answered INTEGER NOT NULL DEFAULT 0, answer TEXT NOT NULL DEFAULT '', sources TEXT NOT NULL DEFAULT '', helpful INTEGER, handled INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
 CREATE INDEX idx_kb_questions_at ON kb_questions (created_at);
 `
+  },
+  {
+    // Knowledge base: where an entry came from (its load, its own reference, its collection and how sure the source is), and reports that an answer is wrong.
+    id: '0043_kb_loads_flags',
+    sql: `
+ALTER TABLE kb_articles ADD COLUMN ext_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE kb_articles ADD COLUMN collection TEXT NOT NULL DEFAULT '';
+ALTER TABLE kb_articles ADD COLUMN evidence TEXT NOT NULL DEFAULT '';
+ALTER TABLE kb_articles ADD COLUMN source TEXT NOT NULL DEFAULT '';
+ALTER TABLE kb_articles ADD COLUMN batch TEXT NOT NULL DEFAULT '';
+CREATE INDEX idx_kb_articles_ext ON kb_articles (ext_id);
+CREATE INDEX idx_kb_articles_batch ON kb_articles (batch);
+CREATE TABLE kb_loads (id TEXT PRIMARY KEY, file_name TEXT NOT NULL, by_id TEXT REFERENCES employees(id), added INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
+CREATE TABLE kb_flags (id INTEGER PRIMARY KEY AUTOINCREMENT, article_id TEXT NOT NULL, by_id TEXT REFERENCES employees(id), note TEXT NOT NULL, fix TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'open', closed_by TEXT, closed_at TEXT, created_at TEXT NOT NULL);
+CREATE INDEX idx_kb_flags_open ON kb_flags (status, article_id);
+`
   }
 ];

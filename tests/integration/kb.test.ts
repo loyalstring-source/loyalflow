@@ -24,7 +24,7 @@ describe('knowledge base', () => {
     assert.throws(() => kb.requireArticle(s.app, emp(s.app, BDM), id), /not in the knowledge base/, 'a draft is hidden from readers');
     assert.equal(kb.submit(s.app, ic, id).status, 'pending'); assert.equal(kb.search(s.app, 'reader not connecting').length, 0);
     assert.ok(allWaiting(s.app).some((w) => w.key === 'kb' && w.owners.includes(coo.id)), 'it shows in the COO\'s waiting list');
-    assert.throws(() => kb.decide(s.app, emp(s.app, SUPPORT_LEAD), id, true), /COO or the CEO/);
+    assert.throws(() => kb.decide(s.app, ic, id, true), /Support lead, the COO or the CEO/); assert.ok(kb.canApprove(s.app, emp(s.app, SUPPORT_LEAD)), 'the Support lead checks and publishes too');
     assert.throws(() => kb.decide(s.app, coo, id, false, ''), /what should be changed/);
     const live = kb.decide(s.app, emp(s.app, CEO), id, true); assert.equal(live.status, 'published'); assert.ok(live.review_on);
     const hits = kb.search(s.app, 'my readers are not connecting'); assert.equal(hits[0].id, id); assert.ok(hits[0].snippet.includes('\u0001'), 'the matched words are marked');
@@ -33,7 +33,7 @@ describe('knowledge base', () => {
 
   test('a change to a published article waits for approval; the old text stays until then', async () => {
     const ic = emp(s.app, SUPPORT_IC); const coo = emp(s.app, COO);
-    const out = await kb.saveArticle(s.app, ic, { id, title: 'Reader is not connecting to the tablet', body: `${BODY}\n4. If it still fails, replace the battery.` }); assert.ok(out.note.includes('COO and CEO'));
+    const out = await kb.saveArticle(s.app, ic, { id, title: 'Reader is not connecting to the tablet', body: `${BODY}\n4. If it still fails, replace the battery.` }); assert.ok(out.note.includes('Support lead'));
     assert.ok(!kb.getArticle(s.app, id)!.body.includes('battery')); assert.equal(kb.search(s.app, 'battery').length, 0); assert.equal(kb.waitingApproval(s.app).length, 1);
     kb.decide(s.app, coo, id, true); assert.ok(kb.getArticle(s.app, id)!.body.includes('battery')); assert.equal(kb.search(s.app, 'battery')[0].id, id);
     kb.archive(s.app, coo, id); assert.equal(kb.search(s.app, 'battery').length, 0); kb.archive(s.app, coo, id, true); assert.equal(kb.search(s.app, 'battery').length, 1);
@@ -68,7 +68,7 @@ describe('knowledge base', () => {
     kb.kbAi.ask = async () => ({ ok: true, text: JSON.stringify({ found: true, answer: 'Hold the trigger for five seconds.', sources: [1] }) });
     r = await ic.get('/kb?q=reader+not+connecting'); t = await r.text(); assert.ok(t.includes('<mark>')); const m = /data-load="(\/kb\/answer\/\d+)"/.exec(t); assert.ok(m, 'the answer is loaded after the page');
     t = await (await ic.get(m![1])).text(); assert.ok(t.includes('Hold the trigger') && t.includes('Written by AI from'));
-    assert.equal((await ic.get('/kb/new')).status, 403); assert.equal((await ic.get(`/kb/${id}`)).status, 200); assert.equal((await ic.get('/kb/settings')).status, 403);
+    assert.equal((await ic.get('/kb/new')).status, 403); assert.equal((await ic.get(`/kb/${id}`)).status, 200); assert.equal((await ic.get('/kb/settings')).status, 403); assert.equal((await (await login(SUPPORT_LEAD)).get('/kb/settings')).status, 403, 'settings stay with the COO and CEO');
     const sup = await login(SUPPORT_IC); assert.equal((await sup.get('/kb/new')).status, 200);
     const saved = await sup.postJson('/kb/save', { kind: 'faq', title: 'What is the warranty on a handheld reader?', body: 'One year from the invoice date, covering manufacturing faults.' }); assert.equal(saved.status, 200, JSON.stringify(saved.json));
     const tid = s.app.db.get<{ id: string }>('SELECT id FROM tickets LIMIT 1')!.id; s.app.db.run('UPDATE tickets SET subject = ? WHERE id = ?', ['Reader not connecting after update', tid]);
@@ -100,20 +100,84 @@ describe('loading many entries from a file', () => {
     const csv = 'question,answer\n"How do I print a tag, quickly?","Open Tagging, choose the item, and press Print. The printer must show ""Ready""."\nWhat is the reading range of the handheld?,About two to three metres in open air and less near metal trays.\nEmpty one,\nReader is not connecting to the tablet,This title is already in the knowledge base so it is skipped.\n';
     assert.throws(() => kb.importFile(s.app, emp(s.app, BDM), { name: 'faq.csv', base64: b64(csv) }), /written by Support/);
     const r = kb.importFile(s.app, sup, { name: 'faq.csv', base64: b64(csv) });
-    assert.equal(r.added, 2); assert.equal(r.published, false); assert.deepEqual(r.skipped, ['Reader is not connecting to the tablet']); assert.equal(r.problems.length, 1);
+    assert.equal(r.added, 2); assert.equal(r.published, false); assert.equal(r.skipped, 1); assert.deepEqual(r.skippedTitles, ['Reader is not connecting to the tablet']); assert.equal(r.problems.length, 1);
     assert.equal(kb.search(s.app, 'metres').length, 0, 'not searchable before approval');
     const row = s.app.db.get<{ kind: string; body: string }>("SELECT kind, body FROM kb_articles WHERE title = 'How do I print a tag, quickly?'")!; assert.equal(row.kind, 'faq'); assert.ok(row.body.includes('"Ready"'));
     assert.equal(kb.importFile(s.app, sup, { name: 'faq.csv', base64: b64(csv) }).added, 0, 'loading the same file again adds nothing');
-    assert.throws(() => kb.approveAll(s.app, sup), /COO or the CEO/); assert.ok(kb.approveAll(s.app, coo) >= 2); assert.ok(kb.search(s.app, 'metres').length > 0);
+    assert.throws(() => kb.approveAll(s.app, sup), /Support lead, the COO or the CEO/); assert.ok(kb.approveAll(s.app, coo) >= 2); assert.ok(kb.search(s.app, 'metres').length > 0);
     assert.match(kb.importFile(s.app, sup, { name: 'tests.csv', base64: b64('question\nWhat is RFID?\n') }).problems[0], /needs a "question"/);
   });
   test('a Markdown article keeps its title, text and source, and the COO can publish on loading', async () => {
     const coo = emp(s.app, COO); const md = '---\ntitle: Setting up the label printer\nsource: https://example.com/manual\nproduct: Label printer\n---\n# Setting up the label printer\n\n## Steps\n1. Load the **ribbon** with the ink side out.\n2. Open [the driver page](https://example.com/driver) and install it.\n\n* Use only the supplied cable.\n';
     const r = kb.importFile(s.app, coo, { name: 'articles/printer-setup.md', base64: Buffer.from(md).toString('base64') }, { publish: true }); assert.equal(r.added, 1); assert.equal(r.published, true);
-    const a = s.app.db.get<{ body: string; product: string; status: string }>("SELECT body, product, status FROM kb_articles WHERE title = 'Setting up the label printer'")!;
-    assert.equal(a.status, 'published'); assert.equal(a.product, 'Label printer'); assert.ok(a.body.includes('Load the ribbon') && a.body.includes('the driver page (https://example.com/driver)') && a.body.includes('- Use only') && a.body.includes('Source: https://example.com/manual') && !a.body.includes('**') && !a.body.includes('#'));
+    const a = s.app.db.get<{ body: string; product: string; status: string; source: string }>("SELECT body, product, status, source FROM kb_articles WHERE title = 'Setting up the label printer'")!; assert.equal(a.source, 'https://example.com/manual');
+    assert.equal(a.status, 'published'); assert.equal(a.product, 'Label printer'); assert.ok(a.body.includes('Load the ribbon') && a.body.includes('the driver page (https://example.com/driver)') && a.body.includes('- Use only') && !a.body.includes('**') && !a.body.includes('#'));
     assert.equal(kb.search(s.app, 'ribbon ink')[0].title, 'Setting up the label printer');
     const c = await login(COO); assert.equal((await c.get('/kb/import')).status, 200); const res = await c.postJson('/kb/import', { file: Buffer.from('title,body\nCourier cut-off time,Parcels booked before 4 pm leave the same day from the Pune office.\n').toString('base64'), fileName: 'more.csv', publish: 'on' });
-    assert.equal(res.status, 200, JSON.stringify(res.json)); assert.ok((await (await c.get('/kb/import?done=1')).text()).includes('1 entry loaded and published'));
+    assert.equal(res.status, 200, JSON.stringify(res.json)); assert.ok((await (await c.get('/kb/import?done=1')).text()).includes('1 new entry loaded and published'));
+  });
+});
+
+/** A plain (stored) zip, enough for the loader's reader. */
+function zipOf(files: Record<string, string>): Buffer {
+  const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; }); const crc = (b: Buffer): number => { let c = 0xffffffff; for (const x of b) c = crcTable[(c ^ x) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const local: Buffer[] = []; const central: Buffer[] = []; let off = 0;
+  for (const [name, text] of Object.entries(files)) {
+    const n = Buffer.from(name); const d = Buffer.from(text); const h = Buffer.alloc(30); h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt32LE(crc(d), 14); h.writeUInt32LE(d.length, 18); h.writeUInt32LE(d.length, 22); h.writeUInt16LE(n.length, 26);
+    const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt32LE(crc(d), 16); c.writeUInt32LE(d.length, 20); c.writeUInt32LE(d.length, 24); c.writeUInt16LE(n.length, 28); c.writeUInt32LE(off, 42);
+    local.push(h, n, d); central.push(c, n); off += 30 + n.length + d.length;
+  }
+  const cd = Buffer.concat(central); const end = Buffer.alloc(22); end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(Object.keys(files).length, 8); end.writeUInt16LE(Object.keys(files).length, 10); end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(off, 16);
+  return Buffer.concat([...local, cd, end]);
+}
+
+describe('a prepared package, reports of wrong answers, and deleting', () => {
+  const HEAD = 'id,collection,category,question,answer,keywords,source_id,evidence\n';
+  const pack = (answer: string): string => zipOf({
+    'START-HERE.md': '# Read me first\nThis is the guide to the package, not an article for the knowledge base.',
+    'customers/articles.csv': `﻿${HEAD}LS-1,Customers,Stock,How do I add labelled stock in the showroom?,"${answer}",stock,S01,Operator guide\nLS-2,Customers,Rates,Why is the 22K rate missing from the rate screen?,Check that the purity and its fine percentage exist under Create Product.,rates,S02,Documented workflow\n`,
+    'customers/add-stock.md': '# How do I add labelled stock in the showroom?\nThe same answer again as a Markdown copy, which must not load twice.',
+    'sales/articles.csv': `${HEAD}LS-3,Sales,Pricing,What reference price is recorded for the label printer?,Internal reference only. Get an approved quotation before you tell a customer.,price,S03,Internal reference only\n`,
+    'product-review/articles.csv': `${HEAD}LS-4,Product review,Design,Online store activation flow,Design specification only. This is not deployed and must not be described to a customer.,design,S04,Design only\n`,
+    'admin-do-not-index/portal-acceptance-tests.csv': 'role,question,expected_behavior,topic\nCustomer,Is Total Wt all three together?,weight of one piece,Stock\n'
+  }).toString('base64');
+  let loadId = '';
+  test('the package loads from its sheets only, holds back admin and product-review folders, and a corrected file updates by reference', async () => {
+    const lead = emp(s.app, SUPPORT_LEAD); const before = s.app.db.get<{ n: number }>('SELECT COUNT(*) AS n FROM kb_articles')!.n;
+    const r = kb.importFile(s.app, lead, { name: 'package.zip', base64: pack('Open Add Stock, enter the quantity and the weight of one piece, click Add, then Save.') }); loadId = r.loadId;
+    assert.equal(r.added, 3); assert.deepEqual(r.byCollection, { Customers: 2, Sales: 1 }); assert.equal(r.problems.filter((p) => p.includes('held back')).length, 2);
+    assert.equal(s.app.db.get<{ n: number }>('SELECT COUNT(*) AS n FROM kb_articles')!.n, before + 3, 'no Markdown copy, no guide, no held-back folder');
+    const a = s.app.db.get<{ id: string; status: string; ext_id: string; evidence: string; collection: string; product: string; source: string }>("SELECT * FROM kb_articles WHERE ext_id = 'LS-3'")!;
+    assert.equal(a.status, 'pending'); assert.equal(a.evidence, 'Internal reference only'); assert.equal(a.collection, 'Sales'); assert.equal(a.product, 'Pricing'); assert.equal(a.source, 'S03');
+    const again = kb.importFile(s.app, lead, { name: 'package.zip', base64: pack('Open Add Stock, enter the quantity and the weight of ONE piece (not all pieces), click Add, then Save.') });
+    assert.equal(again.added, 0); assert.equal(again.updated, 1); assert.equal(again.skipped, 2); assert.ok(s.app.db.get<{ body: string }>("SELECT body FROM kb_articles WHERE ext_id = 'LS-1'")!.body.includes('ONE piece'));
+    assert.equal(kb.loads(s.app).find((l) => l.id === loadId)!.waiting, 3); assert.equal(kb.approveAll(s.app, lead, loadId), 3, 'the Support lead approves the load');
+    assert.equal(kb.search(s.app, '22K rate missing')[0].evidence, 'Documented workflow');
+  });
+
+  test('anyone can report a wrong answer with the right one; the checker corrects it and the reporter is told', async () => {
+    const reader = emp(s.app, BDM); const lead = emp(s.app, SUPPORT_LEAD); const id = s.app.db.get<{ id: string }>("SELECT id FROM kb_articles WHERE ext_id = 'LS-2'")!.id;
+    assert.throws(() => kb.flag(s.app, reader, id, 'no'), /what is wrong/);
+    kb.flag(s.app, reader, id, 'The purity list is under Masters now, not Create Product.', 'Open Masters, Purity, and add 22K with its fine percentage.');
+    assert.equal(kb.openFlags(s.app).filter((f) => f.article_id === id).length, 1); assert.equal(kb.search(s.app, '22K rate missing')[0].flags, 1, 'search shows it is being checked');
+    assert.ok(allWaiting(s.app).some((w) => w.key === 'kb-wrong' && w.owners.includes(lead.id)));
+    const c = await login(BDM); let t = await (await c.get(`/kb/${id}`)).text(); assert.ok(t.includes('reported this answer as wrong') && t.includes('This answer is wrong') && !t.includes('Suggested correct answer'));
+    t = await (await (await login(SUPPORT_LEAD)).get(`/kb/${id}`)).text(); assert.ok(t.includes('Suggested correct answer') && t.includes('Open Masters, Purity'));
+    assert.throws(() => kb.dismissFlags(s.app, reader, id), /Support lead/);
+    const seen = s.app.db.get<{ n: number }>('SELECT COUNT(*) AS n FROM notifications WHERE employee_id = ?', [reader.id])!.n;
+    await kb.saveArticle(s.app, lead, { id, title: 'Why is the 22K rate missing from the rate screen?', body: 'Open Masters, Purity, and add 22K with its fine percentage. Then open Rates again.' });
+    assert.equal(kb.flagsOf(s.app, id).length, 0); assert.equal(s.app.db.get<{ n: number }>('SELECT COUNT(*) AS n FROM notifications WHERE employee_id = ?', [reader.id])!.n, seen + 1);
+    assert.equal(kb.search(s.app, 'Masters purity')[0].id, id, 'the corrected text is searchable at once');
+    kb.flag(s.app, reader, id, 'Still looks wrong to me.'); assert.equal(kb.dismissFlags(s.app, lead, id, 'Checked on the live screen; it is right.'), 1); assert.equal(kb.openFlags(s.app).length, 0);
+  });
+
+  test('a whole load can be deleted, and only the COO or CEO can empty the knowledge base', async () => {
+    const lead = emp(s.app, SUPPORT_LEAD); const coo = emp(s.app, COO); const total = s.app.db.get<{ n: number }>('SELECT COUNT(*) AS n FROM kb_articles')!.n;
+    assert.throws(() => kb.deleteLoad(s.app, emp(s.app, SUPPORT_IC), loadId), /Support lead, the COO or the CEO/);
+    assert.equal(kb.deleteLoad(s.app, lead, loadId), 3); assert.equal(s.app.db.get<{ n: number }>('SELECT COUNT(*) AS n FROM kb_articles')!.n, total - 3); assert.equal(kb.search(s.app, 'Masters purity').length, 0, 'published entries of the load are gone from search too');
+    assert.throws(() => kb.deleteEverything(s.app, lead, 'DELETE'), /Only the COO or the CEO/); assert.throws(() => kb.deleteEverything(s.app, coo, 'delete'), /Type DELETE/);
+    const c = await login(COO); assert.ok((await (await c.get('/kb/settings')).text()).includes('Empty the knowledge base'));
+    const res = await c.postJson('/kb/delete-all', { typed: 'DELETE' }); assert.equal(res.status, 200, JSON.stringify(res.json));
+    assert.equal(s.app.db.get<{ n: number }>('SELECT COUNT(*) AS n FROM kb_articles')!.n, 0); assert.equal(kb.search(s.app, 'reader').length, 0); assert.equal((await c.get('/kb')).status, 200);
   });
 });
