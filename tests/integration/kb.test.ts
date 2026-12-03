@@ -93,3 +93,27 @@ describe('my jobs: the production floor screen', () => {
     t = await (await (await login(PRODUCTION_LEAD)).get('/')).text(); assert.ok(t.includes('href="/production"'));
   });
 });
+
+describe('loading many entries from a file', () => {
+  test('a two-column FAQ sheet: question becomes the title, answer the body; repeats are skipped; the COO approves all at once', async () => {
+    const sup = emp(s.app, SUPPORT_IC); const coo = emp(s.app, COO); const b64 = (t: string): string => Buffer.from(t).toString('base64');
+    const csv = 'question,answer\n"How do I print a tag, quickly?","Open Tagging, choose the item, and press Print. The printer must show ""Ready""."\nWhat is the reading range of the handheld?,About two to three metres in open air and less near metal trays.\nEmpty one,\nReader is not connecting to the tablet,This title is already in the knowledge base so it is skipped.\n';
+    assert.throws(() => kb.importFile(s.app, emp(s.app, BDM), { name: 'faq.csv', base64: b64(csv) }), /written by Support/);
+    const r = kb.importFile(s.app, sup, { name: 'faq.csv', base64: b64(csv) });
+    assert.equal(r.added, 2); assert.equal(r.published, false); assert.deepEqual(r.skipped, ['Reader is not connecting to the tablet']); assert.equal(r.problems.length, 1);
+    assert.equal(kb.search(s.app, 'metres').length, 0, 'not searchable before approval');
+    const row = s.app.db.get<{ kind: string; body: string }>("SELECT kind, body FROM kb_articles WHERE title = 'How do I print a tag, quickly?'")!; assert.equal(row.kind, 'faq'); assert.ok(row.body.includes('"Ready"'));
+    assert.equal(kb.importFile(s.app, sup, { name: 'faq.csv', base64: b64(csv) }).added, 0, 'loading the same file again adds nothing');
+    assert.throws(() => kb.approveAll(s.app, sup), /COO or the CEO/); assert.ok(kb.approveAll(s.app, coo) >= 2); assert.ok(kb.search(s.app, 'metres').length > 0);
+    assert.match(kb.importFile(s.app, sup, { name: 'tests.csv', base64: b64('question\nWhat is RFID?\n') }).problems[0], /needs a "question"/);
+  });
+  test('a Markdown article keeps its title, text and source, and the COO can publish on loading', async () => {
+    const coo = emp(s.app, COO); const md = '---\ntitle: Setting up the label printer\nsource: https://example.com/manual\nproduct: Label printer\n---\n# Setting up the label printer\n\n## Steps\n1. Load the **ribbon** with the ink side out.\n2. Open [the driver page](https://example.com/driver) and install it.\n\n* Use only the supplied cable.\n';
+    const r = kb.importFile(s.app, coo, { name: 'articles/printer-setup.md', base64: Buffer.from(md).toString('base64') }, { publish: true }); assert.equal(r.added, 1); assert.equal(r.published, true);
+    const a = s.app.db.get<{ body: string; product: string; status: string }>("SELECT body, product, status FROM kb_articles WHERE title = 'Setting up the label printer'")!;
+    assert.equal(a.status, 'published'); assert.equal(a.product, 'Label printer'); assert.ok(a.body.includes('Load the ribbon') && a.body.includes('the driver page (https://example.com/driver)') && a.body.includes('- Use only') && a.body.includes('Source: https://example.com/manual') && !a.body.includes('**') && !a.body.includes('#'));
+    assert.equal(kb.search(s.app, 'ribbon ink')[0].title, 'Setting up the label printer');
+    const c = await login(COO); assert.equal((await c.get('/kb/import')).status, 200); const res = await c.postJson('/kb/import', { file: Buffer.from('title,body\nCourier cut-off time,Parcels booked before 4 pm leave the same day from the Pune office.\n').toString('base64'), fileName: 'more.csv', publish: 'on' });
+    assert.equal(res.status, 200, JSON.stringify(res.json)); assert.ok((await (await c.get('/kb/import?done=1')).text()).includes('1 entry loaded and published'));
+  });
+});

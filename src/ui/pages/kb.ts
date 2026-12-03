@@ -16,7 +16,7 @@ export interface KbHome { q: string; qid: number; hits: Hit[]; ai: KbSettings; c
 export function kbHomePage(v: View, d: KbHome): Raw {
   const filter = (k: string, label: string): Raw => html`<a class="chip ${d.kind === k ? 'on' : ''}" href="/kb${k || d.product ? '?' : ''}${k ? `kind=${k}` : ''}${k && d.product ? '&' : ''}${d.product ? `product=${encodeURIComponent(d.product)}` : ''}">${label}</a>`;
   return page(v, { title: 'Knowledge base', navTab: 'kb', subtitle: `Ask in your own words, in English or Hindi. ${d.counts.published} approved ${d.counts.published === 1 ? 'article' : 'articles'}.`,
-    actions: html`${when(d.canApprove || !!v.user.is_admin, () => button('Settings', { modal: '/kb/settings', kind: 'ghost' }))}${when(d.canWrite, () => button('Add to the knowledge base', { href: '/kb/new', kind: 'primary', icon: 'plus' }))}`,
+    actions: html`${when(d.canApprove || !!v.user.is_admin, () => button('Settings', { modal: '/kb/settings', kind: 'ghost' }))}${when(d.canWrite, () => html`${button('Load many from a file', { href: '/kb/import' })}${button('Add to the knowledge base', { href: '/kb/new', kind: 'primary', icon: 'plus' })}`)}`,
     body: html`<section class="card">${searchBox(d.q)}</section>
       ${when(d.q, () => html`
         ${when(d.hits.length && d.ai.enabled, () => html`<section class="card kb-answer" data-load="/kb/answer/${d.qid}"><h2>Answer</h2><p class="small muted">Reading the articles and writing the answer…</p></section>`)}
@@ -25,7 +25,7 @@ export function kbHomePage(v: View, d: KbHome): Raw {
             : html`<p class="small" style="margin:8px 0 0">The knowledge base has nothing on this yet. Your question has been noted, and the team that writes articles will see it. Try other words, or ask your team lead.</p>`}
         </section>`)}
       ${when(!d.q, () => html`
-        ${when(d.canApprove && d.waiting.length, () => html`<section class="card"><div class="card-head"><h2>Waiting for your approval</h2><span class="small muted">${d.waiting.length}</span></div><div class="list">${d.waiting.map((a) => row(a, html`${a.status === 'published' ? 'change' : 'new'} from ${a.pending_name || a.author_name || ''}`))}</div></section>`)}
+        ${when(d.canApprove && d.waiting.length, () => html`<section class="card"><div class="card-head"><h2>Waiting for your approval</h2><span class="row" style="gap:10px;align-items:center"><span class="small muted">${d.waiting.length}</span>${when(d.waiting.filter((a) => a.status === 'pending').length > 1, () => button(`Approve all ${d.waiting.filter((a) => a.status === 'pending').length} new`, { post: '/kb/approve-all', size: 'sm', kind: 'good', confirm: 'Publish every new article in this list without opening each one? Read a few first if this file is new to you.' }))}</span></div><div class="list">${d.waiting.slice(0, 60).map((a) => row(a, html`${a.status === 'published' ? 'change' : 'new'} from ${a.pending_name || a.author_name || ''}`))}</div></section>`)}
         ${when(d.drafts.length, () => html`<section class="card"><div class="card-head"><h2>My drafts</h2><span class="small muted">Not sent yet</span></div><div class="list">${d.drafts.map((a) => row(a, a.sent_back ? html`<b class="c-crit">sent back</b>` : 'draft'))}</div></section>`)}
         ${when(d.canWrite && d.gaps.length, () => html`<section class="card"><div class="card-head"><h2>Questions with no good answer</h2><span class="small muted">What to write next · last 60 days</span></div><div class="list">${d.gaps.slice(0, 15).map((g) => html`<div class="list-row" style="align-items:center"><span style="flex:1;min-width:0"><b style="display:block">${g.question}</b><span class="small muted">${g.asker || ''} · ${fmtDate(g.created_at)} · ${g.found ? (g.helpful === 0 ? 'answer did not help' : 'no answer in the articles') : 'nothing found'}</span></span><span class="row" style="gap:6px">${button('Write it', { href: `/kb/new?question=${g.id}`, size: 'sm' })}${button('Done', { post: `/kb/q/${g.id}/handled`, size: 'sm', kind: 'ghost', title: 'Take this off the list' })}</span></div>`)}</div></section>`)}
         ${when(d.canApprove && d.due.length, () => html`<section class="card"><div class="card-head"><h2>Due for a fresh look</h2><span class="small muted">Open, check it is still right, and confirm</span></div><div class="list">${d.due.slice(0, 10).map((a) => row(a, `review was due ${fmtDate(a.review_on)}`))}</div></section>`)}
@@ -108,4 +108,25 @@ export function kbSettingsModal(v: View, s: KbSettings): Raw {
 export function kbSuggestCard(subject: string, hits: Hit[]): Raw {
   return html`<section class="card"><div class="card-head"><h2>From the knowledge base</h2><a class="small" href="/kb?q=${encodeURIComponent(subject.slice(0, 200))}">Ask about this ticket</a></div>
     ${hits.length ? html`<div class="list">${hits.map((h) => html`<a class="list-row" href="/kb/${h.id}" target="_blank" rel="noopener"><span style="flex:1;min-width:0"><b style="display:block">${h.title}</b><span class="small muted">${marked(h.snippet)}</span></span></a>`)}</div>` : html`<p class="small muted" style="margin:6px 0 0">No article matches this ticket yet.</p>`}</section>`;
+}
+
+export function kbImportPage(v: View, d: { canApprove: boolean; result: import('../../modules/kb/service.ts').ImportResult | null }): Raw {
+  const r = d.result;
+  return page(v, { title: 'Load many from a file', navTab: 'kb', subtitle: 'For FAQs and articles you already have in a sheet or as Markdown files.', actions: button('Back to the knowledge base', { href: '/kb', kind: 'ghost' }),
+    body: html`
+      ${when(r, () => html`<section class="card"><h2>${r!.added} ${r!.added === 1 ? 'entry' : 'entries'} loaded${r!.published ? ' and published' : ''}</h2>
+        <p class="small" style="margin:6px 0 0">${r!.added ? (r!.published ? 'Everyone can find them now.' : d.canApprove ? html`They are under <a href="/kb">Waiting for your approval</a>. Nobody else can find them until you approve.` : 'They are with the COO and CEO for approval.') : 'Nothing new was added.'}</p>
+        ${when(r!.skipped.length, () => html`<p class="small" style="margin:8px 0 0"><b>${r!.skipped.length} already in the knowledge base, left as they are:</b> ${r!.skipped.slice(0, 12).join(' · ')}${when(r!.skipped.length > 12, ' …')}</p>`)}
+        ${when(r!.problems.length, () => html`<p class="small" style="margin:8px 0 2px"><b>Left out:</b></p><ul class="small" style="margin:0;padding-left:18px">${r!.problems.map((p) => html`<li>${p}</li>`)}</ul>`)}</section>`)}
+      <section class="card"><form class="form" data-ajax action="/kb/import">
+        ${field('File', html`<input class="input" type="file" name="file" accept=".csv,.xlsx,.md,.markdown,.zip" style="padding:8px" required>`, 'Up to 5 MB.')}
+        ${when(d.canApprove, () => html`<label class="row" style="gap:8px;align-items:center"><input type="checkbox" name="publish"> <span>Publish straight away. I have already checked this file.</span></label>`)}
+        <div class="row" style="justify-content:flex-end">${button('Load', { type: 'submit', kind: 'primary' })}</div></form></section>
+      <section class="card"><h2>What the file should look like</h2>
+        <div class="dl-grid small" style="margin-top:8px">
+          <span class="muted">CSV or Excel</span><span>One row per entry. A column named <b>question</b> (or title) and a column named <b>answer</b> (or body). Optional columns: product, tags, source, video. A question column makes each row a "Question and answer".</span>
+          <span class="muted">Markdown (.md)</span><span>One file is one article. The title is the first heading. A "source:" line at the top is kept at the foot of the article.</span>
+          <span class="muted">Zip</span><span>Any number of the files above in one zip. Other files inside are ignored.</span>
+          <span class="muted">Loaded twice?</span><span>An entry whose title is already in the knowledge base is skipped, so loading the same file again is safe.</span>
+        </div></section>` });
 }

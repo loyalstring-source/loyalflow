@@ -11,6 +11,7 @@ import { deptCode, isExecutive } from '../../lib/scope.ts';
 import { localDateString } from '../../lib/time.ts';
 import { askGemini, type AskPart, type AskResult } from '../../lib/gemini.ts';
 import { pdfText, docxText, looksLikeText, geminiAccess, storeGeminiKey } from '../hr/cv.ts';
+import { unzip, parseTable, mapRows } from '../../lib/tabular.ts';
 import type { Employee } from '../people/model.ts';
 
 export type Kind = 'article' | 'faq' | 'file' | 'video';
@@ -132,7 +133,7 @@ export async function saveArticle(app: App, actor: Employee, input: ArticleInput
   }
   return { article: getArticle(app, id)!, note };
 }
-function tellApprovers(app: App, actor: Employee, title: string, body: string, id: string): void { for (const who of approvers(app)) if (who !== actor.id) app.notify.send({ employeeId: who, title, body, link: `/kb/${id}`, kind: 'info', email: false }); }
+function tellApprovers(app: App, actor: Employee, title: string, body: string, id: string): void { for (const who of approvers(app)) if (who !== actor.id) app.notify.send({ employeeId: who, title, body, link: id ? `/kb/${id}` : '/kb', kind: 'info', email: false }); }
 /** Send a draft to the COO and CEO. An approver's own draft is published straight away. */
 export function submit(app: App, actor: Employee, id: string): Article {
   const a = getArticle(app, id); if (!a || (a.author_id !== actor.id && !canApprove(app, actor))) throw new HttpError(404, 'That draft is not yours.'); if (a.status !== 'draft') throw new HttpError(409, 'This article has already been sent.');
@@ -280,4 +281,66 @@ export function handled(app: App, u: Employee, qid: number): void { if (!canWrit
 export function counts(app: App): { published: number; asked30: number; answered30: number } {
   const since = new Date(Date.now() - 30 * 86_400_000).toISOString();
   return { published: app.db.get<{ n: number }>("SELECT COUNT(*) AS n FROM kb_articles WHERE status = 'published'")!.n, asked30: app.db.get<{ n: number }>('SELECT COUNT(*) AS n FROM kb_questions WHERE created_at >= ?', [since])!.n, answered30: app.db.get<{ n: number }>('SELECT COUNT(*) AS n FROM kb_questions WHERE created_at >= ? AND found = 1 AND answered <> 2 AND (helpful IS NULL OR helpful = 1)', [since])!.n };
+}
+
+// ---------- bringing in many at once ----------
+export interface ImportResult { added: number; published: boolean; skipped: string[]; problems: string[] }
+interface Entry { kind: Kind; title: string; body: string; product: string; tags: string; videoUrl: string; from: string }
+const COLS = { title: ['question', 'q', 'heading', 'article title', 'name'], body: ['answer', 'a', 'content', 'text', 'article', 'description', 'steps'], product: ['category', 'module', 'topic', 'section'], tags: ['keywords', 'tag', 'search words'], source: ['sources', 'source reference', 'source references', 'reference', 'references', 'source url', 'url', 'link'], video: ['video url', 'video link', 'youtube'] };
+/** Markdown to the plain text the knowledge base shows: headings, bold marks and link brackets are taken out, lists and numbering stay. */
+export function plainMarkdown(md: string): string {
+  return md.replace(/\r/g, '').replace(/^```.*$/gm, '').replace(/^#{1,6}\s*(.+?)\s*#*$/gm, '$1').replace(/\*\*(.+?)\*\*/g, '$1').replace(/__(.+?)__/g, '$1').replace(/(^|[\s(])\*([^*\n]+)\*/g, '$1$2').replace(/`([^`\n]+)`/g, '$1')
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '$1 ($2)').replace(/^\s*[*+]\s+/gm, '- ').replace(/^\s*>\s?/gm, '').replace(/^\s*\|?[\s:|-]{3,}\|?\s*$/gm, '').replace(/\n{3,}/g, '\n\n').trim();
+}
+/** One Markdown file is one article: the title is the "title:" line at the top, or the first heading, or the file name. */
+function fromMarkdown(name: string, text: string): Entry {
+  let src = text.replace(/^﻿/, '').replace(/\r/g, ''); const meta: Record<string, string> = {};
+  const fm = /^---\n([\s\S]*?)\n---\n?/.exec(src); if (fm) { src = src.slice(fm[0].length); for (const line of fm[1].split('\n')) { const m = /^([\w -]+):\s*(.*)$/.exec(line); if (m) meta[m[1].trim().toLowerCase()] = m[2].trim().replace(/^["'\[]|["'\]]$/g, ''); } }
+  let title = meta.title || meta.question || ''; if (!title) { const h = /^#{1,3}\s+(.+)$/m.exec(src); if (h) { title = h[1].trim(); src = src.replace(h[0], ''); } }
+  if (!title) title = name.replace(/^.*\//, '').replace(/\.(md|markdown|txt)$/i, '').replace(/[-_]+/g, ' ');
+  const source = meta.source || meta.sources || meta['source url'] || meta.url || '';
+  return { kind: 'article', title, body: plainMarkdown(src) + (source ? `\n\nSource: ${source}` : ''), product: meta.product || meta.category || meta.topic || '', tags: meta.tags || meta.keywords || '', videoUrl: /^https:\/\//.test(meta.video || '') ? meta.video : '', from: name };
+}
+function fromTable(name: string, buf: Buffer, problems: string[]): Entry[] {
+  let t; try { t = parseTable(name, buf); } catch { problems.push(`${name}: could not be read as a table.`); return []; }
+  const m = mapRows(t, COLS);
+  if (m.missing.includes('title') || m.missing.includes('body')) { problems.push(`${name}: left out. It needs a "question" (or "title") column and an "answer" (or "body") column; it has ${t.headers.filter(Boolean).slice(0, 8).join(', ') || 'no headings'}.`); return []; }
+  const faq = /question|^q$/i.test(m.matched.title || '');
+  return m.objects.map((o, i) => ({ kind: (faq ? 'faq' : 'article') as Kind, title: o.title || '', body: (o.body || '') + (o.source ? `\n\nSource: ${o.source}` : ''), product: o.product || '', tags: o.tags || '', videoUrl: /^https:\/\//.test(o.video || '') ? o.video : '', from: `${name} row ${i + 2}` }));
+}
+/**
+ * Bring in many entries from one file: a CSV or Excel sheet (question and answer columns), a Markdown file (one article),
+ * or a zip holding any number of these. Titles already in the knowledge base are skipped, so the same file can be loaded twice safely.
+ * From the COO or CEO, entries can be published at once; from anyone else they wait for approval.
+ */
+export function importFile(app: App, actor: Employee, file: { name: string; base64: string }, opts: { publish?: boolean } = {}): ImportResult {
+  if (!canWrite(app, actor)) throw new HttpError(403, 'Articles are written by Support, team leads and heads of department.');
+  const buf = Buffer.from(file.base64.replace(/^data:[^;]+;base64,/, ''), 'base64'); if (!buf.length) throw new HttpError(400, 'That file is empty.');
+  const problems: string[] = []; const entries: Entry[] = []; const ext = (n: string): string => (n.split('.').pop() || '').toLowerCase();
+  const take = (name: string, b: Buffer): void => { const e = ext(name); if (e === 'md' || e === 'markdown') entries.push(fromMarkdown(name, b.toString('utf8'))); else if (e === 'csv' || e === 'xlsx') entries.push(...fromTable(name, b, problems)); };
+  if (ext(file.name) === 'zip') {
+    let files: Map<string, Buffer>; try { files = unzip(buf); } catch { throw new HttpError(400, 'That zip file could not be opened.'); }
+    for (const [name, b] of files) { if (name.endsWith('/') || /(^|\/)(\.|__MACOSX)/.test(name) || /(^|\/)readme\.md$/i.test(name)) continue; if (['md', 'markdown', 'csv', 'xlsx'].includes(ext(name))) take(name, b); }
+    if (!entries.length && !problems.length) throw new HttpError(400, 'The zip has no Markdown, CSV or Excel files in it.');
+  } else if (['md', 'markdown', 'csv', 'xlsx'].includes(ext(file.name))) take(file.name, buf);
+  else throw new HttpError(400, 'Upload a CSV or Excel file with question and answer columns, a Markdown file, or a zip of these.');
+  if (entries.length > 2000) throw new HttpError(413, 'That is more than 2,000 entries. Load it in parts.');
+  const publishNow = !!opts.publish && canApprove(app, actor); const at = new Date().toISOString(); const skipped: string[] = []; let added = 0;
+  const have = new Set(app.db.all<{ t: string }>("SELECT lower(trim(title)) AS t FROM kb_articles WHERE status <> 'archived'").map((r) => r.t));
+  for (const e of entries) {
+    const title = clean(e.title, 160); const body = clean(e.body, 60_000);
+    if (title.length < 4 || body.length < 20) { if (title || body) problems.push(`${e.from}: left out, the ${title.length < 4 ? 'question or title' : 'answer'} is missing or too short.`); continue; }
+    if (have.has(title.toLowerCase())) { skipped.push(title); continue; } have.add(title.toLowerCase());
+    const id = app.db.nextId('KB');
+    app.db.run(`INSERT INTO kb_articles (id, kind, title, body, product, tags, video_url, status, author_id, pending_by, pending_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)`, [id, e.kind, title, body, clean(e.product, 60), clean(e.tags, 200), clean(e.videoUrl, 300), actor.id, actor.id, at, at, at]);
+    if (publishNow) publish(app, actor, getArticle(app, id)!); added++;
+  }
+  audit(app.db, { entity: 'kb_article', entityId: 'import', action: 'imported', actorId: actor.id, after: { file: file.name.slice(-80), added, skipped: skipped.length, problems: problems.length, published: publishNow } });
+  if (added && !publishNow) tellApprovers(app, actor, 'Knowledge base: articles to approve', `${actor.full_name} loaded ${added} ${added === 1 ? 'entry' : 'entries'} from ${file.name.slice(-60)}.`, '');
+  return { added, published: publishNow, skipped, problems: problems.slice(0, 40) };
+}
+/** Approve every new article that is waiting, in one go. Proposed changes to published articles are still read one by one. */
+export function approveAll(app: App, actor: Employee): number {
+  if (!canApprove(app, actor)) throw new HttpError(403, 'Knowledge base articles are approved by the COO or the CEO.');
+  const rows = app.db.all<Article>(`${SEL} WHERE a.status = 'pending'`); for (const a of rows) publish(app, actor, a); return rows.length;
 }

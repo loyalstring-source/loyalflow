@@ -3,6 +3,7 @@ import type { App } from '../app.ts';
 import { Router, htmlResponse, file, HttpError, type Ctx } from '../lib/http.ts';
 import type { Employee } from '../modules/people/model.ts';
 import * as kb from '../modules/kb/service.ts';
+import { kbImportPage } from '../ui/pages/kb.ts';
 import { kbHomePage, kbArticlePage, kbFormPage, kbSettingsModal, answerFragment } from '../ui/pages/kb.ts';
 import { done, fail, view, user, str } from './helpers.ts';
 
@@ -24,6 +25,15 @@ export function register(r: Router<Employee>, app: App): void {
     const tid = ctx.query.get('ticket'); if (tid) { const t = app.db.get<{ id: string; subject: string; description: string }>('SELECT id, subject, description FROM tickets WHERE id = ?', [tid]); if (t) { seed.title = t.subject; seed.ticketId = t.id; const notes = app.db.all<{ text: string }>("SELECT text FROM ticket_events WHERE ticket_id = ? AND kind IN ('reply', 'resolved', 'note') ORDER BY at", [t.id]).map((e) => e.text).filter(Boolean); seed.body = [`Problem: ${t.description || t.subject}`, notes.length ? `What was done:\n${notes.slice(-6).join('\n')}` : 'What was done:'].join('\n\n'); } }
     return htmlResponse(kbFormPage(v, { a: null, canApprove: kb.canApprove(app, v.user), seed }));
   });
+  // The outcome of a person's latest load, shown once on the page they are sent back to.
+  const lastImport = new Map<string, kb.ImportResult>();
+  r.get('/kb/import', (ctx) => { const v = view(ctx); if (!kb.canWrite(app, v.user)) throw new HttpError(403, 'Articles are written by Support, team leads and heads of department.'); const result = ctx.query.get('done') ? lastImport.get(v.user.id) || null : null; lastImport.delete(v.user.id); return htmlResponse(kbImportPage(v, { canApprove: kb.canApprove(app, v.user), result })); });
+  r.post('/kb/import', (ctx) => attempt(ctx, (b) => {
+    if (!str(b, 'file')) throw new HttpError(400, 'Choose the file.'); const me = user(ctx);
+    const result = kb.importFile(app, me, { base64: str(b, 'file'), name: str(b, 'fileName') || 'file' }, { publish: b.publish === 'on' || b.publish === true || b.publish === '1' }); lastImport.set(me.id, result);
+    return { redirect: '/kb/import?done=1' };
+  }));
+  r.post('/kb/approve-all', (ctx) => attempt(ctx, () => { const n = kb.approveAll(app, user(ctx)); return { reload: true, toast: { title: `${n} published`, body: 'Everyone can find them now.', kind: 'success' } }; }));
   r.post('/kb/save', (ctx) => attempt(ctx, async (b) => {
     const { article, note } = await kb.saveArticle(app, user(ctx), { id: str(b, 'id') || undefined, kind: str(b, 'kind'), title: str(b, 'title'), body: str(b, 'body'), product: str(b, 'product'), tags: str(b, 'tags'), videoUrl: str(b, 'videoUrl'), reviewOn: str(b, 'reviewOn'), ticketId: str(b, 'ticketId'), file: str(b, 'file') ? { base64: str(b, 'file'), name: str(b, 'fileName') || 'file' } : null });
     return { redirect: `/kb/${article.id}`, toast: { title: article.status === 'draft' ? 'Saved as a draft' : 'Saved', body: note || (article.status === 'draft' ? (kb.canApprove(app, user(ctx)) ? 'Read it once, then press Publish.' : 'Read it once, then press Send for approval.') : undefined), kind: note.startsWith('The words') ? 'warn' : 'success' } };

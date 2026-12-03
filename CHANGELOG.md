@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.54.0 — 3 Dec 2026
+
+- **Knowledge base: load many from a file** (Knowledge base, "Load many from a file"). A CSV or Excel sheet with `question` and `answer` columns (or `title` and `body`; optional `product`, `tags`, `source`, `video`), a Markdown file (one article; the first heading is the title, a `source:` line is kept at the foot), or a zip holding any number of these. Titles already in the knowledge base are skipped, so a file can be loaded again safely. The page reports what was loaded, skipped and left out.
+- Loaded entries wait for approval like any other. The COO or CEO can tick "Publish straight away" when loading, or press **Approve all new** on the waiting list.
+
 ## 1.53.0 — 3 Dec 2026
 
 - **Knowledge base** (Home, Knowledge base; also a tab in Support). Anyone types a question in English, Hindi or a mix and gets the matching articles with the exact passage marked.
