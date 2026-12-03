@@ -509,7 +509,8 @@ export function pettySpend(app: App, actor: Employee, input: VendorBill): Claim 
   if (input.doc) addDoc(app, actor, id, 'bill', input.doc, input.docName || 'bill.jpg');
   return getClaim(app, id)!;
 }
-export function pettyRecent(app: App): Entry[] { return ledger(app, { party: 'petty' }).reverse().slice(0, 12); }
+/** The latest lines of the box Accounts keeps. Lines of people who hold their own float are left out; they have their own page. */
+export function pettyRecent(app: App): Entry[] { const h = new Set(pettyHolders(app)); let bal = 0; return ledger(app, { party: 'petty' }).filter((e) => !h.has(e.employee_id)).map((e) => { bal = round2(bal + e.debit - e.credit); return { ...e, balance: bal }; }).reverse().slice(0, 12); }
 
 // ---------- closing a month ----------
 export interface MonthRow { month: string; lines: number; cashOut: number; booked: number; closed_at: string | null; closed_by_name: string | null; posted_at: string | null; canClose: boolean; unpaid: number }

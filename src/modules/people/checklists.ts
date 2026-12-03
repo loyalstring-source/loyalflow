@@ -5,6 +5,7 @@ import { HttpError } from '../../lib/http.ts';
 import { audit } from '../../lib/audit.ts';
 import { isExecutive } from '../../lib/scope.ts';
 import { inr } from '../../lib/time.ts';
+import * as lists from '../../lib/lists.ts';
 import { getEmployee, type Employee } from './model.ts';
 import { assetsOf, canManage as isHr, hrPeople } from '../assets/service.ts';
 import { isAccounts, balanceOf, holderBalance } from '../money/service.ts';
@@ -51,7 +52,9 @@ export function startChecklist(app: App, actor: Employee | null, employeeId: str
   const e = getEmployee(app.db, employeeId); if (!e) throw new HttpError(404, 'That person is not on record.'); if (actor && !isHr(app, actor)) throw new HttpError(403, 'Joining and leaving checklists are started by HR.');
   const open = app.db.get<{ id: string }>("SELECT id FROM people_checklists WHERE employee_id = ? AND kind = ? AND status = 'open'", [employeeId, kind]); if (open) return getChecklist(app, open.id)!;
   const id = app.db.nextId('CL'); const at = new Date().toISOString(); app.db.run('INSERT INTO people_checklists (id, employee_id, kind, created_by, created_at) VALUES (?, ?, ?, ?, ?)', [id, employeeId, kind, actor?.id || null, at]);
-  (kind === 'joining' ? JOINING : LEAVING).forEach((s, i) => app.db.run('INSERT INTO people_checklist_items (checklist_id, position, key, label, owner, hint) VALUES (?, ?, ?, ?, ?, ?)', [id, i + 1, s.key, s.label, s.owner, s.hint || '']));
+  // The steps come from Settings, Lists and options, so HR can add or switch off steps. Who does a step and its hint come from the built-in set; a step HR added is HR's.
+  const built = new Map((kind === 'joining' ? JOINING : LEAVING).map((s) => [s.key, s]));
+  lists.items(kind === 'joining' ? 'people.joining' : 'people.leaving').forEach((s, i) => { const b = built.get(s.value); app.db.run('INSERT INTO people_checklist_items (checklist_id, position, key, label, owner, hint) VALUES (?, ?, ?, ?, ?, ?)', [id, i + 1, s.value, s.label, b?.owner || 'HR', b?.hint || '']); });
   audit(app.db, { entity: 'checklist', entityId: id, action: 'started', after: { employee: employeeId, kind }, actorId: actor?.id || null });
   const link = `/people/checklists/${id}`; const title = kind === 'joining' ? `Joining checklist started: ${e.full_name}` : `Leaving checklist started: ${e.full_name}`;
   const tell = new Set([...hrPeople(app), ...(e.reporting_manager_id ? [e.reporting_manager_id] : []), ...app.db.all<{ id: string }>("SELECT e.id FROM employees e JOIN departments d ON d.id = e.department_id WHERE d.code = 'ACC' AND e.status = 'active'").map((r) => r.id)]);

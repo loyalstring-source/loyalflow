@@ -1,6 +1,6 @@
 import { html, when, type Raw } from '../../lib/html.ts';
 import { page, modal, type View } from '../layout.ts';
-import { icon, pill, empty, statCard, field, input, textarea, select, button, table, bar, avatar } from '../components.ts';
+import { icon, pill, empty, statCard, field, input, textarea, select, button, table, bar, avatar, who } from '../components.ts';
 import type { DayRow, Regularisation, Holiday } from '../../modules/hr/attendance.ts';
 import type { Employee } from '../../modules/people/model.ts';
 import { fmtDate, fmtTime, fmtDuration } from '../../lib/time.ts';
@@ -35,7 +35,7 @@ export function attendancePage(v: View, d: AttendanceData): Raw {
         </tbody></table></div></section>
         <section class="card col-side"><h2>Miss-punch requests</h2><p class="small muted" style="margin:4px 0 10px">Missed a punch? Your team lead validates the request, then HR approves it.</p>
           ${table(['Date', 'Status'], d.regularisations.map((r) => [html`${fmtDate(r.date)}<br><span class="xs muted">${r.reason}${r.validator_note ? ` · Team lead: ${r.validator_note}` : ''}${r.hr_note ? ` · HR: ${r.hr_note}` : ''}</span>`, pill(r.status === 'pending' ? 'With team lead' : r.status === 'validated' ? 'With HR' : r.status === 'approved' ? 'Approved' : r.declined_stage === 'hr' ? 'Declined by HR' : 'Declined', r.status === 'approved' ? 'good' : r.status === 'declined' ? 'crit' : r.status === 'validated' ? 'accent' : 'warn')]), { emptyText: 'No requests.' })}
-          ${when(d.canSeeTeam && d.team.length, () => html`<h3 style="margin-top:16px">Team this month</h3>${table(['Person', 'Present', 'Absent'], d.team.map((t) => [html`<a href="/attendance?employee=${t.employee.id}&month=${d.month}">${t.employee.full_name}</a>`, t.present, t.absent ? html`<b class="c-crit">${t.absent}</b>` : '0']))}`)}</section></div>` });
+          ${when(d.canSeeTeam && d.team.length, () => html`<h3 style="margin-top:16px">Team this month</h3>${table(['Person', 'Present', 'Absent'], d.team.map((t) => [html`<a href="/attendance?employee=${t.employee.id}&month=${d.month}" style="color:inherit">${who(t.employee.full_name, t.employee.id)}</a>`, t.present, t.absent ? html`<b class="c-crit">${t.absent}</b>` : '0']))}`)}</section></div>` });
 }
 
 export function regulariseModal(v: View, windowDays = 7): Raw {

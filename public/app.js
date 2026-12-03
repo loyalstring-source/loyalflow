@@ -138,6 +138,8 @@
       }
       if (el.type === 'radio') { if (el.checked) out[el.name] = el.value; return; }
       if (el.type === 'file') { if (el.files && el.files[0]) { var f = el.files[0]; var max = Number(el.getAttribute('data-shrink')) || 0; waits.push((max && /^image\//.test(f.type) ? shrinkImage(f, max) : fileToBase64(f)).then(function (b) { out[el.name] = b; out[el.name + 'Name'] = f.name; })); } return; }
+      // A name ending in [] is one line of a list (the items on a purchase): every line is kept, in order, empty ones too, so the columns stay in step.
+      if (el.name.slice(-2) === '[]') { var k = el.name.slice(0, -2); (out[k] = out[k] || []).push(el.value); return; }
       if (el.type === 'number') { out[el.name] = el.value === '' ? null : Number(el.value); return; }
       out[el.name] = el.value;
     });

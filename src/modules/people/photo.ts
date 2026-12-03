@@ -4,7 +4,7 @@ import type { App } from '../../app.ts';
 import { HttpError } from '../../lib/http.ts';
 import { audit } from '../../lib/audit.ts';
 import { can } from '../../lib/scope.ts';
-import { setPhotoIndex } from '../../ui/components.ts';
+import { setPhotoIndex, setPeopleIndex } from '../../ui/components.ts';
 import type { Employee } from './model.ts';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
@@ -24,6 +24,7 @@ const TYPES: Record<string, string> = { jpg: 'image/jpeg', png: 'image/png', web
 
 /** Tell the page components which people have a photo. Called when the server starts and after every change. */
 export function refreshPhotoIndex(app: App): void {
+  setPeopleIndex(app.db.all<{ id: string; full_name: string }>("SELECT id, full_name FROM employees ORDER BY status = 'active' DESC, id"));
   setPhotoIndex(app.db.all<{ id: string; full_name: string; photo_at: string }>("SELECT id, full_name, photo_at FROM employees WHERE photo_path IS NOT NULL AND photo_path <> ''"));
 }
 /** A person may change their own photo; an administrator of People may change anyone's. */

@@ -33,7 +33,7 @@ export function startOrder(app: App, actor: Employee, o: Order): void {
   set(app, o.id, "started_at = ?, started_by = ?, stage = CASE WHEN stage = 'placed' THEN 'design' ELSE stage END", [now(), actor.id]); audit(app.db, { entity: 'order', entityId: o.id, action: 'production_started', actorId: actor.id });
   app.notify.send({ employeeId: o.owner_id, title: `Production has taken up order ${o.id}`, body: `${o.customer}. The tag design goes to the customer next.`, link: `/orders/${o.id}`, kind: 'info', email: false });
 }
-const folder = (app: App): string => join(app.cfg.uploadsDir, 'designs'); const TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', pdf: 'application/pdf' };
+const folder = (app: App): string => join(app.cfg.dataDir, 'vault', 'designs'); const TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', pdf: 'application/pdf' };
 /** Step 9: upload the tag design and send the customer a link to approve it or ask for changes. Sending again replaces the earlier design. */
 export async function sendDesign(app: App, actor: Employee, o: Order, file: { base64: string; name: string } | null, baseUrl: string): Promise<void> {
   must(app, actor); const m = making(app, o.id); if (!m.started_at) throw new HttpError(409, 'Start the order first.'); if (m.making_at) throw new HttpError(409, 'Manufacturing has already started.');

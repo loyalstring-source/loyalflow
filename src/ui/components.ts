@@ -71,6 +71,10 @@ export function setPhotoIndex(rows: { id: string; full_name: string; photo_at: s
   for (const r of rows) { PHOTOS.set(r.id, String(new Date(r.photo_at).getTime().toString(36))); PHOTO_NAMES.set(r.full_name, r.id); }
 }
 export const photoIdByName = (name: string): string | undefined => PHOTO_NAMES.get(name);
+// Every employee by name, so a page that only has a name (a joined column, a report cell) still shows the right face.
+const PEOPLE_IDS = new Map<string, string>();
+export function setPeopleIndex(rows: { id: string; full_name: string }[]): void { PEOPLE_IDS.clear(); for (const r of rows) if (!PEOPLE_IDS.has(r.full_name)) PEOPLE_IDS.set(r.full_name, r.id); }
+export const personIdByName = (name: string): string | undefined => PEOPLE_IDS.get(name);
 export const hasPhoto = (id: string): boolean => PHOTOS.has(id);
 
 export function avatar(name: string | null | undefined, id = '', size: 'sm' | 'lg' = 'sm'): Raw {
@@ -78,6 +82,17 @@ export function avatar(name: string | null | undefined, id = '', size: 'sm' | 'l
   // The picture sits over the initials, so if it ever fails to load the initials are what shows.
   if (id && PHOTOS.has(id)) return html`<span class="avatar avatar-${toneFor(id || name)} avatar-photo ${size === 'lg' ? 'avatar-lg' : ''}" title="${name}">${initials(name)}<img src="/people/${id}/photo?v=${PHOTOS.get(id)!}" alt="" loading="lazy" decoding="async" onerror="this.remove()"></span>`;
   return html`<span class="avatar avatar-${toneFor(id || name)} ${size === 'lg' ? 'avatar-lg' : ''}" title="${name}">${initials(name)}</span>`;
+}
+
+/** A person's face in a circle beside their name. Use it wherever a name says who did, holds or owns something. Give the id when the page has it; the name alone works too. */
+export function who(name: string | null | undefined, id = '', sub: unknown = ''): Raw {
+  if (!name) return html`<span class="muted">—</span>`; const pid = id || PEOPLE_IDS.get(name) || '';
+  return html`<span class="who">${avatar(name, pid)}<span class="who-text"><span class="who-name">${name}</span>${sub ? html`<span class="who-sub">${sub as Raw}</span>` : ''}</span></span>`;
+}
+/** Several people in a row of small overlapping faces, with the names after. For "who holds this" style cells. */
+export function whoAll(names: string | null | undefined): Raw {
+  const list = (names || '').split(',').map((n) => n.trim()).filter(Boolean); if (!list.length) return html``; if (list.length === 1) return who(list[0]);
+  return html`<span class="who"><span class="who-stack">${list.slice(0, 4).map((n) => avatar(n, PEOPLE_IDS.get(n) || ''))}</span><span class="who-text"><span class="who-name">${list.length <= 2 ? list.join(', ') : `${list.slice(0, 2).join(', ')} +${list.length - 2}`}</span></span></span>`;
 }
 
 export function priorityPill(p: string): Raw {

@@ -11,7 +11,7 @@ import { requestPasswordReset, logoutEverywhere, setTemporaryPassword } from '..
 import { assetsOf, hrPeople } from '../modules/assets/service.ts';
 import { startChecklist } from '../modules/people/checklists.ts';
 import { randomInt } from 'node:crypto';
-import { savePhoto, removePhoto, photoFile, canChangePhoto } from '../modules/people/photo.ts';
+import { savePhoto, removePhoto, photoFile, canChangePhoto, refreshPhotoIndex } from '../modules/people/photo.ts';
 import { audit } from '../lib/audit.ts';
 import { openWorkOf, handOver, canHandOver, KINDS } from '../modules/people/handover.ts';
 import { can, requireCan, scopeFor } from '../lib/scope.ts';
@@ -100,13 +100,14 @@ export function register(r: Router<Employee>, app: App): void {
       const leftOn = fields.status === 'inactive' ? day('left_on') || existing.left_on || localDateString(new Date()) : day('left_on');
       app.db.run('UPDATE employees SET left_on = ?, leave_reason = ?, date_of_birth = ? WHERE id = ?', [leftOn, str(b, 'leave_reason').slice(0, 60), 'date_of_birth' in b ? day('date_of_birth') : existing.date_of_birth ?? null, existing.id]);
       audit(app.db, { entity: 'employee', entityId: existing.id, action: 'update', actorId: me.id, before: { designation: existing.designation, department_id: existing.department_id, reporting_manager_id: existing.reporting_manager_id, functional_role: existing.functional_role, status: existing.status }, after: fields });
+      refreshPhotoIndex(app);
       return done(ctx, { reload: true, toast: { title: 'Saved', body: fields.full_name, kind: 'success' } });
     }
     app.db.run('INSERT INTO employees (id, full_name, email, password_hash, must_change_password, designation, department_id, sub_team, site_id, functional_role, reporting_manager_id, secondary_manager_id, shift_code, join_date, employment_type, status, lang, is_admin, mobile, pagarguru_code, failed_logins, created_at, updated_at) VALUES (?, ?, ?, NULL, 1, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, 0, ?, ?, 0, ?, ?)',
       [id, fields.full_name, fields.email, fields.designation, fields.department_id, fields.sub_team, fields.site_id, fields.functional_role, fields.reporting_manager_id, fields.shift_code, fields.join_date, 'full_time', fields.status, fields.lang, fields.mobile, '', nowIso, nowIso]);
     if (/^\d{4}-\d{2}-\d{2}$/.test(str(b, 'date_of_birth'))) app.db.run('UPDATE employees SET date_of_birth = ? WHERE id = ?', [str(b, 'date_of_birth'), id]);
     audit(app.db, { entity: 'employee', entityId: id, action: 'create', actorId: me.id, after: fields });
-    startChecklist(app, null, id, 'joining');
+    startChecklist(app, null, id, 'joining'); refreshPhotoIndex(app);
     const sent = requestPasswordReset(app, email, { hours: 24 });
     return done(ctx, { redirect: `/people/${id}`, toast: { title: `${fields.full_name} added as ${id}`, body: sent.emailed ? `A link to set a password has been emailed to ${email}. It works for 24 hours.` : 'Email is not set up, so no link was sent. Press “Sign-in link” on this page and pass the link on yourself.', kind: sent.emailed ? 'success' : 'warn' } });
   };

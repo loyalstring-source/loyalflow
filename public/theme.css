@@ -741,3 +741,10 @@ a.tm-tile:hover{text-decoration:none;color:inherit;border-color:var(--tc);box-sh
 
 .dl-grid{display:grid;grid-template-columns:minmax(120px,190px) 1fr;gap:6px 14px;align-items:baseline}.dl-grid dt,.dl-grid dd{margin:0;padding:0}
 @media (max-width:640px){.dl-grid{grid-template-columns:1fr;gap:2px}.dl-grid dd{margin-bottom:6px}}
+
+/* A face beside a name */
+.who{display:inline-flex;align-items:center;gap:8px;vertical-align:middle;max-width:100%}.who .avatar{width:26px;height:26px;font-size:10px}.who-text{display:inline-flex;flex-direction:column;min-width:0;line-height:1.25}.who-name{overflow:hidden;text-overflow:ellipsis}.who-sub{font-size:11.5px;color:var(--muted)}
+.who-stack{display:inline-flex}.who-stack .avatar{margin-left:-7px;box-shadow:0 0 0 2px var(--surface)}.who-stack .avatar:first-child{margin-left:0}
+a .who .who-name{color:inherit}.who-sm .avatar{width:20px;height:20px;font-size:9px}
+.photo-nudge{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.who-name{font-weight:500;font-size:13.5px}td .who{font-weight:400}

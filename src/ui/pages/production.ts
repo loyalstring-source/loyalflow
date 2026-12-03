@@ -15,7 +15,7 @@ const T = {
 export type Lang = keyof typeof T;
 export function t(lang: Lang, key: keyof typeof T['en']): string { return T[lang][key]; }
 
-export interface ProductionData { now: Date; orders: WorkOrder[]; stages: WoStage[]; filter: { late: boolean; mine: boolean }; stats: { queue: number; wip: number; late: number; dueToday: number; onTime: number | null }; canWrite: boolean; canExport: boolean }
+export interface ProductionData { now: Date; orders: WorkOrder[]; stages: WoStage[]; filter: { late: boolean; mine: boolean; all?: boolean }; stats: { queue: number; wip: number; late: number; dueToday: number; onTime: number | null }; canWrite: boolean; canExport: boolean }
 
 export function woCard(w: WorkOrder, lang: Lang, now: Date): Raw {
   const today = now.toISOString().slice(0, 10);
@@ -37,7 +37,7 @@ export function productionPage(v: View, d: ProductionData): Raw {
     body: html`
       <div class="grid grid-4">${statCard({ href: '/production?late=1', value: d.stats.late, label: t(lang, 'openLate'), tone: d.stats.late ? 'crit' : 'good' })}${statCard({ value: d.stats.dueToday, label: t(lang, 'dueToday'), tone: d.stats.dueToday ? 'warn' : 'neutral' })}${statCard({ value: d.stats.wip, label: t(lang, 'wip'), tone: 'accent' })}${statCard({ value: d.stats.onTime === null ? '—' : `${d.stats.onTime}%`, label: t(lang, 'onTime'), tone: d.stats.onTime === null ? 'neutral' : d.stats.onTime >= 95 ? 'good' : d.stats.onTime >= 85 ? 'warn' : 'crit' })}</div>
       <div class="filters"><a class="chip ${!d.filter.late && !d.filter.mine ? 'on' : ''}" href="/production">${t(lang, 'all')}</a><a class="chip ${d.filter.mine ? 'on' : ''}" href="/production?mine=1">${t(lang, 'mine')}</a><a class="chip ${d.filter.late ? 'on' : ''}" href="/production?late=1">${t(lang, 'late')}</a></div>
-      <div class="board-wrap"><div class="board" style="grid-template-columns:repeat(${d.stages.length},minmax(200px,1fr))">${d.stages.map((st) => { const items = d.orders.filter((w) => w.stage === st); return html`<div class="column ${st === 'in_production' ? 'column-accent' : st === 'dispatched' || st === 'delivered' ? 'column-good' : ''}"><div class="column-head"><span>${WO_LABEL[st][lang]}</span><span class="count">${items.length}</span></div>${items.length ? items.map((w) => woCard(w, lang, d.now)) : empty('—', '·')}</div>`; })}</div></div>`
+      <div class="board-wrap"><div class="board" style="grid-template-columns:repeat(${d.stages.length},minmax(200px,1fr))">${d.stages.map((st) => { const all = d.orders.filter((w) => w.stage === st); const done = st === 'dispatched' || st === 'delivered'; const items = done && !d.filter.all ? all.slice().sort((a, b) => String(b.dispatched_at || b.updated_at || '').localeCompare(String(a.dispatched_at || a.updated_at || ''))).slice(0, 8) : all; return html`<div class="column ${st === 'in_production' ? 'column-accent' : st === 'dispatched' || st === 'delivered' ? 'column-good' : ''}"><div class="column-head"><span>${WO_LABEL[st][lang]}</span><span class="count">${all.length}</span></div>${items.length ? items.map((w) => woCard(w, lang, d.now)) : empty('—', '·')}${when(all.length > items.length, () => html`<a class="small" href="/production?all=1" style="display:block;text-align:center;padding:8px 0">Show the ${all.length - items.length} older</a>`)}</div>`; })}</div></div>`
   });
 }
 

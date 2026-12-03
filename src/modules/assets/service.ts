@@ -103,7 +103,7 @@ export function saveAsset(app: App, actor: Employee, id: string | null, input: A
   app.db.run(`INSERT INTO assets (id, tag, ${COLS}, purchase_id, created_by, created_at, updated_at) VALUES (?, ?, ${COLS.split(', ').map(() => '?').join(', ')}, ?, ?, ?, ?)`, [nid, tag, ...f.v, input.purchaseId || null, actor.id, at, at]);
   log(app, nid, 'added', 'Added to the register', actor.id); audit(app.db, { entity: 'asset', entityId: nid, action: 'create', after: { tag, name: f.v[2] }, actorId: actor.id }); return getAsset(app, nid)!;
 }
-const folder = (app: App): string => join(app.cfg.uploadsDir, 'assets'); const TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', pdf: 'application/pdf' };
+const folder = (app: App): string => join(app.cfg.dataDir, 'vault', 'assets'); const TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', pdf: 'application/pdf' };
 export function attachBill(app: App, actor: Employee, id: string, file: { base64: string; name: string }): void {
   must(app, actor); const a = getAsset(app, id); if (!a) throw new HttpError(404, 'That asset is not in the register.'); const ext = (file.name.split('.').pop() || '').toLowerCase(); if (!TYPES[ext]) throw new HttpError(400, 'Attach the bill as a picture or a PDF.');
   const buf = Buffer.from(file.base64.includes(',') ? file.base64.slice(file.base64.indexOf(',') + 1) : file.base64, 'base64'); if (!buf.length || buf.length > 8 * 1024 * 1024) throw new HttpError(400, 'The file is empty or larger than 8 MB.');

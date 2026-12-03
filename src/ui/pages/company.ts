@@ -22,7 +22,7 @@ export function companyPageView(v: View, d: CompanyData): Raw {
   const seg = (n: number, cls: string) => when(n, () => html`<span style="flex:${n};background:var(--${cls});height:100%"></span>`);
 
   return page(v, {
-    title: 'Company', docTitle: 'Company page',
+    title: 'Weekly KPI review', docTitle: 'Weekly KPI review',
     subtitle: html`Week ${d.week.split('-W')[1]} · ${fiscalYear(d.now)} · reviewed every Monday by the CEO and COO`,
     actions: html`${when(d.canExport, () => html`${button('PowerPoint', { href: '/exports/company.pptx', icon: 'download' })}${button('Excel', { href: '/exports/company.xlsx', icon: 'download' })}`)}${when(d.isExec, button('Targets', { href: '/settings/targets', icon: 'target' }))}`,
     body: html`

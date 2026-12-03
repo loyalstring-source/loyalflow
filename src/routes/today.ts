@@ -71,7 +71,8 @@ export function buildToday(app: App, me: Employee, deptCode: string, now = new D
   const issues = ['DEV', 'QA'].includes(deptCode) ? listDevIssues(app, { assigneeId: me.id }).filter((i) => i.status !== 'released') : [];
   const deals = ['SAL', 'PRE'].includes(deptCode) || me.id === getSetting(app.db, 'company').salesHeadId ? listDeals(app, { ownerIds: [me.id], open: true, limit: 50 }) : [];
   const overdueFollowups = deals.filter((d) => d.next_step_due && d.next_step_due < today).length;
-  const orders = deptCode === 'PRD' ? listWorkOrders(app, { open: true, limit: 200 }).filter((w) => w.assignee_id === me.id || me.functional_role !== 'ic') : [];
+  // Jobs still on the floor only: a job already dispatched is no longer this person's to do.
+  const orders = deptCode === 'PRD' ? listWorkOrders(app, { open: true, limit: 200 }).filter((w) => w.stage !== 'dispatched' && (w.assignee_id === me.id || me.functional_role !== 'ic')) : [];
   const tasks = listTasks(app, { assigneeId: me.id, kind: 'task', status: ['open', 'in_progress'], limit: 20 });
   const approvals = listTasks(app, { assigneeId: me.id, kind: 'approval', status: ['open'], limit: 20 });
   const myRequests = listTasks(app, { requesterId: me.id, kind: 'approval', limit: 5 }).filter((t) => t.created_at >= addDays(now, -30).toISOString());
@@ -100,7 +101,7 @@ export function buildToday(app: App, me: Employee, deptCode: string, now = new D
     const stale = listDeals(app, { ownerIds: ids, open: true, limit: 500 }).filter((d) => (d.days_in_stage || 0) > 14 && d.stage !== 'new');
     if (stale.length) alerts.push({ text: `${stale.length} deal${stale.length === 1 ? '' : 's'} stuck over 14 days in a stage`, href: '/pipeline?stale=1', tone: 'warn' });
     if (scope.level === 'company' || deptCode === 'PRD') {
-      const late = listWorkOrders(app, { open: true, limit: 500 }).filter((w) => w.promised_date && w.promised_date < today);
+      const late = listWorkOrders(app, { open: true, limit: 500 }).filter((w) => w.promised_date && w.promised_date < today && !['dispatched', 'delivered'].includes(w.stage));
       if (late.length) alerts.push({ text: `${late.length} work order${late.length === 1 ? '' : 's'} past the promised date`, href: '/production?late=1', tone: 'warn' });
     }
     const overdueSops = listInstances(app, { assigneeIds: ids, status: 'open', from: localDateString(addDays(now, -7)), to: today, limit: 500 }).filter((i) => i.due_at < now.toISOString());

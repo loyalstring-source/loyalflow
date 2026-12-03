@@ -198,7 +198,7 @@ export function requestOffice(app: App, actor: Employee, input: { vendorId?: str
   if (!vendorId) throw new HttpError(400, 'Choose the shop or vendor, or type its name.'); if (input.onCredit && input.payBy && input.payBy < localDateString(new Date())) throw new HttpError(400, 'The date to pay by cannot be in the past.');
   return requestPurchase(app, actor, null, { vendorId, lines: input.lines, reason: input.reason, neededBy: input.neededBy, category, departmentId: actor.department_id, onCredit: !!input.onCredit, payBy: input.payBy });
 }
-const billDir = (app: App): string => join(app.cfg.uploadsDir, 'purchases'); const BILL_TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', pdf: 'application/pdf' };
+const billDir = (app: App): string => join(app.cfg.dataDir, 'vault', 'purchases'); const BILL_TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', pdf: 'application/pdf' };
 /** The things were bought and are in the office: everything on the request is taken as received, and Accounts is told what is to be paid and by when. */
 export function officeReceived(app: App, actor: Employee, id: string, billNo: string, file: { base64: string; name: string } | null = null): Purchase {
   const p = mine(app, id); need(canRaiseOffice(app, actor) || p.requested_by === actor.id, 'This is recorded by HR.'); if (!p.category) throw new HttpError(409, 'Goods for production are received from the Purchases page.'); if (!['approved', 'ordered', 'part_received'].includes(p.status)) throw new HttpError(409, p.status === 'requested' ? 'This purchase is not approved yet.' : 'This purchase is not waiting to be received.');

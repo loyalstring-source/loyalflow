@@ -17,7 +17,8 @@ export const DEPT_KPIS: Record<string, string[]> = {
 /** The per-person KPIs shown on an employee's own Today page and profile. */
 export function personKpis(deptCode: string): string[] {
   const base = DEPT_KPIS[deptCode] || DEPT_KPIS.LEAD;
-  const keys = base.filter((k) => KPI_BY_KEY[k]?.perPerson);
+  // Bookings is left out for a person: its target is the company's, and a salesperson's own target is collections, shown above these tiles.
+  const keys = base.filter((k) => KPI_BY_KEY[k]?.perPerson && k !== 'bookings_mtd');
   return keys.slice(0, 4);
 }
 

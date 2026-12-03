@@ -57,9 +57,15 @@ export function todayPage(v: View, d: TodayData): Raw {
 
   const actions: Raw[] = [];
   if (dept === 'DEV' || dept === 'QA') actions.push(quickAction('New issue', 'code', { modal: '/dev/new' }));
-  if (dept === 'SUP' || v.isManager) actions.push(quickAction('New ticket', 'ticket', { modal: '/desk/new' }));
-  if (dept === 'SAL' || dept === 'PRE' || v.isManager) { if (dept === 'SAL' || dept === 'PRE') actions.push(quickAction('Quick visit', 'pin', { href: '/presales/visit' })); if (dept === 'SAL' || dept === 'PRE' || dept === 'SUP') actions.push(quickAction('Near me', 'pin', { href: '/near' })); actions.push(quickAction(dept === 'SAL' || dept === 'PRE' ? 'Visit on a deal' : 'Log a visit', 'pin', { modal: '/pipeline/activity?kind=visit' })); actions.push(quickAction('New lead', 'funnel', { modal: '/pipeline/new' })); }
+  // Each team gets the actions it uses; a production or accounts lead has no use for "New lead".
+  const front = ['SAL', 'PRE', 'SUP', 'LEAD', 'DM'].includes(dept);
+  if (dept === 'SUP' || (v.isManager && front)) actions.push(quickAction('New ticket', 'ticket', { modal: '/desk/new' }));
+  if (dept === 'SAL' || dept === 'PRE' || (v.isManager && front)) { if (dept === 'SAL' || dept === 'PRE') actions.push(quickAction('Quick visit', 'pin', { href: '/presales/visit' })); if (dept === 'SAL' || dept === 'PRE' || dept === 'SUP') actions.push(quickAction('Near me', 'pin', { href: '/near' })); actions.push(quickAction(dept === 'SAL' || dept === 'PRE' ? 'Visit on a deal' : 'Log a visit', 'pin', { modal: '/pipeline/activity?kind=visit' })); actions.push(quickAction('New lead', 'funnel', { modal: '/pipeline/new' })); }
   if (dept === 'PRD') actions.push(quickAction(v.lang === 'hi' ? 'उत्पादन बोर्ड' : 'Production board', 'factory', { href: '/production' }));
+  if (dept === 'PRD') { actions.push(quickAction('Orders', 'checklist', { href: '/orders' })); actions.push(quickAction('Needed for orders', 'grid', { href: '/stock/needs' })); }
+  if (dept === 'ACC') { actions.push(quickAction('Payments to claim', 'rupee', { href: '/orders/payments' })); actions.push(quickAction('Accounts desk', 'file', { href: '/money/accounts' })); actions.push(quickAction('Purchases', 'rupee', { href: '/purchases' })); }
+  if (dept === 'HR') { actions.push(quickAction('People', 'people', { href: '/people' })); actions.push(quickAction('Company assets', 'laptop', { href: '/assets/all' })); actions.push(quickAction('Joining and leaving', 'checklist', { href: '/people/checklists' })); }
+  if (dept === 'SAL' || dept === 'PRE') actions.push(quickAction('Claim a payment', 'rupee', { href: '/orders/payments' }));
   actions.push(quickAction('Request leave', 'calendar', { modal: '/approvals/leave/new' }));
   actions.push(quickAction('Claim expense', 'rupee', { modal: '/money/new?kind=reimbursement' }));
 

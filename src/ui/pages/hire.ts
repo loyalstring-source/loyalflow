@@ -33,8 +33,8 @@ export function hirePage(v: View, d: HireData): Raw {
   return page(v, {
     title: 'Hiring',
     subtitle: `${d.stats.openRoles} open ${d.stats.openRoles === 1 ? 'role' : 'roles'} · ${d.stats.positions} ${d.stats.positions === 1 ? 'position' : 'positions'} · ${d.stats.activeCandidates} people in play`,
-    actions: html`${when(d.canRecruit, () => html`${button('Settings', { href: '/hire/settings', kind: 'ghost' })}`)}${d.extras?.actions || ''}${when(d.canRecruit, () => html`${button('Questions', { href: '/hire/questions' })}${button('English test', { href: '/hire/english' })}${button('Assessments', { href: '/hire/assessments' })}${button('Add candidate', { modal: '/hire/candidates/new', icon: 'plus' })}${button('New vacancy', { modal: '/hire/req/new', kind: 'primary', icon: 'plus' })}`)}`,
-    body: html`
+    actions: html`${d.extras?.actions || ''}${when(d.canRecruit, () => html`${button('Add candidate', { modal: '/hire/candidates/new', icon: 'plus' })}${button('New vacancy', { modal: '/hire/req/new', kind: 'primary', icon: 'plus' })}`)}`,
+    body: html`${when(d.canRecruit, () => html`<p class="small muted" style="margin:0 0 12px">Set-up: <a href="/hire/settings">Hiring settings</a> · <a href="/hire/templates">Message templates</a> · <a href="/hire/questions">Interview questions</a> · <a href="/hire/english">English test</a> · <a href="/hire/assessments">Assessments sent</a> · <a href="/hire/duplicates">Duplicate candidates</a></p>`)}
       ${d.extras?.top || ''}
       ${when(d.scorecardsDue.length, () => notice('warn', html`You owe ${d.scorecardsDue.length} scorecard${d.scorecardsDue.length > 1 ? 's' : ''}: ${d.scorecardsDue.map((i) => html`<a href="/hire/interview/${i.id}">${i.candidate_name}</a> `)}`))}
       <div class="grid grid-4">

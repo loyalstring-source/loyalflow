@@ -81,6 +81,12 @@ export function allWaiting(app: App, now = new Date()): (Waiting & { owners: str
   for (const r of app.db.all<{ id: string; n: number }>("SELECT h.employee_id AS id, COUNT(*) AS n FROM asset_holders h JOIN assets a ON a.id = h.asset_id JOIN employees e ON e.id = h.employee_id WHERE h.returned_at IS NULL AND h.ack_at IS NULL AND a.status = 'active' AND a.confirmed = 1 AND e.status = 'active' AND h.given_at < ? GROUP BY h.employee_id", [new Date(now.getTime() - 86_400_000).toISOString()]))
     add(name(r.id), [r.id], `ack:${r.id}`, r.n, `${plural(r.n, 'asset')} given to you and not confirmed: press "I have received this"`, '/assets', 'accent');
 
+  // ----- approvals and tasks, so this one page is the whole list of what a person has to do -----
+  for (const r of app.db.all<{ id: string; n: number; amount: number; oldest: string }>("SELECT assignee_id AS id, COUNT(*) AS n, COALESCE(SUM(amount), 0) AS amount, MIN(created_at) AS oldest FROM tasks WHERE kind = 'approval' AND status = 'open' AND assignee_id IS NOT NULL AND type NOT IN ('purchase') GROUP BY assignee_id"))
+    add(name(r.id), [r.id], `approvals:${r.id}`, r.n, `${plural(r.n, 'request')} waiting for your decision${days(r.oldest, now) >= 2 ? `, the oldest for ${days(r.oldest, now)} days` : ''}`, '/approvals', days(r.oldest, now) >= 2 ? 'crit' : 'warn');
+  for (const r of app.db.all<{ id: string; n: number; oldest: string }>("SELECT assignee_id AS id, COUNT(*) AS n, MIN(due_at) AS oldest FROM tasks WHERE kind = 'task' AND status = 'open' AND assignee_id IS NOT NULL AND due_at IS NOT NULL AND due_at < ? GROUP BY assignee_id", [new Date(now.getTime() - 86_400_000).toISOString()]))
+    add(name(r.id), [r.id], `tasks:${r.id}`, r.n, `${plural(r.n, 'task')} past the due date`, '/tasks', 'warn');
+
   // ----- joining and leaving checklists -----
   for (const c of openChecklists(app)) { const old = days(c.created_at, now) >= (c.kind === 'leaving' ? 1 : 3); if (old && c.left > 0) add('HR', hr, `check:${c.id}`, c.left, `${c.kind === 'leaving' ? 'Leaving' : 'Joining'} checklist for ${c.name}: ${plural(c.left, 'step')} left`, `/people/checklists/${c.id}`, c.kind === 'leaving' ? 'crit' : 'warn'); }
   return out;
@@ -89,8 +95,9 @@ export function allWaiting(app: App, now = new Date()): (Waiting & { owners: str
 export function waitingFor(app: App, u: Employee, now = new Date()): Waiting[] { return allWaiting(app, now).filter((w) => w.owners.includes(u.id)).map(({ owners: _o, team: _t, ...w }) => w); }
 /** For the people who run the company: everything that is stuck, grouped by the team it is stuck with. */
 export function stuckByTeam(app: App, now = new Date()): { team: string; items: Waiting[] }[] {
-  const m = new Map<string, Waiting[]>(); for (const { owners: _o, team, ...w } of allWaiting(app, now)) { if (!m.has(team)) m.set(team, []); m.get(team)!.push(w); }
-  const order = ['COO', 'COO or CEO', 'Sales', 'Accounts', 'Production', 'HR']; return [...m.entries()].map(([team, items]) => ({ team, items })).sort((a, b) => (order.indexOf(a.team) < 0 ? 99 : order.indexOf(a.team)) - (order.indexOf(b.team) < 0 ? 99 : order.indexOf(b.team)) || a.team.localeCompare(b.team));
+  const order = ['COO', 'COO or CEO', 'Sales', 'Accounts', 'Production', 'HR', 'With one person'];
+  // Things waiting on one named person are gathered under one heading, each line starting with the name, so the page stays short.
+  const m = new Map<string, Waiting[]>(); for (const { owners: _o, team, ...w } of allWaiting(app, now)) { const t = order.includes(team) ? team : 'With one person'; if (!m.has(t)) m.set(t, []); m.get(t)!.push(t === team ? w : { ...w, text: `${team}: ${w.text.replace(/waiting for your decision/, 'waiting for a decision').replace(/given to you and not confirmed.*$/, 'given and not confirmed by them')}` }); } return [...m.entries()].map(([team, items]) => ({ team, items })).sort((a, b) => (order.indexOf(a.team) < 0 ? 99 : order.indexOf(a.team)) - (order.indexOf(b.team) < 0 ? 99 : order.indexOf(b.team)) || a.team.localeCompare(b.team));
 }
 export const seesAllWaiting = (app: App, u: Employee): boolean => isExecutive(u);
 

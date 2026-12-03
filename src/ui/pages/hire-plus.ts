@@ -426,7 +426,7 @@ export function mergePage(v: View, d: { a: Cand; b: Cand; appsA: Application[]; 
 /** Buttons and alerts added to the hiring home page. */
 export function hireHomeExtras(d: { canRecruit: boolean; overdue: number; duplicates: number; viaLink: number }): { actions: Raw; top: Raw } {
   return {
-    actions: html`${button('Calendar', { href: '/hire/calendar', icon: 'calendar' })}${when(d.canRecruit, () => html`${button('Upload CVs', { modal: '/hire/upload' })}${button('Overdue', { href: '/hire/overdue' })}${button('Templates', { href: '/hire/templates' })}${button('Duplicates', { href: '/hire/duplicates' })}`)}`,
+    actions: html`${button('Calendar', { href: '/hire/calendar', icon: 'calendar' })}${when(d.canRecruit, () => html`${button('Upload CVs', { modal: '/hire/upload' })}${button('Overdue', { href: '/hire/overdue' })}`)}`,
     top: html`${when(d.canRecruit && d.overdue, () => notice('warn', html`<b>${plural(d.overdue, 'candidate')}</b> ${d.overdue === 1 ? 'has' : 'have'} waited longer than the time limit. <a href="/hire/overdue">See who</a>`))}
       ${when(d.canRecruit && d.duplicates, () => notice('accent', html`<b>${plural(d.duplicates, 'pair')}</b> of candidate records look like the same person. <a href="/hire/duplicates">Compare and merge</a>`))}`
   };

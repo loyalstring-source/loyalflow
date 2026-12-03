@@ -17,7 +17,7 @@ function productionPeople(app: App): Employee[] {
 
 export function buildProduction(app: App, me: Employee, q: URLSearchParams, now = new Date()): ProductionData {
   const today = localDateString(now);
-  const filter = { late: q.get('late') === '1', mine: q.get('mine') === '1' };
+  const filter = { late: q.get('late') === '1', mine: q.get('mine') === '1', all: q.get('all') === '1' };
   const open = listWorkOrders(app, { limit: 1000 }).filter((w) => w.stage !== 'delivered' || (w.delivered_at || '') >= addDays(now, -7).toISOString());
   let orders = open;
   if (filter.mine) orders = orders.filter((w) => w.assignee_id === me.id);

@@ -105,3 +105,24 @@ test('the panel member sees their hire but not the candidate list', async ({ pag
   const res = await page.goto('/hire/candidates');
   expect(res?.status()).toBe(403);
 });
+
+test('HR raises an office purchase with two lines from the form; every line arrives', async ({ page }) => {
+  await login(page, HR);
+  await page.goto('/office/new');
+  await page.selectOption('select[name=category]', 'Stationery');
+  await page.fill('input[name=vendorName]', 'Form Test Stationers');
+  await page.locator('input[name="name[]"]').nth(0).fill('Markers'); await page.locator('input[name="qty[]"]').nth(0).fill('10'); await page.locator('input[name="rate[]"]').nth(0).fill('45');
+  await page.locator('input[name="name[]"]').nth(1).fill('Paper'); await page.locator('input[name="qty[]"]').nth(1).fill('4'); await page.locator('input[name="rate[]"]').nth(1).fill('250');
+  await page.click('button:has-text("Send for approval")');
+  await expect(page).toHaveURL(/\/office\/PR-/);
+  await expect(page.locator('main')).toContainText('Markers'); await expect(page.locator('main')).toContainText('Paper'); await expect(page.locator('main')).toContainText('₹1,450');
+});
+
+test('a person adds their own photo from My account and it shows beside their name', async ({ page }) => {
+  await login(page, HR);
+  await page.goto('/me');
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+  await page.setInputFiles('input[data-photo-upload]', { name: 'me.png', mimeType: 'image/png', buffer: png });
+  await expect(page.locator('.photo-big img')).toHaveCount(1);
+  await expect(page.locator('.shellbar-user img')).toHaveCount(1);
+});

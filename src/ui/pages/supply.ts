@@ -1,7 +1,7 @@
 // Stock, BOM, what is needed across orders, vendors and purchases.
 import { html, when, type Raw } from '../../lib/html.ts';
 import { page, modal, type View } from '../layout.ts';
-import { button, pill, field, input, select, empty, notice } from '../components.ts';
+import { button, pill, field, input, select, empty, notice, who } from '../components.ts';
 import { fmtDate, fmtDateTime, inr } from '../../lib/time.ts';
 import { PURCHASE_WORD, type StockItem, type Need, type BomLine, type Vendor, type Purchase, type PurchaseLine, type PurchaseStatus } from '../../modules/orders/supply.ts';
 
@@ -82,7 +82,7 @@ export function purchasesPage(v: View, d: { rows: Purchase[]; all: boolean; canB
       <div class="kpis kpis-colour"><div class="kpi kpi-c4"><span class="kpi-label">Asked by Production</span><b class="kpi-value num">${cnt(['draft'])}</b></div><div class="kpi kpi-c2"><span class="kpi-label">Waiting for approval</span><b class="kpi-value num">${cnt(['requested'])}</b><span class="kpi-sub">${inr(sum(['requested']))}</span></div><div class="kpi kpi-c1"><span class="kpi-label">Ordered, goods to come</span><b class="kpi-value num">${cnt(['approved', 'ordered', 'part_received'])}</b><span class="kpi-sub">${inr(sum(['approved', 'ordered', 'part_received']))}</span></div><div class="kpi kpi-c5"><span class="kpi-label">Received, to be paid</span><b class="kpi-value num">${cnt(['received'])}</b><span class="kpi-sub">${inr(sum(['received']))}</span></div></div>
       <div class="row ob-bar"><span class="seg"><a class="${d.all ? '' : 'on'}" href="/purchases">Open</a><a class="${d.all ? 'on' : ''}" href="/purchases?all=1">All</a></span></div>
       <section class="card">${d.rows.length ? html`<div class="table-wrap"><table><thead><tr><th>Purchase</th><th>Vendor</th><th>Status</th><th>For</th><th class="num">Amount</th><th>Raised</th></tr></thead><tbody>
-        ${d.rows.map((p) => html`<tr><td><a href="/purchases/${p.id}"><b>${p.po_number || p.id}</b></a></td><td>${p.vendor || html`<span class="muted">Not chosen yet</span>`}</td><td>${pill(PURCHASE_WORD[p.status], TONE[p.status])}</td><td class="small">${p.reason || '—'}${p.order_id ? html` · <a href="/orders/${p.order_id}">${p.order_id}</a>` : ''}</td><td class="num">${p.total ? inr(p.total) : '—'}</td><td>${p.requester || p.asker || ''}<br><span class="xs muted">${fmtDate(p.requested_at || p.created_at)}</span></td></tr>`)}</tbody></table></div>`
+        ${d.rows.map((p) => html`<tr><td><a href="/purchases/${p.id}"><b>${p.po_number || p.id}</b></a></td><td>${p.vendor || html`<span class="muted">Not chosen yet</span>`}</td><td>${pill(PURCHASE_WORD[p.status], TONE[p.status])}</td><td class="small">${p.reason || '—'}${p.order_id ? html` · <a href="/orders/${p.order_id}">${p.order_id}</a>` : ''}</td><td class="num">${p.total ? inr(p.total) : '—'}</td><td>${who(p.requester || p.asker, '')}<br><span class="xs muted">${fmtDate(p.requested_at || p.created_at)}</span></td></tr>`)}</tbody></table></div>`
         : empty('Nothing is being bought right now.', '🛒')}</section>` });
 }
 export function purchaseFormPage(v: View, d: { p: Purchase | null; lines: PurchaseLine[]; vendors: Vendor[]; items: StockItem[]; orderId: string }): Raw {

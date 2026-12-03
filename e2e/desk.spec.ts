@@ -39,7 +39,7 @@ test('support lead: sign in, raise a P1, reply, resolve with confetti, see it on
   await expect(page.locator('.column', { hasText: 'Resolved' }).locator('.kcard', { hasText: 'E2E: scanner offline' })).toBeVisible();
 
   await page.goto('/company');
-  await expect(page.locator('h1')).toHaveText('Company');
+  await expect(page.locator('h1')).toHaveText('Weekly KPI review');
   await expect(page.locator('.tile')).toHaveCount(16);
   await page.locator('.tile[data-kpi="sla_breaches_today"]').click();
   await expect(page.locator('h1')).toHaveText('SLA breaches today');

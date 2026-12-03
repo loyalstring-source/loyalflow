@@ -101,7 +101,7 @@ export function overrideDecided(app: App, actor: Employee, orderId: string, deci
 export const payCleared = (s: Shipping): boolean => !!s.pay_verified_at || !!s.override_at;
 
 // ---------- step 12: dispatch with insurance ----------
-const folder = (app: App): string => join(app.cfg.uploadsDir, 'dispatch'); const TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', pdf: 'application/pdf' };
+const folder = (app: App): string => join(app.cfg.dataDir, 'vault', 'dispatch'); const TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', pdf: 'application/pdf' };
 type Upload = { base64: string; name: string } | null;
 function keep(app: App, o: Order, tag: string, file: Upload): string {
   if (!file?.base64) return ''; const ext = (file.name.split('.').pop() || '').toLowerCase(); if (!TYPES[ext]) throw new HttpError(400, 'Attach a picture (JPG, PNG, WebP) or a PDF.');

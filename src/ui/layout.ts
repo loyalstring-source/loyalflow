@@ -6,7 +6,7 @@ import { html, raw, when, jsonScript, type Raw, type HtmlValue } from '../lib/ht
 import type { App } from '../app.ts';
 import type { Employee } from '../modules/people/model.ts';
 import { can, hrRestricted, isExecutive, type Action } from '../lib/scope.ts';
-import { icon, avatar, brand } from './components.ts';
+import { hasPhoto, icon, avatar, brand } from './components.ts';
 import { fmtDateFull, fmtDate, localDateString } from '../lib/time.ts';
 import { buildWall } from '../modules/wins/service.ts';
 import { winsStrip } from './wins-strip.ts';
@@ -58,6 +58,7 @@ export function navFor(v: View): NavItem[] {
 
 export function activeKey(path: string): string {
   if (path === '/' || path.startsWith('/today') || path.startsWith('/my-day')) return 'today';
+  if (path.startsWith('/waiting')) return 'waiting';
   const seg = path.split('/')[1] || '';
   const map: Record<string, string> = { attendance: 'attendance', appraisals: 'appraisals', hire: 'hire', payroll: 'payroll', procurement: 'procurement', budgets: 'budgets', imports: 'settings', hours: 'analytics', company: 'company', kpi: 'company', analytics: 'analytics', desk: 'desk', tickets: 'desk', customers: 'pipeline', vendors: 'purchases', assets: 'assets', office: 'assets', dev: 'dev', pipeline: 'pipeline', deals: 'pipeline', estimates: 'pipeline', products: 'pipeline', production: 'production', 'work-orders': 'production', sops: 'sops', 'sop-runs': 'sops', approvals: 'approvals', tasks: 'tasks', people: 'people', settings: 'settings', lists: 'settings', roles: 'settings', reports: 'company', me: 'people', notifications: 'today' };
   return map[seg] || seg;
@@ -88,7 +89,7 @@ const HEAD = (title: string) => html`<meta charset="utf-8"><meta name="viewport"
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600&family=Inter:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="/static/theme.css?v=${ASSET_V}">`;
 
-export const ASSET_V = '53';
+export const ASSET_V = '55';
 
 /** The modules of the app, each with its own tabs. A person sees a module when their role lets them into at least one of its tabs. */
 interface ModuleDef { key: string; name: string; icon: string; tone: string; tabs: string[] }
@@ -130,8 +131,11 @@ export function modulesFor(v: View): ModuleNav[] {
   { const tracked = isTracked(v.app, v.user); const team = watchable(v.app, v.user).some((p) => p.id !== v.user.id); if (team) byKey.set('track', { key: 'track', label: 'Field team', href: '/track', icon: 'pin' }); else if (tracked) byKey.set('track', { key: 'track', label: 'My trail', href: `/track/${v.user.id}`, icon: 'pin' }); }
   byKey.set('money', { key: 'money', label: 'Expenses', href: '/money', icon: 'rupee' });
   byKey.set('notifications', { key: 'notifications', label: 'Notifications', href: '/notifications', icon: 'bell', badge: v.unread });
-  const rename: Record<string, string> = { today: companyLevel ? 'My day' : 'Today', pipeline: 'Deals', desk: 'Tickets', dev: 'Board', production: 'Work orders', people: 'Directory', company: 'Dashboard', settings: 'General' };
-  return MODULES.map((m) => ({ key: m.key, name: m.name, icon: m.icon, tone: m.tone, tabs: m.tabs.map((k) => byKey.get(k)).filter((x): x is NavItem => !!x).map((t) => ({ ...t, label: rename[t.key] || t.label })) })).filter((m) => m.tabs.length);
+  const rename: Record<string, string> = { today: companyLevel ? 'My day' : 'Today', pipeline: 'Deals', desk: 'Tickets', dev: 'Board', production: 'Work orders', people: 'Directory', company: 'Weekly KPI review', settings: 'General' };
+  // A module is listed only when the person has its own main page. Orders and Reports are shared pages: on their own they do not make a module
+  // (a salesperson would otherwise see "Support" and "Production" holding nothing but a second and third copy of Orders).
+  const shared = (k: string): boolean => k === 'orders' || k.startsWith('reports:');
+  return MODULES.map((m) => ({ key: m.key, name: m.name, icon: m.icon, tone: m.tone, tabs: m.tabs.map((k) => byKey.get(k)).filter((x): x is NavItem => !!x).map((t) => ({ ...t, label: rename[t.key] || t.label })) })).filter((m) => m.tabs.length && (m.key === 'home' || m.tabs.some((t) => !shared(t.key))));
 }
 /** The order of the menu cards and the pinned pages, as the person left them. */
 export function menuPrefs(v: View): { order: string[]; pins: string[] } {
@@ -173,7 +177,9 @@ export function page(v: View, o: PageOpts): Raw {
   const active = activeKey(v.path); const tab = o.navTab || tabKey(v.path);
   const modules = modulesFor(v);
   const current = modules.find((m) => m.tabs.some((t) => t.key === tab)) || modules.find((m) => m.tabs.some((t) => t.key === active)) || null;
-  const mobile = nav.filter((n) => n.mobile).slice(0, 5);
+  // On a phone the bottom bar holds the five things a person opens all day: today, their team's main page, tasks, what is waiting on them, approvals.
+  const pick = (k: string): NavItem | undefined => nav.find((n) => n.key === k); const primaryNav = nav.find((n) => n.mobile && !['today', 'sops', 'approvals', 'people'].includes(n.key));
+  const mobile = [pick('today'), primaryNav, pick('tasks'), { key: 'waiting', label: 'Waiting', href: '/waiting', icon: 'clock' } as NavItem, pick('approvals')].filter((n): n is NavItem => !!n).slice(0, 5);
   // Each person's own order for the menu cards, and the pages they pinned.
   const pref = menuPrefs(v); const pins = pref.pins;
   const ordered = [...modules].sort((a, b) => { const i = pref.order.indexOf(a.key), j = pref.order.indexOf(b.key); return (i < 0 ? 999 : i) - (j < 0 ? 999 : j); });
@@ -226,6 +232,7 @@ ${when(!o.bare, () => html`      <section class="card page-head">
         <div class="page-head-id">${when(current, () => html`<span class="sq sq-${current!.tone}">${icon(current!.icon, 20)}</span>`)}<div class="title"><h1>${o.title}</h1>${when(o.subtitle, () => html`<div class="sub">${o.subtitle}</div>`)}</div></div>
         ${when(o.actions, () => html`<div class="row page-head-actions">${o.actions}</div>`)}
       </section>`)}
+      ${when(!hasPhoto(v.user.id) && (v.path === '/' || v.path === '/my-day'), () => html`<section class="card photo-nudge">${avatar(v.user.full_name, v.user.id)}<span class="small" style="flex:1;min-width:200px"><b>Add your photo.</b> It shows beside your name everywhere, so colleagues can see who did what.</span><label class="btn btn-sm btn-primary" style="cursor:pointer">Add my photo<input type="file" accept="image/jpeg,image/png,image/webp" data-photo-upload="/people/${v.user.id}/photo" hidden></label></section>`)}
       ${when(tracked && !acked && (v.path === '/' || v.path === '/my-day' || v.path === '/near' || v.path.startsWith('/presales')), () => html`<section class="card track-note"><h2>Your position during working hours</h2><p class="small" style="margin:6px 0 10px">LoyalFlow records where you are when you check in, each time you save a visit, when you check out, and every few minutes while LoyalFlow is open on your phone between check-in and check-out. Nothing is recorded after you check out. Your manager can see it, and you can see exactly the same under <b>My trail</b>.</p><button class="btn btn-primary btn-sm" data-post="/track/ack">I have read this</button></section>`)}${when(v.path === '/' || v.path === '/my-day', () => winsStrip(buildWall(v.app, v.user)))}${o.body}
     </main>
     ${side}

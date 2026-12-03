@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.51.0 — 3 Dec 2026
+
+A full quality pass over every module, with fixes, and profile photos beside names.
+
+**Profile photos**
+- Each person adds or changes their own photo from My account (top right, their name). Until they do, the home page asks once at the top.
+- The photo shows in a circle beside the person's name in more places: orders, the asset register, assets by person, handovers, office purchases, petty cash, purchases, the ledger, attendance, and joining and leaving checklists. A page that only knows a name still finds the right face.
+
+**Faults found and fixed**
+- Forms with several lines lost every line but the last when sent from the browser. This broke raising an office purchase, raising a purchase with more than one item, and "Ask Accounts to buy what is short". Fixed, with a browser test.
+- The Accounts cash box listed the cash and payments of the people who hold their own petty cash, so its running balance was wrong. It now shows only its own lines.
+- A salesperson's home page showed the company's ₹60 lakh bookings target as if it were their own. Removed; their own collections target stays.
+- "Work orders past the promised date" counted jobs already dispatched, and a production person's home page listed dispatched jobs as late. Both now count only jobs still on the floor.
+- The Production board's Dispatched and Delivered columns grew without end. They show the latest eight, with a link to the older ones.
+- Staff could not see the customer's design approval link to send it again. It is now on the order.
+- Bills and photos attached to assets, purchases, dispatches and designs were kept in a folder any signed-in person could read by guessing the file name. They are now in the private store and reach only the people allowed to see that record.
+
+**Less duplication and confusion**
+- The menu no longer shows a team's module to people outside it just because it holds Orders or Reports (a salesperson saw "Support" and "Production" with only Orders inside).
+- "Waiting on me" now also lists requests waiting for the person's decision and tasks past their due date, so it is the one list of what a person has to do. For the COO and CEO, things waiting on one named person are gathered under one heading.
+- Accounts desk: "Petty cash" is now "Accounts cash box", with a link to the petty cash held by HR and others, and the other way round. "Vendor bill" is now "Enter a bill", with a line saying when to use Purchases, Office purchases or Renewals instead.
+- "Company → Dashboard" is renamed "Weekly KPI review", so it is not mistaken for Company overview.
+- Home page shortcuts follow the team: Production, Accounts and HR get their own; "New lead" and "New ticket" no longer show for them.
+- Phone: the bottom bar is Today, the team's main page, Tasks, Waiting and Approvals.
+- Hiring: the row of eleven buttons is cut to the daily ones; set-up pages are a line of links below.
+- Joining and leaving checklist steps can be changed under Settings → Lists and options → Organisation. The four leaving steps checked against the records cannot be switched off.
+- My account: the developer's API token box shows only to administrators.
+
 ## 1.50.0 — 2 Dec 2026
 
 Less chasing: a morning list of what is waiting on each person, joining and leaving checklists, a tracking page for the customer, and the old purchase screens closed.

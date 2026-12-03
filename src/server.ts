@@ -252,6 +252,7 @@ export function prepareData(app: App, log: (line: string) => void): void {
   if (app.cfg.demo && !(app.db.get<{ n: number }>('SELECT count(*) AS n FROM customers')?.n || 0)) { seedDemo(app); log('Seeded demo data (LOYALFLOW_DEMO=1).'); }
   // Sample data for the newer screens; each part loads only if that part is still empty, so an older demo database is topped up too.
   if (app.cfg.demo) seedDemoExtras(app);
+  refreshPhotoIndex(app);   // again, now that any first-run people exist
   const created = generateInstances(app);
   if (created) log(`Created ${created} SOP checklists for today.`);
   snapshotNow(app);
