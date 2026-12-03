@@ -748,3 +748,6 @@ a.tm-tile:hover{text-decoration:none;color:inherit;border-color:var(--tc);box-sh
 a .who .who-name{color:inherit}.who-sm .avatar{width:20px;height:20px;font-size:9px}
 .photo-nudge{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .who-name{font-weight:500;font-size:13.5px}td .who{font-weight:400}
+
+@media (min-width:1000px){.side-head{display:block;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);padding:6px 12px 2px}.side-min .side-head{display:none}}
+@media (max-width:999px){.side-head{display:none}}

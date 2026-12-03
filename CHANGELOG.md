@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.51.1 — 3 Dec 2026
+
+- The left menu is grouped under short headings: My work; Money, orders and assets; Field.
+- Claiming a payment: when none of the salesperson's customers has an unpaid estimate, the page now says what to do and links to Estimates.
+
 ## 1.51.0 — 3 Dec 2026
 
 A full quality pass over every module, with fixes, and profile photos beside names.

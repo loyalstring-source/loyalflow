@@ -89,7 +89,7 @@ const HEAD = (title: string) => html`<meta charset="utf-8"><meta name="viewport"
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600&family=Inter:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="/static/theme.css?v=${ASSET_V}">`;
 
-export const ASSET_V = '55';
+export const ASSET_V = '56';
 
 /** The modules of the app, each with its own tabs. A person sees a module when their role lets them into at least one of its tabs. */
 interface ModuleDef { key: string; name: string; icon: string; tone: string; tabs: string[] }
@@ -187,7 +187,10 @@ export function page(v: View, o: PageOpts): Raw {
   const tracked = isTracked(v.app, v.user); const acked = tracked && hasAcked(v.app, v.user.id);
   // The left menu (computers only): the Home pages, always in view. The row of tabs above stays for the team areas.
   const homeMod = modules.find((m) => m.key === 'home'); const FIELD = new Set(['near', 'track', 'trips']);
-  const sideMain = (homeMod?.tabs || []).filter((t) => !FIELD.has(t.key)); const sideField = (homeMod?.tabs || []).filter((t) => FIELD.has(t.key));
+  // Grouped under short headings, so a long menu reads as four small ones.
+  const GROUPS: [string, string[]][] = [['', ['home', 'overview', 'today', 'wins']], ['My work', ['waiting', 'tasks', 'dsr', 'approvals', 'notifications']], ['Money, orders and assets', ['money', 'orders', 'stock', 'purchases', 'assets']], ['Field', [...FIELD]]];
+  const homeTabs = homeMod?.tabs || []; const placed = new Set(GROUPS.flatMap((g) => g[1]));
+  const sideGroups = [...GROUPS.map(([name, keys]) => ({ name, items: keys.map((k) => homeTabs.find((t) => t.key === k)).filter((t): t is NavItem => !!t) })), { name: 'More', items: homeTabs.filter((t) => !placed.has(t.key)) }].filter((g) => g.items.length);
   const sideLink = (t: NavItem): Raw => html`<a class="side-link ${t.key === tab ? 'on' : ''}" href="${t.href}" title="${t.label}"${when(t.key === tab, () => html` aria-current="page"`)}><span class="side-ico">${icon(t.icon, 18)}</span><span class="side-label">${t.label}</span>${when(t.badge, () => html`<span class="side-badge">${t.badge}</span>`)}</a>`;
   // The panel on the right is for the Home pages, which are short lists. Team pages (boards, tables) keep the whole width.
   const side = (o.wide || o.noRail || current?.key !== 'home') ? null : rail(v);
@@ -224,7 +227,7 @@ export function page(v: View, o: PageOpts): Raw {
   </header>
   <div class="main">
     <nav class="side" aria-label="Main pages">
-      ${sideMain.map(sideLink)}${when(sideField.length, () => html`<span class="side-sep" aria-hidden="true"></span>${sideField.map(sideLink)}`)}
+      ${sideGroups.map((g, i) => html`${when(i > 0, () => html`<span class="side-sep" aria-hidden="true"></span>`)}${when(g.name, () => html`<span class="side-head">${g.name}</span>`)}${g.items.map(sideLink)}`)}
       <button class="side-toggle" type="button" data-side-toggle aria-label="Shrink or widen the menu" title="Shrink or widen the menu"><span class="side-ico">${icon('arrow', 18)}</span><span class="side-label">Shrink menu</span></button>
     </nav>
     <main class="content ${o.wide ? 'content-wide' : ''} ${side ? 'has-rail' : ''}">
