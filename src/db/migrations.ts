@@ -1664,5 +1664,18 @@ CREATE UNIQUE INDEX idx_orders_track_token ON orders (track_token);
 DELETE FROM onboarding_items WHERE done_at IS NULL AND gate = 0 AND key IN ('documents', 'it_setup', 'statutory', 'induction') AND onboarding_id IN (SELECT id FROM onboardings WHERE status <> 'complete');
 UPDATE sop_definitions SET active = 0 WHERE id = 'SOP-HR-ONBOARD';
 `
+  },
+  {
+    // Knowledge base: articles, FAQs, files and video links; a searchable index of the published text; and the questions people asked.
+    id: '0042_knowledge_base',
+    sql: `
+CREATE TABLE kb_articles (id TEXT PRIMARY KEY, kind TEXT NOT NULL DEFAULT 'article', title TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '', product TEXT NOT NULL DEFAULT '', tags TEXT NOT NULL DEFAULT '', video_url TEXT NOT NULL DEFAULT '',
+  file_name TEXT NOT NULL DEFAULT '', file_path TEXT NOT NULL DEFAULT '', file_mime TEXT NOT NULL DEFAULT '', file_text TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'draft', pending TEXT NOT NULL DEFAULT '', pending_by TEXT, pending_at TEXT, sent_back TEXT NOT NULL DEFAULT '',
+  author_id TEXT REFERENCES employees(id), approved_by TEXT, approved_at TEXT, review_on TEXT, ticket_id TEXT, views INTEGER NOT NULL DEFAULT 0, helpful INTEGER NOT NULL DEFAULT 0, not_helpful INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE INDEX idx_kb_articles_status ON kb_articles (status);
+CREATE VIRTUAL TABLE kb_index USING fts5(article_id UNINDEXED, title, text, tokenize = 'porter unicode61');
+CREATE TABLE kb_questions (id INTEGER PRIMARY KEY AUTOINCREMENT, employee_id TEXT REFERENCES employees(id), question TEXT NOT NULL, found INTEGER NOT NULL DEFAULT 0, answered INTEGER NOT NULL DEFAULT 0, answer TEXT NOT NULL DEFAULT '', sources TEXT NOT NULL DEFAULT '', helpful INTEGER, handled INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
+CREATE INDEX idx_kb_questions_at ON kb_questions (created_at);
+`
   }
 ];

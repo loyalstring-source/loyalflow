@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.53.0 — 3 Dec 2026
+
+- **Knowledge base** (Home, Knowledge base; also a tab in Support). Anyone types a question in English, Hindi or a mix and gets the matching articles with the exact passage marked.
+  - Four kinds of entry: an article, a question and answer, a file (PDF, Word, text or picture, up to 5 MB; the words inside a PDF or Word file become searchable), and a video link (YouTube plays on the page).
+  - Support, team leads, heads of department and executives write. Nothing can be seen or found until the COO or the CEO approves it. A change to a published article is held as a proposal; the published text stays until it is approved. Approvals show in "Waiting on me".
+  - Written answer (AI): off until the COO or CEO switches it on under Knowledge base, Settings, and a Gemini key is saved (the same key Hiring uses). The question and the best-matching passages go to Google's Gemini, which must answer only from those passages and say so when they do not hold the answer. The answer names the articles it used. It arrives a moment after the search results.
+  - "Did this help?" on every article and answer. Questions that found nothing, or whose answer did not help, are listed for the writers as what to write next.
+  - Each article has a "check again by" date, six months after approval unless set.
+  - A ticket shows up to three matching articles, and a closed ticket can be turned into an article.
+- **My jobs** for the production floor (`/my-jobs`). People in Production who are not leads see one screen instead of the work orders board: their own jobs as large cards in English and Hindi, with one large button (Start, then Done), a Problem button that tells the team lead, and free jobs they can take. Leads keep the board.
+- A part of a page can now arrive after the page (`data-load`).
+
 ## 1.52.0 — 3 Dec 2026
 
 - **I need to buy or pay**: one page (Home shortcut "Buy or pay", and "Not sure which form?" on Expenses) that lists the ways money goes out in plain words and opens the right form. Where a person may not raise a request themselves, it says who to ask.

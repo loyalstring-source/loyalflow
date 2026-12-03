@@ -1,3 +1,5 @@
+import { kbSuggestCard } from './kb.ts';
+import type { Hit } from '../../modules/kb/service.ts';
 import * as lists from '../../lib/lists.ts';
 import { html, when, type Raw } from '../../lib/html.ts';
 import { page, drawer, modal, type View } from '../layout.ts';
@@ -58,7 +60,7 @@ export function deskPage(v: View, d: DeskData): Raw {
   });
 }
 
-export interface TicketDetail { t: TicketView; events: TicketEvent[]; now: Date; agents: Employee[]; canWrite: boolean; canManage: boolean; customer: Customer | null; responseMinutes: number | null }
+export interface TicketDetail { t: TicketView; events: TicketEvent[]; now: Date; agents: Employee[]; canWrite: boolean; canManage: boolean; customer: Customer | null; responseMinutes: number | null; kb?: Hit[]; kbWrite?: boolean }
 
 function ticketBody(v: View, d: TicketDetail): Raw {
   const t = d.t; const s = slaState(t, d.now);
@@ -96,7 +98,7 @@ export function ticketPage(v: View, d: TicketDetail): Raw {
   const open = OPEN_STATUSES.includes(d.t.status);
   return page(v, { title: d.t.subject, docTitle: d.t.id, subtitle: html`<span class="mono">${d.t.id}</span> · ${d.t.customer_name || 'Internal'} · opened ${relativeAge(d.t.created_at, d.now)}`,
     actions: html`${button('Board', { href: '/desk', kind: 'ghost' })}${when(d.canWrite && open, button('Resolve ticket', { post: `/tickets/${d.t.id}/resolve`, kind: 'good', icon: 'check' }))}`,
-    body: html`<section class="card stack" style="gap:18px">${ticketBody(v, d)}</section>` });
+    body: html`<section class="card stack" style="gap:18px">${ticketBody(v, d)}</section>${when(d.kb, () => kbSuggestCard(d.t.subject, d.kb!))}${when(d.kbWrite && !open, () => html`<p class="small"><a href="/kb/new?ticket=${d.t.id}">Write a knowledge base article from this ticket</a>, so the next person finds the answer.</p>`)}` });
 }
 
 export function newTicketModal(v: View, o: { customers: Customer[]; agents: Employee[] }): Raw {

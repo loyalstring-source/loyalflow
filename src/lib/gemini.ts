@@ -80,3 +80,20 @@ export function createGemini(cfg: { apiKey: string; model?: string }, fetchImpl:
     }
   };
 }
+
+
+// ---------- A general question to Gemini (knowledge base) ----------
+export interface AskResult { ok: boolean; text?: string; error?: string; retryable?: boolean }
+export type AskPart = { text: string } | { file: { mime: string; base64: string } };
+/** One call that returns text, or JSON text when a schema is given. The key never leaves the server and is never logged. */
+export async function askGemini(cfg: { apiKey: string; model?: string }, parts: AskPart[], opts: { schema?: unknown; timeoutMs?: number } = {}, fetchImpl: FetchLike = fetch as unknown as FetchLike): Promise<AskResult> {
+  if (!cfg.apiKey) return { ok: false, error: 'No Gemini API key has been saved.' };
+  const model = (cfg.model || DEFAULT_GEMINI_MODEL).replace(/^models\//, '');
+  const body = JSON.stringify({ contents: [{ parts: parts.map((p) => ('file' in p ? { inline_data: { mime_type: p.file.mime, data: p.file.base64 } } : { text: p.text })) }], generationConfig: { temperature: 0.1, ...(opts.schema ? { response_mime_type: 'application/json', response_schema: opts.schema } : {}) } });
+  let res: Awaited<ReturnType<FetchLike>>;
+  try { res = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': cfg.apiKey }, body, signal: AbortSignal.timeout(opts.timeoutMs || 30_000) }); }
+  catch (e) { return { ok: false, retryable: true, error: `Could not reach Gemini (${(e as Error).name}).` }; }
+  if (res.status !== 200) { let msg = ''; try { const j = await res.json() as { error?: { message?: string } }; msg = j.error?.message || ''; } catch { /* no body */ } return { ok: false, retryable: res.status === 429 || res.status >= 500, error: `Gemini answered ${res.status}. ${res.status === 429 ? 'The limit for this minute or day has been reached.' : msg.slice(0, 200)}`.trim() }; }
+  try { const j = await res.json() as { candidates?: { content?: { parts?: { text?: string }[] } }[] }; const text = (j.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join(''); return text ? { ok: true, text } : { ok: false, error: 'Gemini returned nothing.' }; }
+  catch { return { ok: false, error: 'Gemini returned something that could not be read.' }; }
+}

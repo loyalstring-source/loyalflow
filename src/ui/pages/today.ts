@@ -1,6 +1,6 @@
 import { html, when, type Raw } from '../../lib/html.ts';
 import { fmt as fmtTarget } from '../../modules/brief/service.ts';
-import { modulesFor, page, greeting, todayLine, type View } from '../layout.ts';
+import { modulesFor, page, greeting, todayLine, floorStaff, type View } from '../layout.ts';
 import { icon, pill, avatar, slaChip, tileCard, statCard, empty, emptyRich, checkMark, priorityPill, ring, button } from '../components.ts';
 import { sopChecklist, quickAction } from './shared.ts';
 import type { SopInstance } from '../../modules/sops/service.ts';
@@ -61,11 +61,12 @@ export function todayPage(v: View, d: TodayData): Raw {
   const front = ['SAL', 'PRE', 'SUP', 'LEAD', 'DM'].includes(dept);
   if (dept === 'SUP' || (v.isManager && front)) actions.push(quickAction('New ticket', 'ticket', { modal: '/desk/new' }));
   if (dept === 'SAL' || dept === 'PRE' || (v.isManager && front)) { if (dept === 'SAL' || dept === 'PRE') actions.push(quickAction('Quick visit', 'pin', { href: '/presales/visit' })); if (dept === 'SAL' || dept === 'PRE' || dept === 'SUP') actions.push(quickAction('Near me', 'pin', { href: '/near' })); actions.push(quickAction(dept === 'SAL' || dept === 'PRE' ? 'Visit on a deal' : 'Log a visit', 'pin', { modal: '/pipeline/activity?kind=visit' })); actions.push(quickAction('New lead', 'funnel', { modal: '/pipeline/new' })); }
-  if (dept === 'PRD') actions.push(quickAction(v.lang === 'hi' ? 'उत्पादन बोर्ड' : 'Production board', 'factory', { href: '/production' }));
-  if (dept === 'PRD') { actions.push(quickAction('Orders', 'checklist', { href: '/orders' })); actions.push(quickAction('Needed for orders', 'grid', { href: '/stock/needs' })); }
+  if (dept === 'PRD' && !floorStaff(v)) actions.push(quickAction(v.lang === 'hi' ? 'उत्पादन बोर्ड' : 'Production board', 'factory', { href: '/production' }));
+  if (dept === 'PRD' && !floorStaff(v)) { actions.push(quickAction('Orders', 'checklist', { href: '/orders' })); actions.push(quickAction('Needed for orders', 'grid', { href: '/stock/needs' })); }
   if (dept === 'ACC') { actions.push(quickAction('Payments to claim', 'rupee', { href: '/orders/payments' })); actions.push(quickAction('Accounts desk', 'file', { href: '/money/accounts' })); actions.push(quickAction('Purchases', 'rupee', { href: '/purchases' })); }
   if (dept === 'HR') { actions.push(quickAction('People', 'people', { href: '/people' })); actions.push(quickAction('Company assets', 'laptop', { href: '/assets/all' })); actions.push(quickAction('Joining and leaving', 'checklist', { href: '/people/checklists' })); }
   if (dept === 'SAL' || dept === 'PRE') actions.push(quickAction('Claim a payment', 'rupee', { href: '/orders/payments' }));
+  actions.push(quickAction('Ask the knowledge base', 'search', { href: '/kb' }));
   actions.push(quickAction('Buy or pay', 'rupee', { href: '/pay' }));
   actions.push(quickAction('Request leave', 'calendar', { modal: '/approvals/leave/new' }));
   actions.push(quickAction('Claim expense', 'rupee', { modal: '/money/new?kind=reimbursement' }));
@@ -180,6 +181,7 @@ export function todayPage(v: View, d: TodayData): Raw {
     subtitle: html`${todayLine(d.now)} · ${v.user.designation}${when(waiting, () => html` · <b>${waiting} thing${waiting === 1 ? '' : 's'} waiting for you</b>`)}${when(stepsTotal, () => html` · checklist ${stepsDone} of ${stepsTotal} done`)}${when(d.streak >= 2, () => html` · ${d.streak}-day streak`)}`,
     actions: html`${attendance}${when(dept === 'PRD', () => html`<div class="lang"><button type="button" class="${v.lang === 'en' ? 'on' : ''}" data-lang="en">English</button><button type="button" class="${v.lang === 'hi' ? 'on' : ''}" data-lang="hi">हिन्दी</button></div>`)}`,
     body: html`${when(d.pwChanged, () => html`<div class="notice notice-good">${icon('check')} Password saved. You are all set.</div>`)}
+      ${when(floorStaff(v), () => html`<a class="btn btn-primary job-btn" href="/my-jobs" style="display:flex;flex:none;margin-bottom:12px">${icon('factory', 20)} My jobs · मेरा काम</a>`)}
       ${when(d.targets?.length, () => html`<section class="card my-targets"><div class="card-head"><h2>Your targets for ${d.targetMonth}</h2><span class="small muted">Achieved so far this month</span></div><div class="mt-grid">${d.targets!.map((t) => html`<div class="mt-item"><span class="kpi-label">${t.name}</span><b class="num">${fmtTarget(t.unit, t.actual)}<span class="mt-of"> of ${fmtTarget(t.unit, t.target!.value)}</span></b><span class="mt-bar"><i style="width:${Math.min(100, t.pct || 0)}%" class="${(t.pct || 0) >= 100 ? 'mt-done' : ''}"></i></span><span class="small muted">${t.pct}%${(t.pct || 0) >= 100 ? ' · target met' : ` · ${fmtTarget(t.unit, Math.max(0, t.target!.value - t.actual))} to go`}</span></div>`)}</div></section>`)}
       <div class="grid grid-actions stagger-grid">${actions}</div>
       <div class="cols">

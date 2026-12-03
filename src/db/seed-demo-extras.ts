@@ -1,6 +1,7 @@
 // Sample data for the newer screens (daily review, products and estimates, monthly targets), loaded with the demo data only.
 // Never runs on a real system: it is called only when LOYALFLOW_DEMO=1 (or `npm run demo`).
 import { startChecklist } from '../modules/people/checklists.ts';
+import { reindex } from '../modules/kb/service.ts';
 import { saveAsset, giveAsset, acknowledge, assetsOf, askTransfer } from '../modules/assets/service.ts';
 import { requestOffice, officeReceived } from '../modules/orders/supply.ts';
 import { pettyHolders, pettyGive, holderSpend } from '../modules/money/service.ts';
@@ -305,4 +306,24 @@ export function seedDemoExtras(app: App, now = new Date()): void {
       const holders = pettyHolders(app); for (const id of holders) { pettyGive(app, coo, id, { amount: 5000, mode: 'Cash' }); const h = app.db.get<Employee>('SELECT * FROM employees WHERE id = ?', [id])!; holderSpend(app, h, { amount: 380, category: 'Pantry (tea, coffee, water)', description: 'Tea, sugar and milk for the week', billDate: ago(2) }); holderSpend(app, h, { amount: 240, category: 'Toiletries and cleaning', description: 'Floor cleaner', billDate: ago(1) }); }
     }
   } catch (e) { console.error(`sample assets skipped: ${(e as Error).message}`); }
+  // Knowledge base: a few approved samples, one waiting for approval, and jobs in the name of a floor worker.
+  try {
+    if (!app.db.get('SELECT id FROM kb_articles LIMIT 1')) {
+      const coo = app.db.get<Employee>('SELECT * FROM employees WHERE id = ?', ['LS002']); const sup = app.db.get<Employee>("SELECT e.* FROM employees e JOIN departments d ON d.id = e.department_id WHERE d.code = 'SUP' AND e.functional_role = 'ic' AND e.status = 'active' LIMIT 1");
+      const at = now.toISOString(); const review = localDateString(addDays(now, 180));
+      const put = (kind: string, title: string, body: string, product: string, tags: string, video = '', status = 'published'): void => { const id = app.db.nextId('KB');
+        app.db.run(`INSERT INTO kb_articles (id, kind, title, body, product, tags, video_url, status, author_id, approved_by, approved_at, review_on, pending_by, pending_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [id, kind, title, body, product, tags, video, status, sup?.id || coo?.id || null, status === 'published' ? coo?.id || null : null, status === 'published' ? at : null, status === 'published' ? review : null, status === 'pending' ? sup?.id || null : null, status === 'pending' ? at : null, at, at]); reindex(app, id); };
+      put('article', 'Handheld reader is not connecting to the tablet', 'When the handheld reader does not connect:\n1. Switch Bluetooth off and on in the tablet.\n2. Hold the reader trigger for five seconds until the blue light blinks.\n3. In the app open Settings, Devices, and press Pair again.\n4. If the reader is still not listed, charge it for 30 minutes and try again.\n\nIf it fails after charging, raise a ticket with the reader serial number.', 'Handheld reader', 'bluetooth pairing not detecting connect nahi ho raha');
+      put('faq', 'How many tags can be scanned in one stock audit?', 'There is no limit set by the software. A normal counter of 2,000 to 3,000 pieces is read in about ten minutes with one handheld reader. For a full showroom, scan counter by counter so a missed tag is easy to find.', 'Sparkle RFID', 'stock audit count speed');
+      put('article', 'Tags are not reading on some jewellery pieces', 'Tags read poorly when the tag touches metal directly or is folded.\n1. Check the tag hangs free on its thread and is not wrapped around the piece.\n2. Move the reader slowly, about 10 to 15 cm from the tray.\n3. For heavy pieces use the on-metal tag.\n4. If one tag never reads, print a new tag and link it to the same item.', 'RFID tags', 'tag not reading missing scan weak');
+      put('video', 'Video: doing a daily stock audit', 'Shows the full daily audit: choosing the counter, scanning the trays, reading the missing list, and closing the audit. About six minutes.', 'Sparkle RFID', 'audit training video', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+      put('faq', 'What is the warranty on a handheld reader?', 'One year from the invoice date, covering manufacturing faults. Physical damage and battery wear are not covered.', 'Handheld reader', 'warranty guarantee', '', 'pending');
+    }
+    const floor = app.db.all<{ id: string }>("SELECT e.id FROM employees e JOIN departments d ON d.id = e.department_id WHERE d.code = 'PRD' AND e.functional_role = 'ic' AND e.is_admin = 0 AND e.status = 'active' ORDER BY e.id LIMIT 1")[0];
+    if (floor && !app.db.get("SELECT id FROM work_orders WHERE assignee_id = ? AND stage IN ('queued', 'in_production')", [floor.id])) {
+      const open = app.db.all<{ id: string }>("SELECT id FROM work_orders WHERE stage = 'queued' AND kind = 'order' ORDER BY promised_date LIMIT 2"); const doing = app.db.all<{ id: string }>("SELECT id FROM work_orders WHERE stage = 'in_production' ORDER BY promised_date LIMIT 1");
+      for (const w of [...open, ...doing]) app.db.run('UPDATE work_orders SET assignee_id = ? WHERE id = ?', [floor.id, w.id]);
+    }
+  } catch (e) { console.error(`sample knowledge base skipped: ${(e as Error).message}`); }
 }

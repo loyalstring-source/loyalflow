@@ -53,6 +53,8 @@ import * as orderRoutes from './routes/orders.ts';
 import * as supplyRoutes from './routes/supply.ts';
 import * as assetRoutes from './routes/assets.ts';
 import * as chaseRoutes from './routes/chase.ts';
+import * as kbRoutes from './routes/kb.ts';
+import * as jobRoutes from './routes/jobs.ts';
 import { loadPinFile, fillStates, fillFromPins } from './modules/geo/service.ts';
 import * as attendanceRoutes from './routes/attendance.ts';
 import { registerApi, registerPublicApi } from './routes/api.ts';
@@ -121,6 +123,8 @@ export function createServer(app: App, opts: { log?: (line: string) => void } = 
   const auth = new Router<Employee>();
   registerAuthenticated(auth, app);
   chaseRoutes.register(auth, app);
+  kbRoutes.register(auth, app);
+  jobRoutes.register(auth, app);
   today.register(auth, app);
   company.register(auth, app);
   desk.register(auth, app);

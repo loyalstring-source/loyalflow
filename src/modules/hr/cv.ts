@@ -52,6 +52,13 @@ export function saveAiSettings(app: App, actor: Employee, input: { apiKey?: stri
   return aiSettings(app);
 }
 
+/** The one Gemini key of the company, for other modules (knowledge base). Never show or log the key. */
+export function geminiAccess(app: App): { key: string; model: string; keyHint: string } { const key = unseal(app, rawSetting(app, 'hire.ai.gemini_key')) || process.env.GEMINI_API_KEY || ''; return { key, model: rawSetting(app, 'hire.ai.model') || process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL, keyHint: key ? `••••${key.slice(-4)}` : '' }; }
+export function storeGeminiKey(app: App, actorId: string, apiKey: string): void {
+  const k = apiKey.trim(); if (k.length < 20 || /\s/.test(k)) throw new HttpError(400, 'That does not look like an API key. Paste the whole key from Google AI Studio.');
+  putSetting(app, 'hire.ai.gemini_key', seal(app, k), actorId); audit(app.db, { actorId, entity: 'settings', entityId: 'hire.ai', action: 'updated', after: { keyChanged: true } });
+}
+
 /** Tests replace this to avoid the network. */
 export const aiHook: { extract: ((app: App, input: CvInput) => Promise<AiResult>) | null } = { extract: null };
 async function aiExtract(app: App, input: CvInput): Promise<AiResult> {

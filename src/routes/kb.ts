@@ -1,0 +1,48 @@
+// Knowledge base: ask, read, write, approve.
+import type { App } from '../app.ts';
+import { Router, htmlResponse, file, HttpError, type Ctx } from '../lib/http.ts';
+import type { Employee } from '../modules/people/model.ts';
+import * as kb from '../modules/kb/service.ts';
+import { kbHomePage, kbArticlePage, kbFormPage, kbSettingsModal, answerFragment } from '../ui/pages/kb.ts';
+import { done, fail, view, user, str } from './helpers.ts';
+
+export function register(r: Router<Employee>, app: App): void {
+  type C = Ctx<Employee>;
+  const attempt = async (ctx: C, fn: (b: Record<string, unknown>) => Parameters<typeof done>[1] | Promise<Parameters<typeof done>[1]>) => { try { return done(ctx, await fn(await ctx.body())); } catch (e) { if (e instanceof HttpError) return fail(ctx, e.status, e.message); throw e; } };
+
+  r.get('/kb', async (ctx) => {
+    const v = view(ctx); const u = v.user; const q = (ctx.query.get('q') || '').trim(); const kind = ctx.query.get('kind') || ''; const product = ctx.query.get('product') || '';
+    const write = kb.canWrite(app, u); const approve = kb.canApprove(app, u);
+    const found = q.length >= 3 ? await kb.ask(app, u, q) : { qid: 0, hits: [] };
+    return htmlResponse(kbHomePage(v, { q: q.length >= 3 ? q : '', qid: found.qid, hits: found.hits, ai: kb.settings(app), canWrite: write, canApprove: approve, kind, product, products: kb.products(app),
+      list: q ? [] : kb.listPublished(app, { kind, product }), waiting: approve ? kb.waitingApproval(app) : [], drafts: write ? kb.myDrafts(app, u) : [], gaps: write ? kb.gaps(app) : [], due: approve ? kb.dueReview(app) : [], counts: kb.counts(app) }));
+  });
+  r.get('/kb/new', (ctx) => {
+    const v = view(ctx); if (!kb.canWrite(app, v.user)) throw new HttpError(403, 'Articles are written by Support, team leads and heads of department. Tell them what is missing.');
+    const seed = { title: '', body: '', ticketId: '', kind: '' };
+    const qid = Number(ctx.query.get('question')); if (qid) { const q = kb.gaps(app).find((g) => g.id === qid); if (q) { seed.title = q.question; seed.kind = 'faq'; } }
+    const tid = ctx.query.get('ticket'); if (tid) { const t = app.db.get<{ id: string; subject: string; description: string }>('SELECT id, subject, description FROM tickets WHERE id = ?', [tid]); if (t) { seed.title = t.subject; seed.ticketId = t.id; const notes = app.db.all<{ text: string }>("SELECT text FROM ticket_events WHERE ticket_id = ? AND kind IN ('reply', 'resolved', 'note') ORDER BY at", [t.id]).map((e) => e.text).filter(Boolean); seed.body = [`Problem: ${t.description || t.subject}`, notes.length ? `What was done:\n${notes.slice(-6).join('\n')}` : 'What was done:'].join('\n\n'); } }
+    return htmlResponse(kbFormPage(v, { a: null, canApprove: kb.canApprove(app, v.user), seed }));
+  });
+  r.post('/kb/save', (ctx) => attempt(ctx, async (b) => {
+    const { article, note } = await kb.saveArticle(app, user(ctx), { id: str(b, 'id') || undefined, kind: str(b, 'kind'), title: str(b, 'title'), body: str(b, 'body'), product: str(b, 'product'), tags: str(b, 'tags'), videoUrl: str(b, 'videoUrl'), reviewOn: str(b, 'reviewOn'), ticketId: str(b, 'ticketId'), file: str(b, 'file') ? { base64: str(b, 'file'), name: str(b, 'fileName') || 'file' } : null });
+    return { redirect: `/kb/${article.id}`, toast: { title: article.status === 'draft' ? 'Saved as a draft' : 'Saved', body: note || (article.status === 'draft' ? (kb.canApprove(app, user(ctx)) ? 'Read it once, then press Publish.' : 'Read it once, then press Send for approval.') : undefined), kind: note.startsWith('The words') ? 'warn' : 'success' } };
+  }));
+  r.get('/kb/settings', (ctx) => { const v = view(ctx); if (!kb.canApprove(app, v.user) && !v.user.is_admin) throw new HttpError(403, 'Knowledge base settings are changed by the COO, the CEO or an administrator.'); return htmlResponse(kbSettingsModal(v, kb.settings(app))); });
+  r.post('/kb/settings', (ctx) => attempt(ctx, (b) => { const s = kb.saveSettings(app, user(ctx), { on: b.on === true || b.on === 'on' || b.on === '1', apiKey: str(b, 'apiKey') }); return { reload: true, toast: { title: 'Saved', body: s.on && !s.hasKey ? 'Written answers stay off until a Gemini key is saved.' : s.enabled ? 'Written answers are on.' : 'Written answers are off. Search still works.', kind: s.on && !s.hasKey ? 'warn' : 'success' } }; }));
+  r.get('/kb/answer/:qid', async (ctx) => { const qid = Number(ctx.params.qid); try { return htmlResponse(answerFragment(qid, await kb.answer(app, user(ctx), qid))); } catch (e) { if (e instanceof HttpError) return htmlResponse(''); throw e; } });
+  r.post('/kb/q/:qid/vote', (ctx) => attempt(ctx, (b) => { kb.voteAnswer(app, user(ctx), Number(ctx.params.qid), str(b, 'helpful') === '1'); return { toast: { title: 'Thank you', body: str(b, 'helpful') === '1' ? undefined : 'The team that writes articles will see this.', kind: 'success' } }; }));
+  r.post('/kb/q/:qid/handled', (ctx) => attempt(ctx, () => { kb.handled(app, user(ctx), Number(ctx.params.qid)); return { reload: true }; }));
+  r.get('/kb/:id', (ctx) => {
+    const v = view(ctx); const a = kb.requireArticle(app, v.user, ctx.params.id); if (a.status === 'published') kb.opened(app, a.id);
+    let proposed = null; if (a.pending) { try { proposed = JSON.parse(a.pending); } catch { proposed = null; } }
+    return htmlResponse(kbArticlePage(v, { a, canWrite: kb.canWrite(app, v.user), canApprove: kb.canApprove(app, v.user), mine: a.author_id === v.user.id, proposed }));
+  });
+  r.get('/kb/:id/edit', (ctx) => { const v = view(ctx); if (!kb.canWrite(app, v.user)) throw new HttpError(403, 'Articles are written by Support, team leads and heads of department.'); const a = kb.requireArticle(app, v.user, ctx.params.id); return htmlResponse(kbFormPage(v, { a, canApprove: kb.canApprove(app, v.user), seed: { title: '', body: '', ticketId: a.ticket_id || '', kind: a.kind } })); });
+  r.get('/kb/:id/file', (ctx) => { const f = kb.articleFile(app, user(ctx), ctx.params.id); return file(f.buf, f.name, f.mime, true); });
+  r.post('/kb/:id/submit', (ctx) => attempt(ctx, () => { const a = kb.submit(app, user(ctx), ctx.params.id); return { reload: true, toast: a.status === 'published' ? { title: 'Published', body: 'Everyone can find it now.', kind: 'success' } : { title: 'Sent for approval', body: 'The COO or CEO will read it.', kind: 'success' } }; }));
+  r.post('/kb/:id/decide', (ctx) => attempt(ctx, (b) => { const ok = str(b, 'approve') === '1'; kb.decide(app, user(ctx), ctx.params.id, ok, str(b, 'note')); return { reload: true, toast: { title: ok ? 'Published' : 'Sent back', kind: 'success' } }; }));
+  r.post('/kb/:id/archive', (ctx) => attempt(ctx, (b) => { const a = kb.archive(app, user(ctx), ctx.params.id, str(b, 'back') === '1'); return { reload: true, toast: { title: a.status === 'archived' ? 'Removed' : 'Published again', kind: 'success' } }; }));
+  r.post('/kb/:id/reviewed', (ctx) => attempt(ctx, () => { kb.reviewed(app, user(ctx), ctx.params.id); return { reload: true, toast: { title: 'Noted', body: 'It will come up again in six months.', kind: 'success' } }; }));
+  r.post('/kb/:id/vote', (ctx) => attempt(ctx, (b) => { kb.voteArticle(app, user(ctx), ctx.params.id, str(b, 'helpful') === '1'); return { toast: { title: 'Thank you', kind: 'success' } }; }));
+}

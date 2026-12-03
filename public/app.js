@@ -123,6 +123,9 @@
   }
   function closeModal() { if (!modalRoot) return; modalSeq++; modalRoot.classList.remove('open'); modalRoot.setAttribute('aria-hidden', 'true'); }
 
+  /* ---------- parts of a page that arrive a moment later (the written answer in the knowledge base) ---------- */
+  $$('[data-load]').forEach(function (el) { fetch(el.getAttribute('data-load'), { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) { if (t.trim()) el.innerHTML = t; else el.remove(); }).catch(function () { el.remove(); }); });
+
   /* ---------- forms ---------- */
   function fileToBase64(file) { return new Promise(function (resolve, reject) { var r = new FileReader(); r.onload = function () { resolve(String(r.result).split(',')[1] || ''); }; r.onerror = reject; r.readAsDataURL(file); }); }
   function serialize(form) {

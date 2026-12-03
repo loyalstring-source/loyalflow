@@ -751,3 +751,24 @@ a .who .who-name{color:inherit}.who-sm .avatar{width:20px;height:20px;font-size:
 
 @media (min-width:1000px){.side-head{display:block;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);padding:6px 12px 2px}.side-min .side-head{display:none}}
 @media (max-width:999px){.side-head{display:none}}
+
+/* ---------- knowledge base ---------- */
+.kb-ask{display:flex;align-items:center;gap:10px}.kb-ask svg{flex:none;color:var(--muted)}
+.kb-ask input{flex:1;min-width:0;border:1px solid var(--faint);border-radius:var(--radius-sm);padding:12px 14px;font-size:16px;background:var(--surface);color:inherit}
+.kb-ask input:focus{outline:2px solid var(--accent);outline-offset:1px}
+.kb-text{white-space:pre-wrap;line-height:1.6;font-size:14.5px;overflow-wrap:anywhere}
+.kb-answer{border-left:3px solid var(--accent)}
+.kb-video{position:relative;padding-top:56.25%;border-radius:var(--radius-sm);overflow:hidden;background:#000;max-width:760px}.kb-video iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+mark{background:var(--warn-soft,#FFF1C2);color:inherit;border-radius:3px;padding:0 2px}
+@media (max-width:640px){.kb-ask{flex-wrap:wrap}.kb-ask svg{display:none}.kb-ask input{flex-basis:100%}.kb-ask .btn{width:100%}}
+
+/* ---------- my jobs: the production floor screen ---------- */
+.jobs{display:flex;flex-direction:column;gap:12px;max-width:720px}
+.jobs-head{margin:8px 0 0;font-size:14px;color:var(--muted);font-weight:600}
+.job{background:var(--surface);border:1px solid var(--line2);border-radius:var(--radius);padding:16px;display:flex;flex-direction:column;gap:6px}
+.job-on{border-left:5px solid var(--good)}.job-free{border-style:dashed}
+.job-top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.job-id{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.job-due{font-size:13px;font-weight:600;padding:3px 9px;border-radius:999px;background:var(--soft)}.job-late{background:var(--crit-soft);color:var(--crit)}.job-today{background:var(--warn-soft,#FFF1C2)}
+.job-what{font-size:20px;line-height:1.25;margin:2px 0 0}.job-meta{margin:0;font-size:15px}.job-note{margin:0;font-size:13px;color:var(--muted)}
+.job-actions{display:flex;gap:10px;margin-top:8px;flex-wrap:wrap}
+.btn.job-btn{min-height:56px;font-size:17px;font-weight:600;flex:1 1 180px;justify-content:center}.btn.job-btn-quiet{flex:0 1 auto;font-weight:500;font-size:15px}
