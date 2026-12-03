@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.57.0 — 4 Dec 2026
+
+- **Internal entries are restricted.** Internal sales documents (every price list) and knowledge base entries marked "Internal reference only" are now open only to Sales, Pre-sales, Support leads and management (the COO, the CEO, other executives, heads of department and administrators). Everyone else cannot open them, download their files, see them in lists, find them by search, get them as ticket suggestions, or receive a written answer drawn from them.
+- Entries loaded from a file are marked internal when their `evidence` column says "Internal ... only". Entries already loaded are marked by this update.
+- A checker can mark any article **internal only** or **open to everyone** from the article's page.
+
 ## 1.56.0 — 4 Dec 2026
 
 - **Sales documents** (left menu, and a tab in Sales): tech sheets, the company profile, brochures, presentations, case studies, price lists, certificates, manuals and videos, each with a kind, product, version and optional valid-until date.

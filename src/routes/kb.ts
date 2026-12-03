@@ -12,7 +12,7 @@ export function register(r: Router<Employee>, app: App): void {
   const attempt = async (ctx: C, fn: (b: Record<string, unknown>) => Parameters<typeof done>[1] | Promise<Parameters<typeof done>[1]>) => { try { return done(ctx, await fn(await ctx.body())); } catch (e) { if (e instanceof HttpError) return fail(ctx, e.status, e.message); throw e; } };
 
   // ----- sales documents -----
-  r.get('/sales-docs', (ctx) => { const v = view(ctx); const type = ctx.query.get('type') || ''; const all = kb.listDocs(app); return htmlResponse(salesDocsPage(v, { docs: type ? all.filter((a) => a.doc_type === type) : all, canManage: kb.canManageDocs(app, v.user), type, types: [...new Set(all.map((a) => a.doc_type))] })); });
+  r.get('/sales-docs', (ctx) => { const v = view(ctx); const type = ctx.query.get('type') || ''; const all = kb.listDocs(app, '', v.user); return htmlResponse(salesDocsPage(v, { docs: type ? all.filter((a) => a.doc_type === type) : all, canManage: kb.canManageDocs(app, v.user), type, types: [...new Set(all.map((a) => a.doc_type))] })); });
   r.get('/sales-docs/new', (ctx) => { const v = view(ctx); if (!kb.canManageDocs(app, v.user)) throw new HttpError(403, 'Sales documents are added and changed by the COO.'); return htmlResponse(salesDocFormPage(v, null)); });
   r.get('/sales-docs/:id/edit', (ctx) => { const v = view(ctx); if (!kb.canManageDocs(app, v.user)) throw new HttpError(403, 'Sales documents are added and changed by the COO.'); const a = kb.requireArticle(app, v.user, ctx.params.id); if (a.kind !== 'doc') throw new HttpError(404, 'That document is not on record.'); return htmlResponse(salesDocFormPage(v, a)); });
   r.post('/sales-docs/save', (ctx) => attempt(ctx, async (b) => {
@@ -26,7 +26,7 @@ export function register(r: Router<Employee>, app: App): void {
     const write = kb.canWrite(app, u); const approve = kb.canApprove(app, u);
     const found = q.length >= 3 ? await kb.ask(app, u, q) : { qid: 0, hits: [] };
     return htmlResponse(kbHomePage(v, { q: q.length >= 3 ? q : '', qid: found.qid, hits: found.hits, ai: kb.settings(app), canWrite: write, canApprove: approve, kind, product, collection, collections: kb.collections(app), flags: approve ? kb.openFlags(app) : [], loads: approve ? kb.loads(app) : [], waitingCount: approve ? kb.waitingCount(app) : 0, isOwner: kb.owners(app).includes(u.id), products: kb.products(app),
-      list: q ? [] : kb.listPublished(app, { kind, product, collection }), waiting: approve ? kb.waitingApproval(app, waitingOf) : [], waitingBy: approve ? kb.waitingByCollection(app) : [], waitingOf, drafts: write ? kb.myDrafts(app, u) : [], gaps: write ? kb.gaps(app) : [], due: approve ? kb.dueReview(app) : [], counts: kb.counts(app) }));
+      list: q ? [] : kb.listPublished(app, { kind, product, collection }, u), waiting: approve ? kb.waitingApproval(app, waitingOf) : [], waitingBy: approve ? kb.waitingByCollection(app) : [], waitingOf, drafts: write ? kb.myDrafts(app, u) : [], gaps: write ? kb.gaps(app) : [], due: approve ? kb.dueReview(app) : [], counts: kb.counts(app) }));
   });
   r.get('/kb/new', (ctx) => {
     const v = view(ctx); if (!kb.canWrite(app, v.user)) throw new HttpError(403, 'Articles are written by Support, team leads and heads of department. Tell them what is missing.');
@@ -68,6 +68,7 @@ export function register(r: Router<Employee>, app: App): void {
   r.get('/kb/:id/file', (ctx) => { const f = kb.articleFile(app, user(ctx), ctx.params.id); return file(f.buf, f.name, f.mime, true); });
   r.post('/kb/:id/submit', (ctx) => attempt(ctx, () => { const a = kb.submit(app, user(ctx), ctx.params.id); return { reload: true, toast: a.status === 'published' ? { title: 'Published', body: 'Everyone can find it now.', kind: 'success' } : { title: 'Sent for approval', body: 'The Support lead will check it.', kind: 'success' } }; }));
   r.post('/kb/:id/decide', (ctx) => attempt(ctx, (b) => { const ok = str(b, 'approve') === '1'; kb.decide(app, user(ctx), ctx.params.id, ok, str(b, 'note')); return { reload: true, toast: { title: ok ? 'Published' : 'Sent back', kind: 'success' } }; }));
+  r.post('/kb/:id/internal', (ctx) => attempt(ctx, (b) => { const a = kb.setInternal(app, user(ctx), ctx.params.id, str(b, 'internal') === '1'); return { reload: true, toast: { title: a.internal ? 'Now internal only' : 'Open to everyone', body: a.internal ? 'Only Sales, Pre-sales, Support leads and management can find it.' : undefined, kind: 'success' } }; }));
   r.post('/kb/:id/archive', (ctx) => attempt(ctx, (b) => { const a = kb.archive(app, user(ctx), ctx.params.id, str(b, 'back') === '1'); return { reload: true, toast: { title: a.status === 'archived' ? 'Removed' : 'Published again', kind: 'success' } }; }));
   r.post('/kb/:id/reviewed', (ctx) => attempt(ctx, () => { kb.reviewed(app, user(ctx), ctx.params.id); return { reload: true, toast: { title: 'Noted', body: 'It will come up again in six months.', kind: 'success' } }; }));
   r.post('/kb/:id/vote', (ctx) => attempt(ctx, (b) => { kb.voteArticle(app, user(ctx), ctx.params.id, str(b, 'helpful') === '1'); return { toast: { title: 'Thank you', kind: 'success' } }; }));

@@ -213,3 +213,26 @@ describe('sales documents', () => {
     assert.equal(kb.pptxText(zipOf(Object.fromEntries([slide(2, 'Why RFID &amp; why now'), slide(1, 'Loyal String company profile'), slide(10, 'Thank you')]))), 'Loyal String company profile\n\nWhy RFID & why now\n\nThank you');
   });
 });
+
+describe('internal entries are open only to Sales, Pre-sales, Support leads and management', () => {
+  test('others cannot open, list, search or be answered from them', async () => {
+    const coo = emp(s.app, COO); const sales = emp(s.app, BDM); const lead = emp(s.app, SUPPORT_LEAD); const supIc = emp(s.app, SUPPORT_IC); const floor = emp(s.app, PRODUCTION_LEAD);
+    const hr = s.app.db.get<{ email: string }>("SELECT e.email FROM employees e JOIN departments d ON d.id = e.department_id WHERE d.code = 'HR' AND e.functional_role = 'ic' AND e.is_admin = 0 AND e.status = 'active' LIMIT 1")!; const hrIc = emp(s.app, hr.email);
+    assert.deepEqual([coo, sales, lead, supIc, hrIc].map((u) => kb.canSeeInternal(s.app, u)), [true, true, true, false, false]); assert.equal(kb.canSeeInternal(s.app, floor), floor.functional_role === 'hod');
+    const HEAD = 'id,collection,category,question,answer,keywords,source_id,evidence\n';
+    const r = kb.importFile(s.app, coo, { name: 'sales.csv', base64: Buffer.from(`${HEAD}LS-90,Sales,Pricing,What reference price is recorded for the Zebra ZD621R printer?,Internal reference INR 1 lakh 20 thousand excluding GST. Get an approved quote before responding.,zebra price,S9,Internal reference only • quote approval required\nLS-91,Sales,Catalogue,Which Zebra printer encodes RFID labels?,The Zebra ZD621R prints and encodes compatible UHF labels.,zebra,S9,Catalogue reference\n`).toString('base64') }, { publish: true });
+    assert.equal(r.added, 2); const priceId = s.app.db.get<{ id: string; internal: number }>("SELECT id, internal FROM kb_articles WHERE ext_id = 'LS-90'")!; assert.equal(priceId.internal, 1); assert.equal(s.app.db.get<{ internal: number }>("SELECT internal FROM kb_articles WHERE ext_id = 'LS-91'")!.internal, 0);
+    const ids = (u: typeof coo): string[] => kb.search(s.app, 'Zebra ZD621R reference price', 6, u).map((h) => h.id);
+    assert.ok(ids(sales).includes(priceId.id)); assert.ok(ids(lead).includes(priceId.id)); assert.ok(!ids(supIc).includes(priceId.id)); assert.ok(!ids(hrIc).includes(priceId.id)); assert.ok(ids(hrIc).length > 0, 'the open entry is still found');
+    assert.throws(() => kb.requireArticle(s.app, hrIc, priceId.id), /not in the knowledge base/); assert.ok(kb.requireArticle(s.app, sales, priceId.id));
+    assert.ok(!kb.listPublished(s.app, {}, hrIc).some((a) => a.internal)); assert.ok(kb.listPublished(s.app, {}, sales).some((a) => a.id === priceId.id));
+    assert.ok(!kb.listDocs(s.app, '', hrIc).some((a) => a.doc_type === 'Price list')); assert.ok(kb.listDocs(s.app, '', sales).some((a) => a.doc_type === 'Price list'));
+    let sent = ''; kb.kbAi.ask = async (parts) => { sent = parts.map((p) => ('text' in p ? p.text : '')).join('\n'); return { ok: true, text: JSON.stringify({ found: true, answer: 'It prints and encodes UHF labels.', sources: [1] }) }; };
+    const q = await kb.ask(s.app, hrIc, 'Zebra ZD621R reference price'); await kb.answer(s.app, hrIc, q.qid); assert.ok(sent.includes('prints and encodes') && !sent.includes('1 lakh 20 thousand'), 'the price never reaches the written answer for someone who may not see it');
+    const q2 = await kb.ask(s.app, sales, 'Zebra ZD621R reference price'); await kb.answer(s.app, sales, q2.qid); assert.ok(sent.includes('1 lakh 20 thousand') && sent.includes('status of this article: Internal reference only'));
+    const c = await login(hr.email); assert.equal((await c.get(`/kb/${priceId.id}`)).status, 404); const t = await (await c.get('/kb?q=Zebra+ZD621R+reference+price')).text(); assert.ok(!t.includes(priceId.id) && !t.includes('1 lakh'));
+    const pid = s.app.db.get<{ id: string }>("SELECT id FROM kb_articles WHERE title = 'Hardware price list'")!.id; assert.equal((await c.get(`/kb/${pid}`)).status, 404); assert.equal((await c.get(`/kb/${pid}/file`)).status, 404); assert.ok(!(await (await c.get('/sales-docs')).text()).includes('Hardware price list'));
+    const open = s.app.db.get<{ id: string }>("SELECT id FROM kb_articles WHERE ext_id = 'LS-91'")!.id; assert.throws(() => kb.setInternal(s.app, sales, open, true), /Support lead/);
+    kb.setInternal(s.app, lead, open, true); assert.throws(() => kb.requireArticle(s.app, hrIc, open), /not in the knowledge base/); kb.setInternal(s.app, lead, open, false); assert.ok(kb.requireArticle(s.app, hrIc, open));
+  });
+});

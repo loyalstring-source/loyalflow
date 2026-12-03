@@ -1705,5 +1705,12 @@ ALTER TABLE kb_articles ADD COLUMN public_url TEXT NOT NULL DEFAULT '';
 CREATE TABLE kb_shares (id INTEGER PRIMARY KEY AUTOINCREMENT, article_id TEXT NOT NULL, by_id TEXT REFERENCES employees(id), sent_to TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL);
 CREATE INDEX idx_kb_shares_article ON kb_shares (article_id, created_at);
 `
+  },
+  {
+    // Entries the source marks as internal (reference prices, quote rules) are open only to Sales, Pre-sales, Support leads and management.
+    id: '0045_kb_internal_entries',
+    sql: `
+UPDATE kb_articles SET internal = 1 WHERE internal = 0 AND lower(evidence) LIKE '%internal%only%';
+`
   }
 ];

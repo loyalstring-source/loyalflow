@@ -39,12 +39,20 @@ export function approvers(app: App): string[] {
 export const canApprove = (app: App, u: Employee): boolean => approvers(app).includes(u.id);
 /** Support, team leads, heads of department and executives can write. Everybody reads. */
 export const canWrite = (app: App, u: Employee): boolean => canApprove(app, u) || isExecutive(u) || deptCode(app.db, u) === 'SUP' || u.functional_role === 'hod' || u.functional_role === 'team_lead';
-const canSee = (app: App, u: Employee, a: Article): boolean => a.status === 'published' || canApprove(app, u) || a.author_id === u.id || (canWrite(app, u) && a.status !== 'archived');
+/**
+ * Internal entries (price lists, reference prices, quote rules) are open only to Sales, Pre-sales, Support leads and management:
+ * the COO, the CEO, other executives, heads of department and administrators. Nobody else can open, search or be answered from them.
+ */
+export function canSeeInternal(app: App, u: Employee): boolean {
+  if (canApprove(app, u) || isExecutive(u) || u.functional_role === 'hod' || !!u.is_admin) return true;
+  const d = deptCode(app.db, u); return d === 'SAL' || d === 'PRE';
+}
+const canSee = (app: App, u: Employee, a: Article): boolean => (!a.internal || canSeeInternal(app, u)) && (a.status === 'published' || canApprove(app, u) || a.author_id === u.id || (canWrite(app, u) && a.status !== 'archived'));
 
 export const getArticle = (app: App, id: string): Article | undefined => app.db.get<Article>(`${SEL} WHERE a.id = ?`, [id]);
 export function requireArticle(app: App, u: Employee, id: string): Article { const a = getArticle(app, id); if (!a || !canSee(app, u, a)) throw new HttpError(404, 'That article is not in the knowledge base.'); return a; }
-export function listPublished(app: App, f: { kind?: string; product?: string; collection?: string } = {}): Article[] {
-  const w = ["a.status = 'published'"]; const p: string[] = [];
+export function listPublished(app: App, f: { kind?: string; product?: string; collection?: string } = {}, viewer?: Employee): Article[] {
+  const w = ["a.status = 'published'"]; const p: string[] = []; if (viewer && !canSeeInternal(app, viewer)) w.push('a.internal = 0');
   if (f.kind && (KINDS as string[]).includes(f.kind)) { w.push('a.kind = ?'); p.push(f.kind); }
   if (f.product) { w.push('a.product = ?'); p.push(f.product); }
   if (f.collection) { w.push('a.collection = ?'); p.push(f.collection); }
@@ -247,8 +255,9 @@ export function terms(q: string): string[] { return [...new Set((q.toLowerCase()
 export const cautious = (evidence: string): boolean => /check|confirm|design|internal|approval|required|draft|review|unverified/i.test(evidence);
 export interface Hit { id: string; kind: Kind; title: string; product: string; video_url: string; file_name: string; snippet: string; text: string; collection: string; evidence: string; flags: number; doc_type: string }
 /** Published articles that match, best first, each with its best passage. Marks \u0001 and \u0002 surround the matched words. */
-export function search(app: App, q: string, limit = 6): Hit[] {
-  const ts = terms(q); if (!ts.length) return [];
+/** With a viewer, internal entries are left out unless that person may see them. Every search made for a person passes the person. */
+export function search(app: App, q: string, limit = 6, viewer?: Employee): Hit[] {
+  const ts = terms(q); if (!ts.length) return []; const open = !viewer || canSeeInternal(app, viewer);
   let rows: { article_id: string; snip: string; text: string; r: number; kind: string }[] = [];
   try { rows = app.db.all(`SELECT i.article_id, snippet(kb_index, 2, char(1), char(2), ' … ', 30) AS snip, i.text, bm25(kb_index, 0.0, 6.0, 1.0) AS r, a.kind FROM kb_index i JOIN kb_articles a ON a.id = i.article_id WHERE kb_index MATCH ? ORDER BY r LIMIT 80`, [ts.map((t) => `"${t.replace(/"/g, '')}"*`).join(' OR ')]); } catch { rows = []; }
   // An entry written as a question and its answer is the better reply to a question than a page of field definitions that happens to share its words.
@@ -256,7 +265,7 @@ export function search(app: App, q: string, limit = 6): Hit[] {
   // No one collection may take more than half the places, so a large reference set cannot crowd out the short direct answers.
   const out: Hit[] = []; const seen = new Set<string>(); const per = new Map<string, number>(); const cap = Math.max(2, Math.ceil(limit / 2));
   for (const r of rows) {
-    if (seen.has(r.article_id)) continue; seen.add(r.article_id); const a = getArticle(app, r.article_id); if (!a || a.status !== 'published') continue;
+    if (seen.has(r.article_id)) continue; seen.add(r.article_id); const a = getArticle(app, r.article_id); if (!a || a.status !== 'published' || (a.internal && !open)) continue;
     if (a.collection) { const n = per.get(a.collection) || 0; if (n >= cap) continue; per.set(a.collection, n + 1); }
     out.push({ id: a.id, kind: a.kind, title: a.title, product: a.product, video_url: a.video_url, file_name: a.file_name, snippet: r.snip, text: r.text, collection: a.collection, evidence: a.evidence, flags: openFlagCount(app, a.id), doc_type: a.doc_type }); if (out.length >= limit) break;
   }
@@ -280,10 +289,10 @@ export interface Question { id: number; employee_id: string | null; question: st
 /** Search for a question and note that it was asked. When nothing matches and AI is on, the question is first turned into English search words. */
 export async function ask(app: App, u: Employee, question: string): Promise<{ qid: number; hits: Hit[] }> {
   const q = question.replace(/\s+/g, ' ').trim().slice(0, 300); if (q.length < 3) throw new HttpError(400, 'Type your question.');
-  let hits = search(app, q);
+  let hits = search(app, q, 6, u);
   if (!hits.length && settings(app).enabled) {
     const r = await gemini(app, [{ text: `A staff member of a company that sells RFID jewellery-stock software and hardware typed this question, possibly in Hindi or mixed Hindi and English:\n"${q}"\nGive up to 8 English search keywords for it, separated by spaces. Only the keywords.` }], {});
-    if (r.ok && r.text) hits = search(app, r.text.slice(0, 200));
+    if (r.ok && r.text) hits = search(app, r.text.slice(0, 200), 6, u);
   }
   const res = app.db.run('INSERT INTO kb_questions (employee_id, question, found, created_at) VALUES (?, ?, ?, ?)', [u.id, q, hits.length ? 1 : 0, new Date().toISOString()]);
   return { qid: Number(res.lastInsertRowid), hits };
@@ -294,8 +303,8 @@ export interface Answer { state: 'off' | 'ok' | 'none' | 'error'; text: string; 
 export async function answer(app: App, u: Employee, qid: number): Promise<Answer> {
   const row = app.db.get<Question>('SELECT * FROM kb_questions WHERE id = ?', [qid]); if (!row || row.employee_id !== u.id) throw new HttpError(404, 'That question is not on record.');
   if (!settings(app).enabled) return { state: 'off', text: '', sources: [] };
-  let hits = search(app, row.question, 5);
-  if (!hits.length && row.found) { const r = await gemini(app, [{ text: `Give up to 8 English search keywords, separated by spaces, for this question (it may be in Hindi or mixed Hindi and English): "${row.question}". Only the keywords.` }], {}); if (r.ok && r.text) hits = search(app, r.text.slice(0, 200), 5); }
+  let hits = search(app, row.question, 5, u);
+  if (!hits.length && row.found) { const r = await gemini(app, [{ text: `Give up to 8 English search keywords, separated by spaces, for this question (it may be in Hindi or mixed Hindi and English): "${row.question}". Only the keywords.` }], {}); if (r.ok && r.text) hits = search(app, r.text.slice(0, 200), 5, u); }
   if (!hits.length) { app.db.run('UPDATE kb_questions SET answered = 2 WHERE id = ?', [qid]); return { state: 'none', text: '', sources: [] }; }
   const prompt = `You help the staff of Loyal String (Sparkle RFID), a company that sells RFID jewellery-stock software and hardware. Answer the question using ONLY the numbered passages below, which come from the company's own knowledge base.
 Rules:
@@ -396,19 +405,19 @@ export function importFile(app: App, actor: Employee, file: { name: string; base
     for (const e of entries) {
       const title = clean(e.title, 160); const body = clean(e.body, 60_000); const extId = clean(e.extId, 60);
       if (title.length < 4 || body.length < 20) { if (title || body) problems.push(`${e.from}: left out, the ${title.length < 4 ? 'question or title' : 'answer'} is missing or too short.`); continue; }
-      const f = { product: clean(e.product, 60), tags: clean(e.tags, 200), video: clean(e.videoUrl, 300), collection: clean(e.collection, 60), evidence: clean(e.evidence, 80), source: clean(e.source, 300) };
+      const f = { product: clean(e.product, 60), tags: clean(e.tags, 200), video: clean(e.videoUrl, 300), collection: clean(e.collection, 60), evidence: clean(e.evidence, 80), source: clean(e.source, 300) }; const internal = /internal.*only/i.test(f.evidence) ? 1 : 0;
       const hit = (extId && byExt.get(extId)) || byTitle.get(norm(title));
       if (hit) {
         const old = getArticle(app, hit)!;
         if (!extId || !byExt.get(extId) || (old.title === title && old.body === body)) { skipped++; if (skippedTitles.length < 12) skippedTitles.push(title); continue; }
         // same reference, new text: a waiting entry is replaced; a published one gets a proposed change unless a checker is publishing
         if (old.status === 'published' && !publishNow) app.db.run('UPDATE kb_articles SET pending = ?, pending_by = ?, pending_at = ? WHERE id = ?', [JSON.stringify({ title, body, product: f.product, tags: f.tags, videoUrl: f.video, reviewOn: '' } satisfies Proposed), actor.id, at, hit]);
-        else { app.db.run('UPDATE kb_articles SET title = ?, body = ?, product = ?, tags = ?, video_url = ?, collection = ?, evidence = ?, source = ?, updated_at = ? WHERE id = ?', [title, body, f.product, f.tags, f.video, f.collection, f.evidence, f.source, at, hit]); if (old.status === 'published') reindex(app, hit); }
+        else { app.db.run('UPDATE kb_articles SET title = ?, body = ?, product = ?, tags = ?, video_url = ?, collection = ?, evidence = ?, source = ?, internal = MAX(internal, ?), updated_at = ? WHERE id = ?', [title, body, f.product, f.tags, f.video, f.collection, f.evidence, f.source, internal, at, hit]); if (old.status === 'published') reindex(app, hit); }
         updated++; continue;
       }
       const id = app.db.nextId('KB');
-      app.db.run(`INSERT INTO kb_articles (id, kind, title, body, product, tags, video_url, status, author_id, pending_by, pending_at, ext_id, collection, evidence, source, batch, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [id, e.kind, title, body, f.product, f.tags, f.video, actor.id, actor.id, at, extId, f.collection, f.evidence, f.source, loadId, at, at]);
+      app.db.run(`INSERT INTO kb_articles (id, kind, title, body, product, tags, video_url, status, author_id, pending_by, pending_at, ext_id, collection, evidence, source, batch, internal, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [id, e.kind, title, body, f.product, f.tags, f.video, actor.id, actor.id, at, extId, f.collection, f.evidence, f.source, loadId, internal, at, at]);
       if (extId) byExt.set(extId, id); byTitle.set(norm(title), id); byCollection[f.collection || 'No collection'] = (byCollection[f.collection || 'No collection'] || 0) + 1;
       if (publishNow) publish(app, actor, getArticle(app, id)!); added++;
     }
@@ -458,7 +467,7 @@ export const canManageDocs = (app: App, u: Employee): boolean => !!u.id && getSe
 export const docExpired = (a: Article, today = localDateString(new Date())): boolean => !!a.review_on && a.review_on < today;
 /** A document can be sent to a customer when it is not internal, is in date, and has its website link. */
 export const docShareable = (a: Article): boolean => a.kind === 'doc' && a.status === 'published' && !a.internal && !!a.public_url && !docExpired(a);
-export function listDocs(app: App, type = ''): Article[] { return app.db.all<Article>(`${SEL} WHERE a.kind = 'doc' AND a.status = 'published'${type ? ' AND a.doc_type = ?' : ''} ORDER BY a.doc_type, a.title`, type ? [type] : []); }
+export function listDocs(app: App, type = '', viewer?: Employee): Article[] { return app.db.all<Article>(`${SEL} WHERE a.kind = 'doc' AND a.status = 'published'${type ? ' AND a.doc_type = ?' : ''}${viewer && !canSeeInternal(app, viewer) ? ' AND a.internal = 0' : ''} ORDER BY a.doc_type, a.title`, type ? [type] : []); }
 export interface DocInput { id?: string; title?: string; docType?: string; product?: string; tags?: string; body?: string; version?: string; internal?: boolean; publicUrl?: string; validUntil?: string; file?: { base64: string; name: string } | null }
 export async function saveDoc(app: App, actor: Employee, input: DocInput): Promise<{ article: Article; note: string }> {
   if (!canManageDocs(app, actor)) throw new HttpError(403, 'Sales documents are added and changed by the COO.');
@@ -504,3 +513,10 @@ export function logShare(app: App, u: Employee, id: string, to: string): void {
 }
 export const sharesOf = (app: App, id: string): Share[] => app.db.all<Share>('SELECT s.id, s.sent_to, s.created_at, e.full_name AS by_name FROM kb_shares s LEFT JOIN employees e ON e.id = s.by_id WHERE s.article_id = ? ORDER BY s.created_at DESC LIMIT 12', [id]);
 export const shareCount = (app: App, id: string): number => app.db.get<{ n: number }>('SELECT COUNT(*) AS n FROM kb_shares WHERE article_id = ?', [id])!.n;
+
+/** A checker marks an article internal (Sales, Pre-sales, Support leads and management only) or opens it to everyone. Sales documents set this on their own form. */
+export function setInternal(app: App, actor: Employee, id: string, internal: boolean): Article {
+  if (!canApprove(app, actor)) throw new HttpError(403, 'This is set by the Support lead, the COO or the CEO.'); const a = getArticle(app, id); if (!a) throw new HttpError(404, 'That article is not in the knowledge base.');
+  if (a.kind === 'doc') throw new HttpError(400, 'For a sales document, tick or untick "Internal only" on its Edit page.');
+  app.db.run('UPDATE kb_articles SET internal = ? WHERE id = ?', [internal ? 1 : 0, id]); audit(app.db, { entity: 'kb_article', entityId: id, action: internal ? 'made_internal' : 'opened_to_all', actorId: actor.id }); return getArticle(app, id)!;
+}

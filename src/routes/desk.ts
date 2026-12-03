@@ -50,7 +50,7 @@ export function register(r: Router<Employee>, app: App): void {
   r.get('/tickets/:id', (ctx) => {
     const v = view(ctx);
     const d = ticketDetail(app, v.user, ctx.params.id);
-    if (!ctx.partial) { d.kb = kbSearch(app, d.t.subject, 3); d.kbWrite = kbCanWrite(app, v.user); }
+    if (!ctx.partial) { d.kb = kbSearch(app, d.t.subject, 3, v.user); d.kbWrite = kbCanWrite(app, v.user); }
     return render(ctx, () => ticketPage(v, d), () => ticketDrawer(v, d));
   });
 
