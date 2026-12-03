@@ -260,7 +260,7 @@ describe('hold, decision, offer and onboarding', () => {
     assert.equal(after.status, 'active', 'accepting an offer does not make anybody hired');
     const ob = onboardingOf(s.app, a.id)!;
     const items = () => onboardingItems(s.app, ob.id);
-    assert.equal(items().length, 7);
+    assert.equal(items().length, 3);
 
     assert.equal((await hr.postJson(`/hire/app/${a.id}/onboarding/complete`, {})).status, 400, 'nothing is done yet');
 

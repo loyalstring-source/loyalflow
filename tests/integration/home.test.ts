@@ -12,8 +12,8 @@ after(async () => { await s.close(); });
 describe('home', () => {
   test('attendance adds up team by team, and people on leave are not counted as missing', () => {
     const db = s.app.db; const b = emp(s.app, BDM); db.run('DELETE FROM attendance WHERE date = ?', [today]);
-    const heads = db.get<{ n: number }>("SELECT COUNT(*) AS n FROM employees WHERE status = 'active' AND id <> 'LS001'")!.n;
-    let h = buildHome(s.app); assert.ok(!h.att.missing.some((p) => p.id === 'LS001'), 'the CEO does not check in, so he is not counted'); assert.equal(h.att.heads, heads); assert.equal(h.att.inn, 0); assert.equal(h.att.notIn + h.att.leave, heads);
+    const heads = db.get<{ n: number }>("SELECT COUNT(*) AS n FROM employees WHERE status = 'active' AND id <> 'LS001' AND functional_role <> 'executive'")!.n;
+    let h = buildHome(s.app); assert.ok(!h.att.missing.some((p) => p.id === 'LS001'), 'the CEO does not check in, so he is not counted'); assert.ok(!h.att.missing.some((p) => p.id === 'LS002'), 'executives are left out'); assert.equal(h.att.heads, heads); assert.equal(h.att.inn, 0); assert.equal(h.att.notIn + h.att.leave, heads);
     db.run("INSERT INTO attendance (employee_id, date, check_in, status) VALUES (?, ?, ?, 'present')", [b.id, today, new Date().toISOString()]);
     h = buildHome(s.app); assert.equal(h.att.inn, 1); assert.ok(!h.att.missing.some((p) => p.id === b.id));
     for (const r of h.att.rows) assert.equal(r.inn + r.leave + r.notIn, r.heads);

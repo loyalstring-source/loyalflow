@@ -20,11 +20,19 @@ function claimRow(c: Claim, opts: { who?: boolean; action?: Raw } = {}): Raw {
     ${opts.action || status(c)}</li>`;
 }
 
+export interface PayChoice { title: string; about: string; icon: string; go?: { label: string; href?: string; modal?: string }; ask?: string }
+/** One page that sends a person to the right form for spending company money. */
+export function payGuidePage(v: View, choices: PayChoice[]): Raw {
+  return page(v, { title: 'I need to buy or pay', navTab: 'money', subtitle: 'Pick the line that matches. It opens the right form, or tells you who to ask.',
+    body: html`<section class="card"><div class="list">${choices.map((c) => html`<div class="list-row" style="align-items:center"><span class="sq sq-teal" style="flex:none">${icon(c.icon, 18)}</span><span style="flex:1;min-width:0"><b style="display:block">${c.title}</b><span class="small muted">${c.about}</span>${when(c.ask, () => html`<span class="small" style="display:block;margin-top:2px">${c.ask}</span>`)}</span>${when(c.go, () => button(c.go!.label, c.go!.modal ? { modal: c.go!.modal, kind: 'primary', size: 'sm' } : { href: c.go!.href, kind: 'primary', size: 'sm' }))}</div>`)}</div></section>
+      <p class="small muted">Every request is approved before money moves, and every payment shows in the ledger.</p>` });
+}
+
 export interface MyMoneyData { claims: Claim[]; balance: number; advances: (Claim & { state: AdvanceState; days: number })[]; accounts: boolean }
 export function myMoneyPage(v: View, d: MyMoneyData): Raw {
   const open = d.claims.filter((c) => ['pending', 'approved'].includes(c.status) || (c.kind === 'advance' && c.status === 'paid')); const closed = d.claims.filter((c) => !open.includes(c));
   return page(v, { title: 'Expenses and advances', navTab: 'money', subtitle: 'Claim what you spent, ask for an advance, and settle an advance with bills. Accounts pays after approval. None of this goes through salary.',
-    actions: html`${button('Ask for an advance', { modal: '/money/new?kind=advance', icon: 'rupee' })}${when(d.advances.length, () => button('Settle an advance', { modal: '/money/new?kind=settlement', icon: 'check' }))}${button('Claim an expense', { modal: '/money/new?kind=reimbursement', kind: 'primary', icon: 'plus' })}`,
+    actions: html`${button('Not sure which form?', { href: '/pay', kind: 'ghost' })}${button('Ask for an advance', { modal: '/money/new?kind=advance', icon: 'rupee' })}${when(d.advances.length, () => button('Settle an advance', { modal: '/money/new?kind=settlement', icon: 'check' }))}${button('Claim an expense', { modal: '/money/new?kind=reimbursement', kind: 'primary', icon: 'plus' })}`,
     body: html`${tabs(v, 'mine', d.accounts)}
       <section class="card mn-bal ${d.balance > 0.99 ? 'mn-hold' : d.balance < -0.99 ? 'mn-owed' : ''}"><span>${balanceLine(d.balance)}</span><a class="small" href="/money/ledger">See my ledger</a></section>
       ${when(d.advances.length, () => html`<section class="card"><div class="card-head"><h2>Advances to settle</h2><span class="small muted">Submit bills against each; hand back what was not spent</span></div><ul class="list">${d.advances.map((a) => html`<li><span style="flex:1;min-width:0"><a href="/money/${a.id}" style="color:inherit"><b style="display:block;font-size:13px">${inr(a.amount)} · ${a.category}</b></a><span class="small muted">${a.id} · given ${fmtDate(a.paid_at)} · ${a.days} day${a.days === 1 ? '' : 's'} ago · bills accepted ${inr(a.state.billed)}${when(a.state.pendingBills, () => html` · ${inr(a.state.pendingBills)} waiting for approval`)}</span></span><b class="num ${a.state.balance > 0 ? '' : 'c-good'}">${a.state.balance > 0.99 ? `${inr(a.state.balance)} to account for` : a.state.balance < -0.99 ? `${inr(-a.state.balance)} due to you` : 'Accounted'}</b>${button('Add bills', { modal: `/money/new?kind=settlement&advance=${a.id}`, size: 'sm', kind: 'primary' })}</li>`)}</ul></section>`)}

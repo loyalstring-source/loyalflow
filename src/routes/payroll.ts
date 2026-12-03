@@ -158,7 +158,7 @@ export function register(r: Router<Employee>, app: App): void {
     const month = /^\d{4}-\d{2}$/.test(ctx.query.get('month') || '') ? ctx.query.get('month')! : localDateString(new Date()).slice(0, 7);
     const canSeeTeam = scope.level !== 'self' || can(app.db, v.user, 'people.admin');
     const people = canSeeTeam ? listEmployees(app.db, { status: 'active' }).filter((e) => scope.people.has(e.id)) : [v.user];
-    const team = canSeeTeam ? people.slice(0, 40).map((e) => { const s = monthSheet(app, e, month); return { employee: e, present: s.present, leave: s.leave, absent: s.absent, late: s.late }; }) : [];
+    const team = canSeeTeam ? people.filter((e) => e.functional_role !== 'executive').slice(0, 40).map((e) => { const s = monthSheet(app, e, month); return { employee: e, present: s.present, leave: s.leave, absent: s.absent, late: s.late }; }) : [];
     return htmlResponse(attendancePage(v, { month, months: recentMonths(12), employee, self: employee.id === v.user.id, sheet: monthSheet(app, employee, month), regularisations: listRegularisations(app, { employeeId: employee.id, limit: 12 }), team, canSeeTeam, people, standing: lateStanding(app, employee.id, month), canManage: canEditRules(app, v.user), rules: attendanceRules(app) }));
   });
   r.get('/attendance/regularise', (ctx) => htmlResponse(regulariseModal(view(ctx), attendanceRules(app).missPunchWindowDays)));

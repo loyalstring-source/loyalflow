@@ -12,6 +12,9 @@ import * as rec from '../modules/money/recurring.ts';
 import { getReport } from '../modules/reports/engine.ts';
 import { listDeals } from '../modules/sales/service.ts';
 import { recurringPage, recurringDetailPage, recurringModal, recurringPayModal } from '../ui/pages/money.ts';
+import { payGuidePage, type PayChoice } from '../ui/pages/money.ts';
+import { canBuy, canRaiseOffice } from '../modules/orders/supply.ts';
+import { pettyHolders } from '../modules/money/service.ts';
 import { myMoneyPage, newClaimModal, claimPage, payModal, accountsPage, ledgerPage, vendorModal, pettyModal, moneySettingsModal } from '../ui/pages/money.ts';
 import { listDepartments } from '../modules/people/model.ts';
 import * as lists from '../lib/lists.ts';
@@ -19,6 +22,21 @@ import { done, fail, view, user, str, num } from './helpers.ts';
 
 export function register(r: Router<Employee>, app: App): void {
   r.get('/money', (ctx) => { const v = view(ctx); const me = v.user; return htmlResponse(myMoneyPage(v, { claims: myClaims(app, me.id), balance: balanceOf(app, me.id), advances: openAdvances(app, me.id), accounts: isAccounts(app, me) })); });
+  r.get('/pay', (ctx) => {
+    const v = view(ctx); const u = v.user; const acc = isAccounts(app, u); const buy = canBuy(app, u); const office = canRaiseOffice(app, u); const holders = pettyHolders(app);
+    const names = (ids: string[]): string => listEmployees(app.db, { status: 'active' }).filter((e) => ids.includes(e.id)).map((e) => e.full_name).join(' or ');
+    const choices: PayChoice[] = [
+      { icon: 'rupee', title: 'I paid from my own pocket', about: 'Travel, food on a visit, courier, anything you paid for the company. Attach the bill.', go: { label: 'Claim an expense', modal: '/money/new?kind=reimbursement' } },
+      { icon: 'rupee', title: 'I need money before I spend', about: 'For a trip or a site visit. You settle it with bills afterwards.', go: { label: 'Ask for an advance', modal: '/money/new?kind=advance' } },
+      { icon: 'laptop', title: 'Something for the office', about: 'Stationery, toiletries, furniture, repairs, a laptop. It can be bought on credit and paid later.', ...(office ? { go: { label: 'Office purchase', href: '/office/new' } } : { ask: 'Ask HR. They raise it and the COO or CEO approves.' }) },
+      { icon: 'rupee', title: 'A small cash spend', about: 'Tea, a courier, a small repair, paid from petty cash.', ...(holders.includes(u.id) || acc ? { go: { label: 'Petty cash', href: '/office/petty' } } : { ask: holders.length ? `Ask ${names(holders)}, who hold the petty cash.` : 'Nobody holds petty cash yet. Ask Accounts.' }) },
+      { icon: 'grid', title: 'Material or parts for a customer order', about: 'Tags, readers, antennas and other items that go into an order.', ...(buy ? { go: { label: 'Purchase request', href: '/purchases/new' } } : { ask: 'Open the order and press "Ask Accounts to buy what is short". Accounts raises the purchase.' }) },
+      ...(acc ? [{ icon: 'file', title: 'A bill has come from a vendor', about: 'A bill with no purchase request behind it, such as rent, electricity or a service.', go: { label: 'Accounts desk', href: '/money/accounts' } },
+        { icon: 'calendar', title: 'Something paid every month or year', about: 'Rent, software, insurance, internet. Set it once and LoyalFlow reminds you before each date.', go: { label: 'Renewals', href: '/money/recurring' } }] as PayChoice[]
+        : [{ icon: 'calendar', title: 'A subscription or a repeating payment', about: 'Software seats, internet, insurance.', ask: 'Tell Accounts. They keep the renewals list.' }] as PayChoice[])
+    ];
+    return htmlResponse(payGuidePage(v, choices));
+  });
   r.get('/money/new', (ctx) => {
     const v = view(ctx); const q = ctx.query.get('kind'); const kind: Kind = q === 'advance' || q === 'settlement' ? q : 'reimbursement';
     const deals = kind === 'reimbursement' && (['SAL', 'PRE'].includes(v.deptCode) || v.isManager) ? listDeals(app, { ownerIds: v.isManager ? undefined : [v.user.id], open: true }).slice(0, 100).map((d) => ({ id: d.id, label: `${d.id} · ${d.customer_name || d.title}` })) : [];

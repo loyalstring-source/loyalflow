@@ -161,7 +161,7 @@ export function monthAttendance(app: App, employee: Employee, month: string): Mo
   const leaves = app.db.all<{ from_date: string; to_date: string }>("SELECT from_date, to_date FROM leave_requests WHERE employee_id = ? AND status = 'approved' AND from_date <= ? AND to_date >= ?", [employee.id, `${month}-${String(daysInMonth).padStart(2, '0')}`, `${month}-01`]);
   const onLeave = (date: string) => leaves.some((l) => l.from_date <= date && l.to_date >= date);
   // During roll-out many days simply have no record. The policy decides whether those are paid (default) or loss of pay.
-  const missingIsPresent = getSetting(app.db, 'payroll').treatMissingAsPresent;
+  const missingIsPresent = getSetting(app.db, 'payroll').treatMissingAsPresent || employee.functional_role === 'executive';
   let presentDays = 0, paidLeaveDays = 0, lopDays = 0, noRecordDays = 0;
   for (const date of dates) {
     if (presentMap.has(date)) { presentDays += presentMap.get(date)!; continue; }

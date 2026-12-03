@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.52.0 — 3 Dec 2026
+
+- **I need to buy or pay**: one page (Home shortcut "Buy or pay", and "Not sure which form?" on Expenses) that lists the ways money goes out in plain words and opens the right form. Where a person may not raise a request themselves, it says who to ask.
+- **One joining list**: the Hiring onboarding list keeps only the three steps that decide "hired" (employee record, training completed, training assessment started). Documents, laptop, email, logins, payroll details and induction are on the person's joining checklist, which now starts by itself when HR creates the employee record from an accepted offer. The "New-hire onboarding" SOP is switched off, and the old "Onboard …" task is no longer created.
+- **Executives and attendance**: executives do not check in. They are no longer shown as absent or late on their own sheet, are left out of today's attendance on Home, the team list and the attendance summary report, and never lose pay for a day without a record.
+
 ## 1.51.1 — 3 Dec 2026
 
 - The left menu is grouped under short headings: My work; Money, orders and assets; Field.

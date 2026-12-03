@@ -121,8 +121,12 @@ export function applyRegularisationDecision(app: App, actor: Employee, regularis
 
 export interface DayRow { date: string; working: boolean; holiday: boolean; checkIn: string | null; checkOut: string | null; status: string; dayValue: number; late: number; onLeave: string | null; note: string; penalty: string; source: string }
 
+/** Executives do not check in. They are never counted absent or late, and never lose pay for a day with no record. */
+export const attendanceExempt = (e: { functional_role: string }): boolean => e.functional_role === 'executive';
+
 /** One month of attendance for a person, day by day. */
-export function monthSheet(app: App, employee: Employee, month: string): { rows: DayRow[]; present: number; leave: number; absent: number; late: number; workingDays: number } {
+export function monthSheet(app: App, employee: Employee, month: string): { rows: DayRow[]; present: number; leave: number; absent: number; late: number; workingDays: number; exempt: boolean } {
+  const exempt = attendanceExempt(employee);
   const [y, m] = month.split('-').map(Number);
   const shift = shiftByCode(app.db, employee.shift_code);
   const holidays = holidaySet(app.db);
@@ -140,13 +144,13 @@ export function monthSheet(app: App, employee: Employee, month: string): { rows:
     if (working) workingDays++;
     const a = byDate.get(date);
     const onLeave = leaves.find((l) => l.from_date <= date && l.to_date >= date)?.type || null;
-    let status = !working ? (isHoliday ? 'holiday' : 'week off') : a?.check_in ? 'present' : onLeave ? 'leave' : date <= today ? 'absent' : '';
-    if (working && a?.check_in) { present += a.day_value ?? 1; if ((a.minutes_late || 0) > 0) late++; }
+    let status = !working ? (isHoliday ? 'holiday' : 'week off') : a?.check_in ? 'present' : onLeave ? 'leave' : date <= today && !exempt ? 'absent' : '';
+    if (working && a?.check_in) { present += a.day_value ?? 1; if ((a.minutes_late || 0) > 0 && !exempt) late++; }
     else if (working && onLeave) leave++;
     else if (working && status === 'absent') absent++;
     rows.push({ date, working, holiday: isHoliday, checkIn: a?.check_in || null, checkOut: a?.check_out || null, status, dayValue: a?.day_value ?? (working ? 0 : 0), late: a?.minutes_late || 0, onLeave, note: a?.note || '', penalty: a?.penalty || '', source: a?.source || '' });
   }
-  return { rows, present, leave, absent, late, workingDays };
+  return { rows, present, leave, absent, late, workingDays, exempt };
 }
 
 // ---------- Holiday calendar ----------

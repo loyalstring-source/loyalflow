@@ -265,3 +265,14 @@ describe('the punching machine', () => {
     void saveDevice;
   });
 });
+
+test('executives are never absent and never lose pay for days without a record', async () => {
+  const { monthSheet } = await import('../../src/modules/hr/attendance.ts'); const { monthAttendance } = await import('../../src/modules/hr/payroll.ts'); const { setSetting, getSetting } = await import('../../src/lib/settings.ts');
+  const app = testApp();
+  const coo = app.db.get<any>("SELECT * FROM employees WHERE id = 'LS002'"); const ic = app.db.get<any>("SELECT * FROM employees WHERE functional_role = 'ic' AND status = 'active' LIMIT 1");
+  const d = new Date(); d.setMonth(d.getMonth() - 1); const month = d.toISOString().slice(0, 7);
+  setSetting(app.db, 'payroll', { ...getSetting(app.db, 'payroll'), treatMissingAsPresent: false }, null);
+  const a = monthSheet(app, coo, month); assert.equal(a.absent, 0); assert.equal(a.exempt, true); assert.ok(!a.rows.some((r) => r.status === 'absent'));
+  const b = monthSheet(app, ic, month); assert.ok(b.absent > 0);
+  assert.equal(monthAttendance(app, coo, month).lopDays, 0); assert.ok(monthAttendance(app, ic, month).lopDays > 0);
+});

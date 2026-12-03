@@ -197,3 +197,11 @@ describe('the new Accounts screens', () => {
     assert.match(await (await bdm.get('/money/new?kind=reimbursement&partial=1')).text(), /Supplier GSTIN/);
   });
 });
+
+test('the buy-or-pay page opens for anyone and offers only the forms that person may use', async () => {
+  const h = await import('../helpers.ts'); const srv = await h.startServer();
+  try {
+    const ic = new h.Client(srv.base); await ic.login(h.SUPPORT_IC); const a = await ic.get('/pay'); const at = await a.text(); assert.equal(a.status, 200); assert.ok(at.includes('Claim an expense')); assert.ok(!at.includes('href="/office/new"')); assert.ok(at.includes('Ask HR'));
+    const hr = new h.Client(srv.base); await hr.login(h.HR); const bt = await (await hr.get('/pay')).text(); assert.ok(bt.includes('href="/office/new"'));
+  } finally { await srv.close(); }
+});

@@ -4,6 +4,7 @@
 //   1. A candidate record and their CV are visible only to HR and to people put on that application.
 //   2. No score rejects anybody. A low scorecard is evidence; a human writes the decision and the reason.
 //   3. No offer is ever issued automatically. It is drafted, approved, then issued by a named person.
+import { startChecklist } from '../people/checklists.ts';
 import { can } from '../../lib/scope.ts';
 import type { App } from '../../app.ts';
 import { HttpError } from '../../lib/http.ts';
@@ -695,12 +696,8 @@ export function onboardFromOffer(app: App, actor: Employee, offerId: string, inp
   app.db.run("UPDATE onboarding_items SET done_at = ?, done_by = ? WHERE onboarding_id = ? AND key = 'employee_record' AND done_at IS NULL", [at, actor.id, ob.id]);
   refreshOnboardingStatus(app, ob.id);
   audit(app.db, { actorId: actor.id, entity: 'employee', entityId: input.employeeId.trim(), action: 'onboarded', after: { fromCandidate: cand.id, offer: offerId } });
-  const sop = app.db.get<{ id: string }>("SELECT id FROM sop_definitions WHERE id = 'SOP-HR-ONBOARD' OR lower(name) LIKE '%onboard%' LIMIT 1");
-  createTask(app, actor, {
-    kind: 'task', type: 'general', title: `Onboard ${cand.full_name} (${input.employeeId.trim()})`,
-    details: `Joining ${o.joining_date}. ${sop ? `Run ${sop.id}.` : 'Laptop, email, PF and ESI enrolment, induction.'} Set the salary structure in Payroll before the first payroll run.`,
-    assigneeId: actor.id, requesterId: actor.id, link: '/people', dueAt: o.joining_date ? `${o.joining_date}T03:30:00.000Z` : null
-  });
+  // The one joining list: device, email, logins, documents, payroll details and the first-week plan.
+  startChecklist(app, null, input.employeeId.trim(), 'joining');
   return { employeeId: input.employeeId.trim() };
 }
 
@@ -711,19 +708,18 @@ export interface OnboardingItem { id: number; onboarding_id: number; key: string
 
 /** The checklist every new joiner gets. The three `gate` items must be done before onboarding can be completed. */
 export const ONBOARDING_TEMPLATE: { key: string; label: string; gate: boolean; dueDays: number }[] = [
-  { key: 'documents', label: 'Joining documents collected (ID, address, bank, education)', gate: false, dueDays: 0 },
+  // Documents, device, email, logins, payroll details and induction are on the person's joining checklist (People), not here.
   { key: 'employee_record', label: 'Employee record created in LoyalFlow', gate: true, dueDays: 0 },
-  { key: 'it_setup', label: 'Laptop, email and system access ready', gate: false, dueDays: 1 },
-  { key: 'statutory', label: 'PF and ESI enrolment, salary structure set in Payroll', gate: false, dueDays: 7 },
-  { key: 'induction', label: 'Induction done: team, manager, SOPs, house rules', gate: false, dueDays: 3 },
   { key: 'training_done', label: 'Training completed', gate: true, dueDays: 21 },
   { key: 'training_assessment', label: 'Training assessment started', gate: true, dueDays: 21 }
 ];
 
+/** Steps that used to be here and now live on the joining checklist. They are dropped even from a list saved earlier. */
+const MOVED_TO_JOINING = ['documents', 'it_setup', 'statutory', 'induction'];
 const ONBOARDING_GATES = ONBOARDING_TEMPLATE.filter((t) => t.gate).map((t) => t.key);
 listDef('hire.onboarding').keep = ONBOARDING_GATES;
 setDefaults('hire.onboarding', ONBOARDING_TEMPLATE.map((t) => ({ value: t.key, label: t.label, n: t.dueDays, active: true })));
-onList('hire.onboarding', (items) => { ONBOARDING_TEMPLATE.length = 0; ONBOARDING_TEMPLATE.push(...items.filter((i) => i.active).map((i) => ({ key: i.value, label: i.label, gate: ONBOARDING_GATES.includes(i.value), dueDays: i.n ?? 0 }))); });
+onList('hire.onboarding', (items) => { ONBOARDING_TEMPLATE.length = 0; ONBOARDING_TEMPLATE.push(...items.filter((i) => i.active && !MOVED_TO_JOINING.includes(i.value)).map((i) => ({ key: i.value, label: i.label, gate: ONBOARDING_GATES.includes(i.value), dueDays: i.n ?? 0 }))); });
 
 export function onboardingOf(app: App, applicationId: string): Onboarding | undefined {
   return app.db.get<Onboarding>('SELECT * FROM onboardings WHERE application_id = ? ORDER BY id DESC LIMIT 1', [applicationId]);

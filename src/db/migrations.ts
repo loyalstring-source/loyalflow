@@ -1656,5 +1656,13 @@ CREATE INDEX idx_people_checklist_items_list ON people_checklist_items (checklis
 ALTER TABLE orders ADD COLUMN track_token TEXT;
 CREATE UNIQUE INDEX idx_orders_track_token ON orders (track_token);
 `
+  },
+  {
+    // One joining list. The hiring list keeps only the three steps that decide "hired"; the onboarding SOP is switched off.
+    id: '0041_one_joining_list',
+    sql: `
+DELETE FROM onboarding_items WHERE done_at IS NULL AND gate = 0 AND key IN ('documents', 'it_setup', 'statutory', 'induction') AND onboarding_id IN (SELECT id FROM onboardings WHERE status <> 'complete');
+UPDATE sop_definitions SET active = 0 WHERE id = 'SOP-HR-ONBOARD';
+`
   }
 ];

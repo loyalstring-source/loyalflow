@@ -136,8 +136,8 @@ export function seedMaster(app: App, opts: { password?: string; mustChange?: boo
         [id, name, EMAIL_OVERRIDE[id] ? `${EMAIL_OVERRIDE[id]}@${cfg.emailDomain}` : emailFor(name, cfg.emailDomain), hash, mustChange ? 1 : 0, designation, dept, subTeam, site, role, manager, shift, id === 'LS001' || id === 'LS002' ? 1 : 0, nowIso, nowIso]);
     }
     for (const s of SOPS) {
-      db.run('INSERT OR IGNORE INTO sop_definitions (id, name, department_id, owner_role, trigger, trigger_detail, steps, version, active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?)',
-        [s.id, s.name, s.department_id, s.owner_role, s.trigger, s.trigger_detail, JSON.stringify(s.steps), nowIso, nowIso]);
+      db.run('INSERT OR IGNORE INTO sop_definitions (id, name, department_id, owner_role, trigger, trigger_detail, steps, version, active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)',
+        [s.id, s.name, s.department_id, s.owner_role, s.trigger, s.trigger_detail, JSON.stringify(s.steps), s.id === 'SOP-HR-ONBOARD' ? 0 : 1, nowIso, nowIso]); // onboarding is the joining checklist now
     }
     for (const key of Object.keys(DEFAULT_SETTINGS) as (keyof typeof DEFAULT_SETTINGS)[]) {
       if (!db.get('SELECT key FROM settings WHERE key = ?', [key])) setSetting(db, key, DEFAULT_SETTINGS[key], null);

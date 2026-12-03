@@ -10,7 +10,7 @@ import { MISS_REASONS, type AttendanceRules } from '../../modules/hr/attendance-
 import { notice } from '../components.ts';
 
 export interface AttendanceData {
-  month: string; months: string[]; employee: Employee; self: boolean; sheet: { rows: DayRow[]; present: number; leave: number; absent: number; late: number; workingDays: number };
+  month: string; months: string[]; employee: Employee; self: boolean; sheet: { rows: DayRow[]; present: number; leave: number; absent: number; late: number; workingDays: number; exempt?: boolean };
   standing: { late: number; allowed: number; penalised: number; penalty: string; grace: number }; canManage: boolean; rules: AttendanceRules;
   regularisations: Regularisation[]; team: { employee: Employee; present: number; leave: number; absent: number; late: number }[]; canSeeTeam: boolean; people: Employee[];
 }
@@ -23,6 +23,7 @@ export function attendancePage(v: View, d: AttendanceData): Raw {
       ${button('Miss-punch request', { modal: '/attendance/regularise', icon: 'edit' })}`,
     body: html`${attendanceTabs('sheet', d.canManage)}
       ${(() => { const st = d.standing; const left = st.allowed - st.late; return notice(st.penalised ? 'crit' : left <= 0 && st.late ? 'warn' : 'accent', html`<b>Late arrivals this month: ${st.late} of ${st.allowed} allowed.</b> On time means within ${st.grace} minutes of shift start. ${st.penalty === 'half_day' ? (st.penalised ? `${st.penalised} day${st.penalised > 1 ? 's have' : ' has'} been counted as a half day for being late beyond the allowance.` : left > 0 ? `${left} more ${left === 1 ? 'is' : 'are'} tolerated; after that each late arrival is a half day.` : 'The allowance is used up: the next late arrival is a half day.') : 'Late arrivals are recorded only.'}`); })()}
+      ${when(s.exempt, () => html`<p class="small muted" style="margin:0 0 10px">Executives do not check in, so days without a record are not counted as absent and do not affect pay.</p>`)}
       <div class="grid grid-4">${statCard({ value: s.present, label: 'Present', tone: 'good', sub: `of ${s.workingDays} working days` })}${statCard({ value: s.leave, label: 'On approved leave', tone: 'accent' })}${statCard({ value: s.absent, label: 'Absent', tone: s.absent ? 'crit' : 'good', sub: 'no record and no leave' })}${statCard({ value: s.late, label: 'Late arrivals', tone: s.late > d.standing.allowed ? 'warn' : 'neutral', sub: `${d.standing.allowed} allowed a month` })}</div>
       <div class="cols"><section class="card col-main"><h2>${monthName(d.month)}</h2>
         <div class="table-wrap" style="margin-top:8px"><table><thead><tr><th>Date</th><th>In</th><th>Out</th><th>Hours</th><th>Status</th><th>Note</th></tr></thead><tbody>

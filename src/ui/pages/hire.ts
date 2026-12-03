@@ -256,6 +256,7 @@ export function applicationPage(v: View, d: ApplicationData): Raw {
           <p class="small muted">Draft the offer, check it, then issue it yourself. Nothing is sent to the candidate automatically. Record the candidate's answer when it arrives.</p></section>`)}
         ${when(d.onboarding, () => html`<section class="card">
           <div class="card-head"><h2>Onboarding</h2>${pill(d.onboarding!.status === 'complete' ? 'Complete' : d.onboarding!.status === 'in_progress' ? 'In progress' : 'Not started', d.onboarding!.status === 'complete' ? 'good' : d.onboarding!.status === 'in_progress' ? 'accent' : 'ink')}</div>
+          <p class="small muted" style="margin:6px 0 0">Only the steps that decide "hired" are here. Documents, laptop, email, logins and payroll details are on the person's <a href="/people/checklists">joining checklist</a>, which starts when you create the employee record.</p>
           <div class="list" style="margin-top:8px">${d.onboardingItems.map((it) => html`<div class="list-row" style="align-items:center">
             <span><b class="small" style="${it.done_at ? 'text-decoration:line-through;color:var(--faint)' : ''}">${it.label}</b>${when(it.gate === 1, () => html` ${pill('Required', 'violet')}`)}<br>
               <span class="xs muted">${it.done_at ? `Done by ${it.done_by_name || '—'} on ${fmtDate(it.done_at)}` : `${it.owner_name || 'HR'} · due ${it.due_date ? fmtDate(it.due_date) : '—'}`}</span></span>

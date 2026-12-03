@@ -66,6 +66,7 @@ export function todayPage(v: View, d: TodayData): Raw {
   if (dept === 'ACC') { actions.push(quickAction('Payments to claim', 'rupee', { href: '/orders/payments' })); actions.push(quickAction('Accounts desk', 'file', { href: '/money/accounts' })); actions.push(quickAction('Purchases', 'rupee', { href: '/purchases' })); }
   if (dept === 'HR') { actions.push(quickAction('People', 'people', { href: '/people' })); actions.push(quickAction('Company assets', 'laptop', { href: '/assets/all' })); actions.push(quickAction('Joining and leaving', 'checklist', { href: '/people/checklists' })); }
   if (dept === 'SAL' || dept === 'PRE') actions.push(quickAction('Claim a payment', 'rupee', { href: '/orders/payments' }));
+  actions.push(quickAction('Buy or pay', 'rupee', { href: '/pay' }));
   actions.push(quickAction('Request leave', 'calendar', { modal: '/approvals/leave/new' }));
   actions.push(quickAction('Claim expense', 'rupee', { modal: '/money/new?kind=reimbursement' }));
 
