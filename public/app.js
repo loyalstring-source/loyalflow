@@ -169,6 +169,24 @@
     callBox.addEventListener('click', function (ev) { var x = ev.target.closest ? ev.target.closest('[data-call-hide]') : null; if (!x) return; try { sessionStorage.setItem('lf-call-hide', x.getAttribute('data-call-hide')); } catch (e) {} callLast = ''; callBox.innerHTML = ''; });
     callAsk(); setInterval(callAsk, 5000);
   }
+  // ----- The look: glass (the standard), dark or classic. Each person's choice is kept on their own device. -----
+  var setLook = function (k) { try { localStorage.setItem('lf-look', k); } catch (e) {} var d = document.documentElement; d.classList.toggle('look-glass', k !== 'classic'); $$('[data-look]').forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-look') === k ? 'true' : 'false'); }); };
+  var getLook = function () { try { return localStorage.getItem('lf-look') === 'classic' ? 'classic' : 'glass'; } catch (e) { return 'glass'; } };
+  document.addEventListener('click', function (ev) {
+    var t = ev.target.closest ? ev.target.closest('[data-look],[data-look-toggle]') : null;
+    if (t) { setLook(t.hasAttribute('data-look') ? t.getAttribute('data-look') : (getLook() === 'classic' ? 'glass' : 'classic')); return; }
+    // The quick "New" menu closes after a choice, or when you press anywhere else.
+    $$('details.quick-add[open]').forEach(function (d) { var inside = d.contains(ev.target); if (!inside || (ev.target.closest && ev.target.closest('.quick-add-menu a, .quick-add-menu button'))) d.removeAttribute('open'); });
+  });
+  $$('[data-look]').forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-look') === getLook() ? 'true' : 'false'); });
+  // ----- Headline numbers count up once when the page opens (not when the person prefers no motion) -----
+  if (document.documentElement.classList.contains('look-glass') && window.matchMedia && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    $$('.kpi-value').forEach(function (el) {
+      var txt = (el.textContent || '').trim(); if (!/^\d{1,6}$/.test(txt) || el.children.length) return; var to = Number(txt); if (to < 2) return; var t0 = null;
+      var step = function (ts) { if (t0 === null) t0 = ts; var f = Math.min(1, (ts - t0) / 600); el.textContent = String(Math.round(to * (1 - Math.pow(1 - f, 3)))); if (f < 1) requestAnimationFrame(step); else el.textContent = txt; };
+      requestAnimationFrame(step);
+    });
+  }
   $$('[data-load]').forEach(function (el) { fetch(el.getAttribute('data-load'), { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) { if (t.trim()) el.innerHTML = t; else el.remove(); }).catch(function () { el.remove(); }); });
 
   /* ---------- forms ---------- */

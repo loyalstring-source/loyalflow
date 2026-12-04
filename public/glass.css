@@ -1,0 +1,147 @@
+/* ---------- LoyalFlow glass look (v1.61, chosen 4 Dec 2026) ----------
+   Loaded last. Everything here applies only while <html> carries .look-glass, so the earlier standard look
+   (theme.css) is still there for anyone who switches back under My profile.
+   Frosted panels over a soft coloured ground, round corners, shiny primary buttons, larger type.
+   Red, amber and green stay for late, at risk and good. On phones the frosting is replaced by plain
+   near-white panels, because blur is slow on low-cost phones. */
+html.look-glass{
+  --ink:#0A1B33;--text2:#22385A;--muted:#3D5573;--faint:#7C8FA8;
+  --line:rgba(18,62,120,.16);--line2:rgba(18,62,120,.09);--ground:#DCE9F8;--surface:rgba(255,255,255,.72);--soft:rgba(255,255,255,.5);
+  --accent:#0B5CAB;--accent-ink:#084080;--accent-soft:rgba(11,92,171,.10);--deep:#0A3F78;
+  --radius:20px;--radius-sm:12px;
+  --shadow:0 18px 40px rgba(18,62,120,.12),0 2px 6px rgba(18,62,120,.06);--shadow-lg:0 30px 70px rgba(10,40,90,.28),0 4px 12px rgba(10,40,90,.10);
+  --glass:linear-gradient(180deg,rgba(255,255,255,.82) 0%,rgba(255,255,255,.42) 46%,rgba(255,255,255,.52) 100%);
+  --glass-solid:linear-gradient(180deg,#FFFFFF 0%,#F3F8FE 100%);
+  --gloss:linear-gradient(180deg,#7CC0FF 0%,#2B82E6 48%,#0B5CAB 52%,#0A4E93 100%);
+  --gloss-good:linear-gradient(180deg,#5FD3A2 0%,#1F9A66 48%,#17794F 52%,#125F3E 100%);
+  --gloss-deep:linear-gradient(180deg,#3F78BE 0%,#134A8C 48%,#0A3F78 52%,#082F5B 100%);
+  --edge:1px solid rgba(255,255,255,.95);--blur:blur(26px) saturate(165%);
+}
+html.look-glass body{font-size:14px;background:var(--ground);color:var(--ink)}
+html.look-glass body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:
+  radial-gradient(620px 460px at 6% 2%,#7FB8FF 0%,rgba(127,184,255,0) 70%),
+  radial-gradient(560px 480px at 98% 10%,#8FE9D6 0%,rgba(143,233,214,0) 70%),
+  radial-gradient(640px 520px at 72% 100%,#B9C6FF 0%,rgba(185,198,255,0) 70%),
+  radial-gradient(520px 420px at 14% 98%,#FFD9B8 0%,rgba(255,217,184,0) 70%),#DCE9F8}
+html.look-glass h1{font-size:22px;font-weight:800;letter-spacing:-.015em}
+html.look-glass h2{font-size:15px;font-weight:700}html.look-glass h3{font-size:14px}
+html.look-glass .small{font-size:13px}html.look-glass .xs{font-size:12px}
+
+/* Panels */
+html.look-glass .card,html.look-glass .stat,html.look-glass .tile,html.look-glass .card .tile,html.look-glass .kpi,html.look-glass .table-wrap{
+  background:var(--glass);border:var(--edge);border-radius:var(--radius);box-shadow:inset 0 1px 0 #fff,var(--shadow)}
+html.look-glass .card{padding:18px 20px}
+html.look-glass .content>.card,html.look-glass .content>section,html.look-glass .rail>.card,html.look-glass .rail>section{backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur)}
+html.look-glass .card .card,html.look-glass .card .tile,html.look-glass .card .stat,html.look-glass .card .kpi{background:linear-gradient(180deg,rgba(255,255,255,.9),rgba(255,255,255,.6));border:1px solid #fff;border-radius:16px;box-shadow:0 6px 14px rgba(18,62,120,.08)}
+html.look-glass .card .table-wrap{background:none;border:0;border-top:1px solid var(--line2);border-radius:0;box-shadow:none;margin:0 -20px}
+html.look-glass .kpi{border-top:var(--edge);padding:14px 18px}
+html.look-glass .kpi-value{font-size:28px;font-weight:800;letter-spacing:-.01em}
+html.look-glass .page-head{padding:18px 22px}
+html.look-glass .content{padding:20px 22px 56px;gap:18px}
+
+/* Top bar and menus */
+html.look-glass .shellbar{background:linear-gradient(180deg,rgba(255,255,255,.86),rgba(255,255,255,.58));backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);border-bottom:1px solid rgba(255,255,255,.9);box-shadow:0 8px 24px rgba(18,62,120,.10)}
+html.look-glass .shellbar-nav{border-top:1px solid var(--line2)}
+html.look-glass .shellbar .search{background:rgba(255,255,255,.75);border:var(--edge);border-radius:999px;padding:0 16px;min-height:40px;box-shadow:inset 0 1px 2px rgba(18,62,120,.10)}
+html.look-glass .shellbar .search input{min-height:38px;font-size:14px}
+html.look-glass .shellbar-icon,html.look-glass .shellbar-user,html.look-glass .launcher>summary{border-radius:999px}
+html.look-glass .shellbar-icon:hover,html.look-glass .shellbar-user:hover,html.look-glass .launcher>summary:hover{background:rgba(255,255,255,.8)}
+html.look-glass .shellbar-tabs{gap:4px;padding:6px 0}
+html.look-glass .shellbar-tabs a{border:0;border-radius:999px;padding:0 14px;font-size:14px;color:var(--text2)}
+html.look-glass .shellbar-tabs a:hover{background:rgba(255,255,255,.75)}
+html.look-glass .shellbar-tabs a.active{background:var(--gloss);color:#fff;font-weight:600;box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 6px 14px rgba(11,92,171,.32)}
+html.look-glass .shellbar-module{font-size:17px;font-weight:700}
+@media (min-width:1000px){
+  html.look-glass .side{background:linear-gradient(180deg,rgba(255,255,255,.78),rgba(255,255,255,.40));backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);border-right:1px solid rgba(255,255,255,.9);padding:14px 10px 10px;gap:3px}
+  html.look-glass .side-link,html.look-glass .side-toggle{min-height:40px;border-radius:14px;font-size:14px;padding:0 12px}
+  html.look-glass .side-link:hover,html.look-glass .side-toggle:hover{background:rgba(255,255,255,.8)}
+  html.look-glass .side-link.on{background:var(--gloss);color:#fff;font-weight:600;box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 8px 18px rgba(11,92,171,.34)}
+  html.look-glass .side-link.on .side-ico{color:#fff}
+  html.look-glass .side-link.on::before{display:none}
+}
+html.look-glass .launcher-menu,html.look-glass .drawer,html.look-glass .modal{background:var(--glass-solid);border:var(--edge);border-radius:24px;box-shadow:var(--shadow-lg)}
+html.look-glass .mobile-nav{background:rgba(255,255,255,.94);border-top:1px solid rgba(255,255,255,.9);box-shadow:0 -8px 24px rgba(18,62,120,.10)}
+
+/* Buttons, fields, chips, labels */
+html.look-glass .btn{min-height:38px;padding:0 18px;border-radius:999px;font-size:14px;font-weight:600;color:var(--ink);border:var(--edge);background:linear-gradient(180deg,#FFFFFF 0%,rgba(255,255,255,.62) 100%);box-shadow:inset 0 1px 0 #fff,0 6px 14px rgba(18,62,120,.12);transition:transform .12s ease,box-shadow .12s ease,filter .12s ease}
+html.look-glass .btn:hover{transform:translateY(-1px);box-shadow:inset 0 1px 0 #fff,0 10px 20px rgba(18,62,120,.18)}
+html.look-glass .btn:active{transform:translateY(0);filter:brightness(.97)}
+html.look-glass .btn-sm{min-height:32px;padding:0 14px;font-size:13px}
+html.look-glass .btn-lg{min-height:46px;padding:0 26px;font-size:15px}
+html.look-glass .btn-primary,html.look-glass .btn-primary:hover{background:var(--gloss);border:1px solid rgba(255,255,255,.6);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.75),inset 0 -2px 6px rgba(4,40,84,.30),0 10px 22px rgba(11,92,171,.38)}
+html.look-glass .btn-good,html.look-glass .btn-good:hover{background:var(--gloss-good);border:1px solid rgba(255,255,255,.6);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 10px 22px rgba(23,121,79,.34)}
+html.look-glass .btn-dark,html.look-glass .btn-dark:hover{background:var(--gloss-deep);border:1px solid rgba(255,255,255,.5);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 10px 22px rgba(10,63,120,.36)}
+html.look-glass .btn-danger,html.look-glass .btn-danger:hover{background:linear-gradient(180deg,#F08A80 0%,#C8372C 48%,#B3261E 52%,#8F1D14 100%);border:1px solid rgba(255,255,255,.6);color:#fff}
+html.look-glass .btn-ghost{background:none;border-color:transparent;box-shadow:none;color:var(--accent)}
+html.look-glass .btn-ghost:hover{background:rgba(255,255,255,.75);box-shadow:none}
+html.look-glass .btn[disabled]{opacity:.55;transform:none}
+html.look-glass .input{min-height:40px;font-size:14px;border-radius:var(--radius-sm);border:1px solid rgba(18,62,120,.20);background:rgba(255,255,255,.88);box-shadow:inset 0 1px 2px rgba(18,62,120,.08);padding-left:12px;padding-right:12px;transition:border-color .12s ease,box-shadow .12s ease}
+html.look-glass .input:focus{border-color:var(--accent);box-shadow:0 0 0 4px rgba(11,92,171,.16);outline:none}
+html.look-glass .field label,html.look-glass .field>span{font-size:13px;font-weight:600;color:var(--text2)}
+html.look-glass .chip{min-height:34px;border-radius:999px;padding:0 14px;border:var(--edge);background:rgba(255,255,255,.7);font-size:13px;font-weight:500}
+html.look-glass .chip.on,html.look-glass .chip.active{background:var(--gloss);color:#fff;border-color:rgba(255,255,255,.6);font-weight:600;box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 6px 14px rgba(11,92,171,.30)}
+html.look-glass .pill{border-radius:999px;padding:3px 11px}
+html.look-glass .badge{background:linear-gradient(180deg,#E8574B,#B3261E);box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 2px 6px rgba(179,38,30,.4)}
+html.look-glass .sq{border-radius:14px;background:var(--gloss);box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 8px 16px rgba(11,92,171,.30)}
+
+/* Tables and lists */
+html.look-glass table th{font-size:12.5px;padding:11px 14px;background:rgba(255,255,255,.55);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:1}
+html.look-glass table td{padding:11px 14px;border-bottom:1px solid var(--line2)}
+html.look-glass table tbody tr:nth-child(even){background:rgba(255,255,255,.34)}
+html.look-glass table tbody tr:hover{background:rgba(255,255,255,.78)}
+html.look-glass .list>li,html.look-glass ul.list li{border-color:var(--line2)}
+
+/* Pop-up messages and the call card */
+html.look-glass .toast{border-radius:18px;background:linear-gradient(180deg,#1C3F70,#0A2547);box-shadow:inset 0 1px 0 rgba(255,255,255,.25),var(--shadow-lg)}
+html.look-glass .call-pop{background:var(--glass-solid);border:var(--edge);border-left:var(--edge);border-radius:22px;box-shadow:var(--shadow-lg);padding:18px}
+html.look-glass .call-pop-head{color:var(--accent)}
+
+/* Work banner */
+html.look-glass .wk-now-on{background:linear-gradient(180deg,rgba(236,250,242,.92),rgba(214,240,226,.62))}
+html.look-glass .wk-now-break{background:linear-gradient(180deg,rgba(255,247,228,.94),rgba(253,234,196,.64))}
+html.look-glass .wk-clock{font-size:26px;font-weight:800}
+
+/* Quick add */
+.quick-add{position:relative}
+.quick-add>summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.quick-add>summary::-webkit-details-marker{display:none}
+.quick-add-menu{position:absolute;right:0;top:calc(100% + 8px);z-index:60;min-width:230px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow-lg);padding:8px;display:flex;flex-direction:column;gap:2px}
+.quick-add-menu a,.quick-add-menu button{display:flex;align-items:center;gap:10px;min-height:40px;padding:0 12px;border:0;background:none;border-radius:var(--radius-sm);color:var(--ink);font:inherit;font-size:14px;text-align:left;cursor:pointer;text-decoration:none}
+.quick-add-menu a:hover,.quick-add-menu button:hover{background:var(--accent-soft);text-decoration:none}
+html.look-glass .quick-add-menu{background:var(--glass-solid);border:var(--edge);border-radius:20px}
+@media (max-width:640px){.quick-add>summary .qa-word{display:none}.quick-add>summary{padding:0 12px}}
+
+/* Look chooser on My profile */
+.look-pick{display:flex;flex-wrap:wrap;gap:10px}
+.look-pick button[aria-pressed="true"]{outline:2px solid var(--accent);outline-offset:2px}
+
+/* Gentle motion */
+@media (prefers-reduced-motion:no-preference){
+  html.look-glass .content>.card,html.look-glass .content>section{animation:lf-rise .32s ease both}
+  html.look-glass .content>:nth-child(2){animation-delay:.04s}html.look-glass .content>:nth-child(3){animation-delay:.08s}html.look-glass .content>:nth-child(n+4){animation-delay:.12s}
+  @keyframes lf-rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  [data-load]:empty{min-height:64px;border-radius:16px;background:linear-gradient(100deg,rgba(255,255,255,.35) 30%,rgba(255,255,255,.85) 50%,rgba(255,255,255,.35) 70%);background-size:200% 100%;animation:lf-shimmer 1.2s linear infinite}
+  @keyframes lf-shimmer{from{background-position:200% 0}to{background-position:-200% 0}}
+}
+
+/* Sign-in page */
+html.look-glass .login-form .btn-primary{min-height:46px;font-size:15px}
+html.look-glass .login-form .input{min-height:46px}
+
+/* Phones and small tablets: no frosting, near-white panels, the same shapes */
+@media (max-width:999px){
+  html.look-glass{--radius:18px;--shadow:0 8px 20px rgba(18,62,120,.10)}
+  html.look-glass .content>.card,html.look-glass .content>section,html.look-glass .rail>.card,html.look-glass .shellbar{backdrop-filter:none;-webkit-backdrop-filter:none}
+  html.look-glass .card,html.look-glass .stat,html.look-glass .tile,html.look-glass .kpi,html.look-glass .table-wrap{background:linear-gradient(180deg,#FFFFFF,rgba(255,255,255,.90))}
+  html.look-glass .shellbar{background:rgba(255,255,255,.96)}
+  html.look-glass body::before{background:radial-gradient(420px 320px at 0% 0%,#A9CFFF 0%,rgba(169,207,255,0) 70%),radial-gradient(380px 320px at 100% 100%,#B4EFE2 0%,rgba(180,239,226,0) 70%),#E3EDF9}
+  html.look-glass .content{padding:12px 12px 92px;gap:14px}
+  html.look-glass .card{padding:16px}
+  html.look-glass .btn{min-height:44px}html.look-glass .btn-sm{min-height:38px}
+  html.look-glass .input{min-height:44px;font-size:16px}
+}
+
+/* Small corrections found on review */
+html.look-glass .chip{display:inline-flex;align-items:center;justify-content:center;gap:6px;line-height:1}
+html.look-glass .hm-kpis .kpi-value,html.look-glass .kpi .kpi-value{font-size:24px}
+html.look-glass .kpi-value{white-space:normal;overflow-wrap:anywhere}

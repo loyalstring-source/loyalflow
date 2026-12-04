@@ -93,9 +93,10 @@ const HEAD = (title: string) => html`<meta charset="utf-8"><meta name="viewport"
 <meta name="theme-color" content="#FFFFFF"><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/static/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/static/icon-192.png">
 <link rel="stylesheet" href="/static/app.css?v=${ASSET_V}"><link rel="stylesheet" href="/static/motion.css?v=${ASSET_V}">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600&family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="/static/theme.css?v=${ASSET_V}">`;
+<link rel="stylesheet" href="/static/theme.css?v=${ASSET_V}"><link rel="stylesheet" href="/static/glass.css?v=${ASSET_V}">
+<script>try{var k=localStorage.getItem('lf-look')||'glass',d=document.documentElement;if(k!=='classic')d.classList.add('look-glass');}catch(e){document.documentElement.classList.add('look-glass')}</script>`;
 
-export const ASSET_V = '62';
+export const ASSET_V = '63';
 
 /** The modules of the app, each with its own tabs. A person sees a module when their role lets them into at least one of its tabs. */
 interface ModuleDef { key: string; name: string; icon: string; tone: string; tabs: string[] }
@@ -215,6 +216,13 @@ export function page(v: View, o: PageOpts): Raw {
       ${brand({ onDark: false, href: '/', width: 50 })}
       ${when(!o.noSearch, () => html`<form class="search" action="/search" method="get" role="search">${icon('search', 16)}<input type="search" name="q" id="global-search" placeholder="Search people, deals, tickets, orders" aria-label="Search"><kbd>/</kbd></form>`)}
       <div class="shellbar-tools">
+        <details class="quick-add"><summary class="btn btn-primary btn-sm" aria-label="Add something new" title="Add something new">${icon('plus', 16)}<span class="qa-word">New</span></summary>
+          <div class="quick-add-menu">
+            <button type="button" data-modal="/tasks/new">${icon('check', 16)} Task</button>
+            <button type="button" data-modal="/approvals/leave/new">${icon('calendar', 16)} Leave request</button>
+            <button type="button" data-modal="/money/new">${icon('rupee', 16)} Expense claim</button>
+            ${when(can(v.app.db, v.user, 'desk.write'), () => html`<button type="button" data-modal="/desk/new">${icon('ticket', 16)} Ticket</button>`)}
+          </div></details>
         <a class="shellbar-icon" href="/notifications" aria-label="Notifications${v.unread ? `, ${v.unread} new` : ''}">${icon('bell', 20)}${when(v.unread, () => html`<span class="badge">${v.unread}</span>`)}</a>
         <a class="shellbar-user" href="/me">${avatar(v.user.full_name, v.user.id)}<span class="shellbar-user-name"><b>${v.user.full_name}</b><span class="xs muted">${v.user.designation}</span></span></a>
       </div>

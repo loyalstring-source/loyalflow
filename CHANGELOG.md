@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.61.0
+
+A new look for the whole platform: glass.
+
+- **Glass look on every page.** Frosted panels over a soft coloured background, round corners, shiny buttons, deeper shadows and larger text (14px). It is one stylesheet (`public/glass.css`) laid over the existing one, so every page changes together and nothing about how a page works has changed. Red, amber and green still mean late, at risk and good.
+- **Lighter on phones.** Phones and small tablets get the same shapes without the frosting, with larger buttons and fields, so low-cost phones stay fast.
+- **"New" button in the top bar** on every page: add a task, a leave request, an expense claim or (for people who work tickets) a ticket without leaving the page.
+- **Gentle motion.** Panels rise in as a page opens, headline numbers count up, buttons lift when pointed at, and parts that load late show a shimmer. People who have asked their device for less motion get none.
+- **Tables:** more room in each row, a header that stays in view, alternate rows lightly shaded.
+- **Each person can switch back.** My account now has "Look": Glass (standard) or Classic. The choice is kept on that device only.
+- The sign-in page keeps its own design. A dark version was tried and held back: boards and labels did not read well enough yet.
+- No database change.
+
 ## 1.60.1
 
 My work: the time on a task now adds up.
