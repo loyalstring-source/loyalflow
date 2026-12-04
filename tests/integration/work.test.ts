@@ -25,6 +25,19 @@ describe('work in hand', () => {
     assert.deepEqual([d.workedMin, d.breakMin, d.breaks, d.sessions.length, d.state], [70, 15, 1, 3, 'idle']);
     assert.equal(pendingFor(app, dev.id, day, at(6)).find((x) => x.id === t.id)!.minutes, 70);
   });
+  test('short stretches of work add up to the second: nothing is rounded away', () => {
+    const app = testApp(); const dev = emp(app, DEV); const t = createTask(app, dev, { title: 'Many short stretches', assigneeId: dev.id }); const day = localDateString(at(4));
+    const sec = (n: number): Date => new Date(at(4).getTime() + n * 1000); let clock = 0;
+    // Six stretches of 20 seconds of work, each followed by a 10-second break.
+    for (let i = 0; i < 6; i++) { if (i === 0) startWork(app, dev, 'task', t.id, sec(clock)); else resumeWork(app, dev, sec(clock)); clock += 20; takeBreak(app, dev, 'Tea', sec(clock)); clock += 10; }
+    stopWork(app, dev, sec(clock));
+    const d = dayOf(app, [{ id: dev.id, full_name: dev.full_name, designation: '', team: '' }], day, at(6))[0];
+    assert.deepEqual([d.workedSec, d.breakSec, d.breaks, d.workedMin, d.breakMin], [120, 60, 6, 2, 1]);
+    const item = pendingFor(app, dev.id, day, at(6)).find((x) => x.id === t.id)!; assert.equal(item.seconds, 120); assert.equal(item.minutes, 2);
+    assert.equal(getTask(app, t.id)!.minutes_logged, 2, 'the task itself has the two minutes');
+    // While a stretch is running it is counted too.
+    startWork(app, dev, 'task', t.id, sec(clock)); const live = dayOf(app, [{ id: dev.id, full_name: dev.full_name, designation: '', team: '' }], day, sec(clock + 45))[0]; assert.equal(live.workedSec, 165);
+  });
   test('one thing at a time: starting another item stops the first; finishing a task stops its timer', () => {
     const app = testApp(); const dev = emp(app, DEV); const a = createTask(app, dev, { title: 'First thing', assigneeId: dev.id }); const b = createTask(app, dev, { title: 'Second thing', assigneeId: dev.id });
     startWork(app, dev, 'task', a.id, at(4)); startWork(app, dev, 'task', b.id, at(4, 20));
@@ -62,7 +75,7 @@ describe('work in hand, in the browser', () => {
     const id = s.app.db.get<{ id: string }>("SELECT id FROM tasks WHERE title = 'Check barcode scanner build'")!.id;
     let page = await (await dev.get('/tasks')).text(); assert.match(page, /Pending for me/); assert.match(page, /Check barcode scanner build/); assert.match(page, /from Karan/); assert.match(page, /not working on anything/);
     assert.equal((await dev.postJson('/work/start', { type: 'task', id })).status, 200);
-    page = await (await dev.get('/tasks')).text(); assert.match(page, /Working since/); assert.match(page, /Take a break/);
+    page = await (await dev.get('/tasks')).text(); assert.match(page, /Working since/); assert.match(page, /Take a break/); assert.match(page, /class="wk-total" data-since=/, 'today\'s total counts live');
     assert.equal((await dev.postJson('/work/break', { reason: 'Lunch' })).status, 200);
     page = await (await dev.get('/tasks')).text(); assert.match(page, /On a break · Lunch/); assert.match(page, /Back to work/);
     const team = await (await karan.get('/tasks/team')).text(); assert.match(team, /Team at work/); assert.match(team, /On a break: Lunch/); assert.match(team, /Check barcode scanner build/);

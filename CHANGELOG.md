@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.60.1
+
+My work: the time on a task now adds up.
+
+- **Fixed: time was lost on short stretches.** Each stretch of work or break was rounded to a whole minute on its own, so a stretch under 30 seconds counted as nothing and "Today" stayed at 0 min. Time is now kept to the second and added up, on My work, Team at work, the task's logged minutes and the work reports.
+- **The clock carries on.** After a break or a stop, the clock on a task continues from the time already spent on it instead of starting again at 0:00:00. The line above it says how much was on it before.
+- **Today's totals count live**, every second, while you work or are on a break. Under a minute is shown in seconds.
+- An item you have started no longer says "Not started".
+- Fixed the brown box behind the break reason list.
+- Database step 0049 (seconds on each stretch; earlier stretches are recalculated from their start and end times).
+
 ## 1.60.0
 
 Phone calls through Tata Tele Smartflo, for Support and Pre-sales.

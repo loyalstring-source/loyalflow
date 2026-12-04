@@ -148,6 +148,13 @@ export function fmtDateTime(iso: string | Date | null | undefined): string {
 }
 
 /** Human duration from minutes: 38 min, 1:50 h, 2 d. Negative values are prefixed with a minus sign. */
+/** A length of time given in seconds: "45 sec", "3 min 20 sec", "42 min", "1:05 h". Short stretches are never shown as nothing. */
+export function fmtSeconds(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  if (s < 60) return `${s} sec`;
+  if (s < 600) return s % 60 ? `${Math.floor(s / 60)} min ${s % 60} sec` : `${s / 60} min`;
+  return fmtDuration(s / 60);
+}
 export function fmtDuration(minutes: number): string {
   const neg = minutes < 0; const m = Math.abs(Math.round(minutes));
   const s = m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')} h` : `${Math.round(m / 1440 * 10) / 10} d`;

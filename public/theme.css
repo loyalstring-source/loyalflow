@@ -426,7 +426,7 @@ button.path-step.done:not(:disabled):hover{background:var(--good-ink);color:#FFF
 .wk-dot{width:12px;height:12px;border-radius:50%;flex:none}.wk-on{background:var(--good);box-shadow:0 0 0 4px rgba(46,107,74,.2)}.wk-break{background:var(--warn);box-shadow:0 0 0 4px rgba(138,90,0,.2)}.wk-idle{background:var(--faint)}
 .wk-clock{font-size:20px;min-width:86px;text-align:right}
 .wk-team .wk-clock,.wk-line .wk-clock{font-size:inherit;min-width:0}
-.wk-break{display:inline-flex;gap:6px;align-items:center}.wk-break .input{min-height:32px;width:auto;padding:2px 8px}
+.wk-break-form{display:inline-flex;gap:6px;align-items:center}.wk-break-form .input{min-height:32px;width:auto;padding:2px 8px}
 .list li.wk-row-on{background:var(--good-soft)}
 .wk-team td{vertical-align:top}.wk-detail td{padding-top:0;border-top:0}.wk-detail summary{cursor:pointer;color:var(--accent);font-size:12px}
 .wk-cols{display:flex;flex-wrap:wrap;gap:12px 32px;padding:8px 0 4px}.wk-cols>div{flex:1 1 360px;min-width:0}

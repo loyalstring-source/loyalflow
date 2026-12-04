@@ -206,7 +206,7 @@ export function seedDemoExtras(app: App, now = new Date()): void {
         const key = `${l.employee_id}|${l.day}`; let at = clock.get(key) ?? Math.floor(rand() * 20);
         const iso = (m: number): string => new Date(Date.parse(`${l.day}T04:00:00.000Z`) + m * 60_000).toISOString();
         const total = Math.round((l.planned_hours || 1.5) * 60 * (0.7 + rand() * 0.6)); const first = Math.round(total * (0.4 + rand() * 0.3));
-        const add = (kind: string, note: string, from: number, mins: number): void => { db.run('INSERT INTO work_sessions (employee_id, entity_type, entity_id, title, kind, note, started_at, ended_at, minutes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', [l.employee_id, 'dsr', l.id, l.title, kind, note, iso(from), iso(from + mins), mins]); };
+        const add = (kind: string, note: string, from: number, mins: number): void => { db.run('INSERT INTO work_sessions (employee_id, entity_type, entity_id, title, kind, note, started_at, ended_at, minutes, seconds) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [l.employee_id, 'dsr', l.id, l.title, kind, note, iso(from), iso(from + mins), mins, mins * 60]); };
         add('work', '', at, first); at += first;
         if (rand() < 0.6) { const b = 10 + Math.floor(rand() * 25); add('break', pick(['Tea', 'Lunch', 'Personal']), at, b); at += b; }
         add('work', '', at, total - first); at += total - first + Math.floor(rand() * 15);

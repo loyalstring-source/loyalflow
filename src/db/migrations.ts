@@ -1776,5 +1776,14 @@ CREATE INDEX idx_calls_emp ON calls (employee_id, started_at);
 CREATE INDEX idx_calls_number ON calls (number, started_at);
 CREATE INDEX idx_calls_ticket ON calls (ticket_id);
 `
+  },
+  {
+    // Work time is kept to the second, so short stretches of work add up instead of each being rounded away.
+    id: '0049_work_seconds',
+    sql: `
+ALTER TABLE work_sessions ADD COLUMN seconds INTEGER NOT NULL DEFAULT 0;
+UPDATE work_sessions SET seconds = MIN(CASE kind WHEN 'work' THEN 36000 ELSE 10800 END, MAX(0, CAST(ROUND((julianday(ended_at) - julianday(started_at)) * 86400) AS INTEGER))) WHERE ended_at IS NOT NULL;
+UPDATE work_sessions SET seconds = minutes * 60 WHERE ended_at IS NOT NULL AND ABS(seconds - minutes * 60) > 90;
+`
   }
 ];

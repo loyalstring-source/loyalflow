@@ -87,8 +87,9 @@ export function register(r: Router<Employee>, app: App): void {
     const v = view(ctx); const me = v.user; const now = new Date(); const day = localDateString(now);
     const mine = dayOf(app, [{ id: me.id, full_name: me.full_name, designation: me.designation, team: '' }], day, now)[0];
     const assigned = listTasks(app, { kind: 'task', status: ['open', 'in_progress'], limit: 500 }).filter((t) => t.created_by === me.id && t.assignee_id !== me.id);
-    const doneRows = listTasks(app, { assigneeId: me.id, kind: 'task', status: ['done'], limit: 10 });
-    return htmlResponse(myWorkPage(v, { now, current: mine.current, pending: mine.pending, assigned, done: doneRows, workedMin: mine.workedMin, breakMin: mine.breakMin, breaks: mine.breaks, canWatch: canWatch(app, me) }));
+    const doneRows = listTasks(app, { assigneeId: me.id, kind: 'task', status: ['done'], limit: 10 }); const running = mine.sessions.find((x) => !x.ended_at);
+    return htmlResponse(myWorkPage(v, { now, current: mine.current, pending: mine.pending, assigned, done: doneRows, workedMin: mine.workedMin, breakMin: mine.breakMin, workedSec: mine.workedSec - (running?.kind === 'work' ? running.seconds : 0), breakSec: mine.breakSec - (running?.kind === 'break' ? running.seconds : 0),
+      itemSec: mine.current ? mine.pending.find((x) => x.type === mine.current!.entity_type && x.id === mine.current!.entity_id)?.seconds || 0 : 0, breaks: mine.breaks, canWatch: canWatch(app, me) }));
   });
   // Team at work: the same picture for a lead's people, and for everyone when an executive looks.
   r.get('/tasks/team', (ctx) => {
