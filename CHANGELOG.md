@@ -2,7 +2,7 @@
 
 ## 1.64.0
 
-- **Support Home shows tickets and tasks in one place, at the top.** Before, a support person's tickets, tasks and "Assigned to you" sat in different spots down the page, and a lead saw only tickets assigned to themselves. Now one card, "Support desk: tickets and tasks", comes right after the quick actions. A support lead sees the whole team's open tickets (past SLA first, then at risk, then by due time), who has each one, a count of tickets nobody owns yet, and the team's open tasks. A support executive sees their own. Buttons for the ticket board, all tickets and all tasks are in the card.
+- **Support Home shows tickets and tasks in one place, at the top.** Before, a support person's tickets, tasks and "Assigned to you" sat in different spots down the page, and a lead saw only tickets assigned to themselves. Now one card, "Support desk: tickets and tasks", comes right after the quick actions. A support lead sees the whole team's open tickets (past SLA first, then at risk, then by due time), who has each one, a count of tickets nobody owns yet, and the team's open tasks. A support executive sees their own. Buttons for the ticket board and all tasks are in the card.
 
 ## 1.63.0
 
