@@ -42,8 +42,14 @@ export interface AttendanceRules {
   lunchMinutes: number;
   /** Policy HR-AL-001: a day shorter than the full hours by more than this many minutes is a half day. */
   shortDayMinutes: number;
+  /** A punch from LoyalFlow (phone or computer) must carry a photo taken at that moment. */
+  punchPhoto: boolean;
+  /** A punch from LoyalFlow must carry the position of the phone or computer. */
+  punchLocation: boolean;
+  /** Punch photos are deleted after this many days. */
+  photoKeepDays: number;
 }
-export const DEFAULT_RULES: AttendanceRules = { lateGraceMinutes: 15, lateAllowedPerMonth: 3, latePenalty: 'half_day', missPunchWindowDays: 7, missPunchFlagPerMonth: 3, machineIsSource: true, lateMaxMinutes: 30, warnAfter: 3, halfDayMinHours: 5, lunchMinutes: 45, shortDayMinutes: 60 };
+export const DEFAULT_RULES: AttendanceRules = { lateGraceMinutes: 15, lateAllowedPerMonth: 3, latePenalty: 'half_day', missPunchWindowDays: 7, missPunchFlagPerMonth: 3, machineIsSource: true, lateMaxMinutes: 30, warnAfter: 3, halfDayMinHours: 5, lunchMinutes: 45, shortDayMinutes: 60, punchPhoto: true, punchLocation: true, photoKeepDays: 90 };
 
 export function rules(app: App): AttendanceRules {
   const row = app.db.get<{ value: string }>("SELECT value FROM settings WHERE key = 'attendanceRules'");
@@ -69,7 +75,10 @@ export function saveRules(app: App, actor: Employee, input: Partial<Record<keyof
     warnAfter: input.warnAfter === undefined ? before.warnAfter : int(input.warnAfter, 1, 31, 'Violations before a warning'),
     halfDayMinHours: input.halfDayMinHours === undefined ? before.halfDayMinHours : int(input.halfDayMinHours, 1, 8, 'Hours for a half day'),
     lunchMinutes: input.lunchMinutes === undefined ? before.lunchMinutes : int(input.lunchMinutes, 0, 120, 'Lunch minutes'),
-    shortDayMinutes: input.shortDayMinutes === undefined ? before.shortDayMinutes : int(input.shortDayMinutes, 0, 240, 'Minutes short before a half day')
+    shortDayMinutes: input.shortDayMinutes === undefined ? before.shortDayMinutes : int(input.shortDayMinutes, 0, 240, 'Minutes short before a half day'),
+    punchPhoto: input.punchPhoto === undefined ? before.punchPhoto : !!input.punchPhoto,
+    punchLocation: input.punchLocation === undefined ? before.punchLocation : !!input.punchLocation,
+    photoKeepDays: input.photoKeepDays === undefined ? before.photoKeepDays : int(input.photoKeepDays, 7, 730, 'Days to keep punch photos')
   };
   app.db.run('INSERT INTO settings (key, value, updated_at, updated_by) VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by', ['attendanceRules', JSON.stringify(next), nowIso(), actor.id]);
   audit(app.db, { entity: 'settings', entityId: 'attendanceRules', action: 'update', actorId: actor.id, before, after: next });
@@ -202,8 +211,9 @@ export function rebuildDay(app: App, employeeId: string, date: string): void {
   const out = new Date(last).getTime() - new Date(first).getTime() >= 5 * 60_000 ? last : null;
   const existing = app.db.get<{ id: number; source: string }>('SELECT id, source FROM attendance WHERE employee_id = ? AND date = ?', [employeeId, date]);
   if (existing?.source === 'regularised') return;
-  if (existing) app.db.run("UPDATE attendance SET check_in = ?, check_out = ?, source = 'machine', status = 'present' WHERE id = ?", [first, out, existing.id]);
-  else app.db.run("INSERT INTO attendance (employee_id, date, check_in, check_out, source, status) VALUES (?, ?, ?, ?, 'machine', 'present')", [employeeId, date, first, out]);
+  // The machine stands in an office, so a day built from its punches is a day worked on site.
+  if (existing) app.db.run("UPDATE attendance SET check_in = ?, check_out = ?, source = 'machine', status = 'present', work_mode = 'onsite' WHERE id = ?", [first, out, existing.id]);
+  else app.db.run("INSERT INTO attendance (employee_id, date, check_in, check_out, source, status, work_mode) VALUES (?, ?, ?, ?, 'machine', 'present', 'onsite')", [employeeId, date, first, out]);
 }
 
 export interface IngestResult { received: number; added: number; duplicates: number; unmatched: number; skipped: number; people: number }

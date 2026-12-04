@@ -2,7 +2,8 @@
 import { html, when, type Raw } from '../../lib/html.ts';
 import { page, modal, type View } from '../layout.ts';
 import { pill, empty, field, input, textarea, select, button, notice, chips, table, who } from '../components.ts';
-import { fmtDate } from '../../lib/time.ts';
+import { fmtDate, fmtTime } from '../../lib/time.ts';
+import type { Office, PunchDetail } from '../../modules/hr/punch.ts';
 import { attendanceTabs } from './attendance-extra.ts';
 import { ACTION_LABEL, type BoardRow, type Standing } from '../../modules/hr/discipline.ts';
 import type { Policy, AckRow } from '../../modules/hr/policies.ts';
@@ -118,4 +119,46 @@ export function policyFormPage(v: View, p: Policy | null): Raw {
       ${field(p?.file_path ? `PDF (now: ${p.file_name}). Choose another to replace it` : 'PDF of the policy', html`<input class="input" type="file" name="file" accept=".pdf" style="padding:8px">`, 'The approved copy, up to 10 MB.')}
       ${field('Text of the policy', textarea('body', { value: p?.body || '', rows: 16, placeholder: 'Paste the policy here so it can be read on a phone. Optional if the PDF is attached.' }))}
       <div class="row" style="justify-content:flex-end">${button('Save', { type: 'submit', kind: 'primary' })}</div></form></section>` });
+}
+
+// ---------- punching with a photo and the position; office fences ----------
+
+export function punchModal(d: { kind: 'in' | 'out'; needPhoto: boolean; needLocation: boolean; fences: number; keepDays: number }): Raw {
+  const word = d.kind === 'in' ? 'in' : 'out';
+  return modal({ title: d.kind === 'in' ? 'Punch in' : 'Punch out', body: html`<form class="form" data-ajax data-gps="${d.needLocation ? 'required' : 'optional'}" action="/attendance/check-${word}" data-punch-form>
+    <input type="hidden" name="photo" value="">
+    ${when(d.needPhoto, () => html`<div class="punch-cam" data-camera><video autoplay playsinline muted></video><p class="small muted punch-cam-note" data-camera-note>Starting the camera…</p></div>
+      <div data-camera-fallback hidden>${field('Take a photo of yourself', html`<input class="input" type="file" name="photoFile" accept="image/*" capture="user" style="padding:8px">`, 'The camera could not be opened here, so take the photo with this button.')}</div>`)}
+    <p class="small" data-gps-status style="margin:0">${d.needLocation ? 'Finding where you are…' : ''}</p>
+    <div class="row between" style="gap:10px;flex-wrap:wrap"><span class="small muted" style="flex:1;min-width:200px">${d.needPhoto ? 'Your photo' : ''}${d.needPhoto && d.needLocation ? ' and ' : ''}${d.needLocation ? `${d.needPhoto ? 'position' : 'Your position'}` : ''}${d.needPhoto || d.needLocation ? ` ${d.needPhoto && d.needLocation ? 'are' : 'is'} saved with this punch. HR and your manager can see them.` : ''}${when(d.needPhoto, () => html` Photos are deleted after ${d.keepDays} days.`)}${when(d.needLocation && !d.fences, ' No office location is set yet, so the punch is saved without "onsite" or "remote".')}</span>
+      <button class="btn btn-primary" type="button" data-punch>${d.needPhoto ? `Take photo and punch ${word}` : `Punch ${word}`}</button></div></form>` });
+}
+const modePill = (m: string): Raw => (m === 'onsite' ? pill('Work onsite', 'good') : m === 'remote' ? pill('Remote', 'accent') : html``);
+export function punchDetailModal(d: { name: string; employeeId: string; p: PunchDetail; siteName: (id: string) => string }): Raw {
+  const p = d.p; const side = (label: string, at: string | null, kind: 'in' | 'out', lat: number | null, lng: number | null, acc: number | null, photo: string, mode: string, site: string, dist: number | null): Raw => html`<div class="punch-side"><h3 style="margin:0 0 6px">${label} ${at ? fmtTime(at) : 'not punched'}</h3>
+    ${photo ? html`<img src="/attendance/punch-photo/${d.employeeId}/${p.date}/${kind}" alt="Photo at punch ${kind}" loading="lazy">` : html`<div class="punch-nophoto small muted">${p.source === 'machine' ? 'Punched on the office machine' : at ? 'No photo kept' : ''}</div>`}
+    <p class="small" style="margin:6px 0 0">${modePill(mode)} ${mode === 'onsite' ? d.siteName(site) : mode === 'remote' && dist != null ? `${dist >= 1000 ? `${(dist / 1000).toFixed(1)} km` : `${dist} m`} from the nearest office` : ''}</p>
+    ${when(lat != null && lng != null, () => html`<p class="small muted" style="margin:2px 0 0"><a href="https://www.google.com/maps?q=${lat},${lng}" target="_blank" rel="noopener">Open on the map</a>${when(acc != null, () => html` · accurate to about ${Math.round(acc!)} m`)}</p>`)}</div>`;
+  return modal({ title: `${d.name} · ${fmtDate(p.date)}`, body: html`<p class="small" style="margin:0 0 10px">Day counted as: ${p.work_mode ? modePill(p.work_mode) : html`<span class="muted">not recorded</span>`}${when(p.source === 'machine', ' · times from the office machine')}</p>
+    <div class="grid grid-2">${side('In', p.check_in, 'in', p.in_lat, p.in_lng, p.in_acc, p.in_photo, p.in_mode || (p.source === 'machine' ? 'onsite' : ''), p.in_site, p.in_dist)}${side('Out', p.check_out, 'out', p.out_lat, p.out_lng, p.out_acc, p.out_photo, p.out_mode, p.out_site, p.out_dist)}</div>` });
+}
+export function officesPage(v: View, d: { offices: Office[]; rules: AttendanceRules }): Raw {
+  const set = d.offices.filter((o) => o.lat != null).length;
+  return page(v, { title: 'Office locations', navTab: 'attendance', subtitle: 'A punch inside an office fence is "Work onsite". Outside every fence it is "Remote".',
+    body: html`${attendanceTabs('offices', true)}
+      ${when(!set, () => notice('warn', html`<b>No office has a position yet.</b> Until one does, punches are saved without "onsite" or "remote". Stand in the office, open this page on your phone and press "Use where I am now", or copy the position from Google Maps.`))}
+      ${d.offices.map((o) => html`<section class="card"><form class="form" data-ajax action="/attendance/offices"><input type="hidden" name="id" value="${o.id}">
+        <div class="row between" style="gap:8px;flex-wrap:wrap"><h2 style="margin:0">${o.name}</h2>${o.lat != null ? html`<span>${pill('Fence set', 'good')} <a class="small" href="https://www.google.com/maps?q=${o.lat},${o.lng}" target="_blank" rel="noopener">Check on the map</a></span>` : pill('No position yet', 'warn')}</div>
+        <div class="grid grid-3">${field('Name', input('name', { value: o.name, required: true }))}${field('City', input('city', { value: o.city }))}${field('Address', input('address', { value: o.address }))}</div>
+        <div class="grid grid-3">${field('Position: latitude', input('lat', { value: o.lat ?? '', placeholder: '18.5204 or paste "18.5204, 73.8567"' }), 'In Google Maps, right-click the building and click the numbers to copy them.')}${field('Longitude', input('lng', { value: o.lng ?? '', placeholder: '73.8567' }))}${field('Fence (metres from that point)', input('radius', { type: 'number', min: 30, max: 2000, value: o.radius_m }), '100 to 200 suits most offices. Larger for a campus.')}</div>
+        <div class="row" style="justify-content:flex-end;gap:8px"><button class="btn" type="button" data-fill-gps>Use where I am now</button>${button('Save', { type: 'submit', kind: 'primary' })}</div></form></section>`)}
+      <section class="card"><h2>Add an office</h2><form class="form" data-ajax action="/attendance/offices" style="margin-top:8px">
+        <div class="grid grid-3">${field('Name', input('name', { required: true, placeholder: 'For example: Mumbai office' }))}${field('City', input('city', {}))}${field('Address', input('address', {}))}</div>
+        <div class="grid grid-3">${field('Position: latitude', input('lat', { placeholder: '19.0760 or paste both numbers' }))}${field('Longitude', input('lng', {}))}${field('Fence (metres)', input('radius', { type: 'number', min: 30, max: 2000, value: 150 }))}</div>
+        <div class="row" style="justify-content:flex-end;gap:8px"><button class="btn" type="button" data-fill-gps>Use where I am now</button>${button('Add office', { type: 'submit', kind: 'primary' })}</div></form></section>
+      <section class="card"><h2>Punching from LoyalFlow</h2><form class="form" data-ajax action="/attendance/punch-rules" style="margin-top:8px">
+        <label class="row" style="gap:8px;align-items:center"><input type="checkbox" name="punchPhoto" ${when(d.rules.punchPhoto, 'checked')}> <span>A photo must be taken with every punch from a phone or computer</span></label>
+        <label class="row" style="gap:8px;align-items:center"><input type="checkbox" name="punchLocation" ${when(d.rules.punchLocation, 'checked')}> <span>The position must be given with every punch from a phone or computer</span></label>
+        ${field('Delete punch photos after (days)', input('photoKeepDays', { type: 'number', min: 7, max: 730, value: d.rules.photoKeepDays }), 'The punch, its time and its place are kept. Only the photo is deleted.')}
+        <div class="row between" style="gap:10px;flex-wrap:wrap"><span class="small muted" style="flex:1;min-width:220px">A punch on the office machine needs neither, and always counts as onsite. Photos and positions are personal data: tell staff in the attendance policy that they are recorded and who sees them.</span>${button('Save', { type: 'submit', kind: 'primary' })}</div></form></section>` });
 }

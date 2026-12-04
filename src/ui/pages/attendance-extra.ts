@@ -13,6 +13,7 @@ const tabs = (active: string, canManage: boolean): Raw => html`<div class="filte
   <a class="chip ${active === 'late' ? 'on' : ''}" href="/attendance/late" style="display:inline-flex;align-items:center">Late coming and warnings</a>
   <a class="chip" href="/leave" style="display:inline-flex;align-items:center">Leave</a>
   ${when(canManage, () => html`<a class="chip ${active === 'machine' ? 'on' : ''}" href="/attendance/machine" style="display:inline-flex;align-items:center">Punching machine</a>
+  <a class="chip ${active === 'offices' ? 'on' : ''}" href="/attendance/offices" style="display:inline-flex;align-items:center">Office locations</a>
   <a class="chip ${active === 'rules' ? 'on' : ''}" href="/attendance/rules" style="display:inline-flex;align-items:center">Rules</a>
   <a class="chip" href="/leave/rules" style="display:inline-flex;align-items:center">Leave rules</a>
   <a class="chip" href="/lists?module=Attendance%20and%20leave" style="display:inline-flex;align-items:center">Old leave types and reasons</a>`)}</div>`;

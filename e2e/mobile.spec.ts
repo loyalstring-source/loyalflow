@@ -2,7 +2,7 @@ import { test, expect } from 'playwright/test';
 import { login, SUPPORT_IC } from './helpers.ts';
 
 test('phone: Today page fits the screen, check-in works, bottom tabs navigate', async ({ page, context }) => {
-  await context.grantPermissions(['geolocation']);
+  await context.grantPermissions(['geolocation', 'camera']);
   await context.setGeolocation({ latitude: 18.52, longitude: 73.85 });
   await login(page, SUPPORT_IC);
   const width = await page.evaluate(() => document.documentElement.scrollWidth);
@@ -11,6 +11,10 @@ test('phone: Today page fits the screen, check-in works, bottom tabs navigate', 
   const checkIn = page.getByRole('button', { name: /Check in for today/ });
   if (await checkIn.count()) {
     await checkIn.click();
+    // the punch window: the camera starts, the position is found, one button takes the photo and punches in
+    await expect(page.locator('[data-gps-status]')).toContainText('Location found');
+    await expect(page.locator('[data-camera-note]')).toContainText('Look at the camera');
+    await page.getByRole('button', { name: 'Take photo and punch in' }).click();
     await expect(page.locator('.toast')).toContainText('Checked in');
     await page.waitForLoadState('networkidle');
   }

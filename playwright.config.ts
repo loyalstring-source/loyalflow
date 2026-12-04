@@ -14,7 +14,8 @@ export default defineConfig({
   use: { baseURL: BASE, trace: 'retain-on-failure', screenshot: 'only-on-failure' },
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1400, height: 900 } }, testIgnore: /mobile\.spec\.ts/ },
-    { name: 'phone', use: { ...devices['Pixel 7'] }, testMatch: /mobile\.spec\.ts/ }
+    // A pretend camera, so the punch-with-photo window can be tested without a real one.
+    { name: 'phone', use: { ...devices['Pixel 7'], launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] } }, testMatch: /mobile\.spec\.ts/ }
   ],
   webServer: {
     command: `node --no-warnings=ExperimentalWarning src/server.ts`,

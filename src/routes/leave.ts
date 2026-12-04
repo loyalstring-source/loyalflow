@@ -8,6 +8,9 @@ import * as lists from '../lib/lists.ts';
 import * as lv from '../modules/hr/leave.ts';
 import { leavePage, leaveRulesPage, leaveYearEndPage, latePage, policiesPage, policyPage, policyFormPage, type LeaveForm } from '../ui/pages/leave.ts';
 import * as disc from '../modules/hr/discipline.ts';
+import * as pn from '../modules/hr/punch.ts';
+import { saveRules, canEditRules } from '../modules/hr/attendance-rules.ts';
+import { punchModal, punchDetailModal, officesPage } from '../ui/pages/leave.ts';
 import * as pol from '../modules/hr/policies.ts';
 import { rules as attendanceRules } from '../modules/hr/attendance-rules.ts';
 import { done, fail, view, user, str, num } from './helpers.ts';
@@ -49,6 +52,14 @@ export function register(r: Router<Employee>, app: App): void {
   r.post('/leave/:id/ask-paper', (ctx) => attempt(ctx, () => { lv.askForPaper(app, user(ctx), ctx.params.id); return { reload: true, toast: { title: 'Asked', body: 'The person has been told to attach it.', kind: 'success' } }; }));
   r.post('/leave/:id/paper', (ctx) => attempt(ctx, (b) => { if (!str(b, 'file')) throw new HttpError(400, 'Choose the file.'); lv.attachPaper(app, user(ctx), ctx.params.id, { base64: str(b, 'file'), name: str(b, 'fileName') || 'certificate.pdf' }); return { reload: true, toast: { title: 'Attached', body: 'Only you and HR can open it.', kind: 'success' } }; }));
   r.get('/leave/:id/paper', (ctx) => { const f = lv.paper(app, user(ctx), ctx.params.id); return file(f.buf, f.name, f.mime, true); });
+
+  // ----- punching with a photo and the position; office fences -----
+  r.get('/attendance/punch', (ctx) => { const ru = attendanceRules(app); return htmlResponse(punchModal({ kind: ctx.query.get('kind') === 'out' ? 'out' : 'in', needPhoto: ru.punchPhoto, needLocation: ru.punchLocation, fences: pn.fenced(app).length, keepDays: ru.photoKeepDays })); });
+  r.get('/attendance/punch-detail/:employee/:date', (ctx) => { const me = user(ctx); const p = pn.punchDetail(app, me, ctx.params.employee, ctx.params.date); const names = new Map(pn.offices(app).map((o) => [o.id, o.name])); return htmlResponse(punchDetailModal({ name: getEmployee(app.db, ctx.params.employee)?.full_name || '', employeeId: ctx.params.employee, p, siteName: (id) => names.get(id) || '' })); });
+  r.get('/attendance/punch-photo/:employee/:date/:kind', (ctx) => { const f = pn.punchPhoto(app, user(ctx), ctx.params.employee, ctx.params.date, ctx.params.kind); return file(f.buf, `punch-${ctx.params.date}-${ctx.params.kind}.jpg`, f.mime, true); });
+  r.get('/attendance/offices', (ctx) => { const v = view(ctx); if (!canEditRules(app, v.user)) throw new HttpError(403, 'Only HR and the executives set office locations.'); return htmlResponse(officesPage(v, { offices: pn.offices(app), rules: attendanceRules(app) })); });
+  r.post('/attendance/offices', (ctx) => attempt(ctx, (b) => { const o = pn.saveOffice(app, user(ctx), { id: str(b, 'id') || undefined, name: str(b, 'name'), city: str(b, 'city'), address: str(b, 'address'), lat: str(b, 'lat'), lng: str(b, 'lng'), radius: str(b, 'radius') }); return { reload: true, toast: { title: 'Saved', body: o.lat != null ? `${o.name}: fence of ${o.radius_m} metres.` : `${o.name} has no position yet.`, kind: o.lat != null ? 'success' : 'warn' } }; }));
+  r.post('/attendance/punch-rules', (ctx) => attempt(ctx, (b) => { const on = (k: string): boolean => b[k] === 'on' || b[k] === true || b[k] === '1'; saveRules(app, user(ctx), { punchPhoto: on('punchPhoto'), punchLocation: on('punchLocation'), photoKeepDays: Number(str(b, 'photoKeepDays')) }); return { reload: true, toast: { title: 'Saved', kind: 'success' } }; }));
 
   // ----- late coming, warnings and the two-week plan -----
   r.get('/attendance/late', (ctx) => {

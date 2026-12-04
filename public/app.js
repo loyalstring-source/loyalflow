@@ -119,9 +119,40 @@
     var mine = ++modalSeq;
     modalEl.innerHTML = '<div class="empty">Loading…</div>'; modalRoot.classList.add('open'); modalRoot.setAttribute('aria-hidden', 'false');
     fetch(u, { credentials: 'same-origin', headers: { 'X-Requested-With': 'LoyalFlow-partial' } }).then(function (r) { return r.text(); })
-      .then(function (h) { if (mine !== modalSeq) return; modalEl.innerHTML = h; var f = $('input:not([type=hidden]),select,textarea', modalEl); if (f) f.focus(); });
+      .then(function (h) { if (mine !== modalSeq) return; modalEl.innerHTML = h; var f = $('input:not([type=hidden]),select,textarea', modalEl); if (f) f.focus(); startPunch(modalEl); });
   }
-  function closeModal() { if (!modalRoot) return; modalSeq++; modalRoot.classList.remove('open'); modalRoot.setAttribute('aria-hidden', 'true'); }
+  /* ---------- punching in or out: a photo from the camera and the position ---------- */
+  var camStream = null;
+  function stopCamera() { if (camStream) { try { camStream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) { /* already stopped */ } camStream = null; } }
+  function startPunch(root) {
+    var form = $('[data-punch-form]', root); if (!form) return;
+    var status = $('[data-gps-status]', form), box = $('[data-camera]', form), fallback = $('[data-camera-fallback]', form), note = $('[data-camera-note]', form);
+    if (status && form.getAttribute('data-gps') === 'required') getPosition(12000).then(function (pos) { if (!status.isConnected) return; status.textContent = pos ? 'Location found, accurate to about ' + Math.round(pos.accuracy || 0) + ' metres.' : 'Location not found. Allow location for LoyalFlow in your browser or phone settings, then press the button.'; status.className = 'small ' + (pos ? 'c-good' : 'c-crit'); });
+    var useFile = function (why) { if (box) box.hidden = true; if (fallback) fallback.hidden = false; if (why && fallback) { var h = $('.hint,.small', fallback); if (h) h.textContent = why; } };
+    if (box) {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) useFile('This browser cannot open the camera here, so take the photo with this button.');
+      else navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false }).then(function (s) {
+        if (!box.isConnected) { s.getTracks().forEach(function (t) { t.stop(); }); return; }
+        stopCamera(); camStream = s; var v = $('video', box); v.srcObject = s; if (note) note.textContent = 'Look at the camera, then press the button.';
+      }).catch(function () { useFile('The camera is blocked or missing. Allow the camera for LoyalFlow, or take the photo with this button.'); });
+    }
+  }
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest ? ev.target.closest('[data-punch]') : null; if (!b) return; var form = b.closest('form'); if (!form) return; ev.preventDefault();
+    var v = $('[data-camera] video', form), hidden = $('input[name=photo]', form);
+    if (camStream && v && v.videoWidth && hidden) {
+      var k = Math.min(1, 480 / Math.max(v.videoWidth, v.videoHeight)); var c = document.createElement('canvas'); c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k);
+      c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); hidden.value = c.toDataURL('image/jpeg', 0.72);
+    }
+    if (form.requestSubmit) form.requestSubmit(); else form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+  });
+  /* "Use where I am now" on the office locations page */
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest ? ev.target.closest('[data-fill-gps]') : null; if (!b) return; var form = b.closest('form'); if (!form) return; ev.preventDefault(); b.disabled = true; var label = b.textContent; b.textContent = 'Finding…';
+    getPosition(15000).then(function (pos) { b.disabled = false; b.textContent = label; if (!pos) { toast({ title: 'Location not found', body: 'Allow location for LoyalFlow and try again.', kind: 'warn' }); return; }
+      $('input[name=lat]', form).value = pos.lat.toFixed(6); $('input[name=lng]', form).value = pos.lng.toFixed(6); toast({ title: 'Position filled in', body: 'Accurate to about ' + Math.round(pos.accuracy || 0) + ' metres. Press Save.', kind: 'success' }); });
+  });
+  function closeModal() { if (!modalRoot) return; stopCamera(); modalSeq++; modalRoot.classList.remove('open'); modalRoot.setAttribute('aria-hidden', 'true'); }
 
   /* ---------- parts of a page that arrive a moment later (the written answer in the knowledge base) ---------- */
   $$('[data-load]').forEach(function (el) { fetch(el.getAttribute('data-load'), { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) { if (t.trim()) el.innerHTML = t; else el.remove(); }).catch(function () { el.remove(); }); });
@@ -170,7 +201,7 @@
     var needsGps = form.hasAttribute('data-gps');
     return serialize(form).then(function (body) {
       if (!needsGps) return body;
-      return getPosition().then(function (pos) { if (pos) { body.lat = pos.lat; body.lng = pos.lng; body.accuracy = pos.accuracy; } else if (form.getAttribute('data-gps') === 'required') { throw new Error('Location is required for a visit. Please allow location access and try again.'); } return body; });
+      return getPosition().then(function (pos) { if (pos) { body.lat = pos.lat; body.lng = pos.lng; body.accuracy = pos.accuracy; } else if (form.getAttribute('data-gps') === 'required') { throw new Error(form.hasAttribute('data-punch-form') ? 'Your location is needed to punch. Allow location for LoyalFlow, then try again, or punch on the office machine.' : 'Location is required for a visit. Please allow location access and try again.'); } return body; });
     }).then(function (body) { return post(form.getAttribute('action') || form.getAttribute('data-post'), body); })
       .then(function (res) { handle(res, form); if (res && res.ok && form.hasAttribute('data-reset')) form.reset(); })
       .catch(function (e) { toast({ kind: 'critical', title: 'Could not submit', body: e.message || String(e) }); })

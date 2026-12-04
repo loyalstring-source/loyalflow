@@ -1734,5 +1734,31 @@ CREATE INDEX idx_attendance_actions_emp ON attendance_actions (employee_id, issu
 CREATE TABLE policies (id TEXT PRIMARY KEY, title TEXT NOT NULL, version TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '', file_path TEXT NOT NULL DEFAULT '', file_name TEXT NOT NULL DEFAULT '', active INTEGER NOT NULL DEFAULT 1, created_by TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
 CREATE TABLE policy_acks (policy_id TEXT NOT NULL REFERENCES policies(id), employee_id TEXT NOT NULL REFERENCES employees(id), version TEXT NOT NULL DEFAULT '', at TEXT NOT NULL, PRIMARY KEY (policy_id, employee_id));
 `
+  },
+  {
+    // Punching from LoyalFlow with a photo and the position; the office fences; and whether a day was worked on site or remotely.
+    id: '0047_punch_photo_geofence',
+    sql: `
+ALTER TABLE sites ADD COLUMN lat REAL;
+ALTER TABLE sites ADD COLUMN lng REAL;
+ALTER TABLE sites ADD COLUMN radius_m INTEGER NOT NULL DEFAULT 150;
+ALTER TABLE sites ADD COLUMN address TEXT NOT NULL DEFAULT '';
+ALTER TABLE attendance ADD COLUMN work_mode TEXT NOT NULL DEFAULT '';
+ALTER TABLE attendance ADD COLUMN in_lat REAL;
+ALTER TABLE attendance ADD COLUMN in_lng REAL;
+ALTER TABLE attendance ADD COLUMN in_acc REAL;
+ALTER TABLE attendance ADD COLUMN in_photo TEXT NOT NULL DEFAULT '';
+ALTER TABLE attendance ADD COLUMN in_mode TEXT NOT NULL DEFAULT '';
+ALTER TABLE attendance ADD COLUMN in_site TEXT NOT NULL DEFAULT '';
+ALTER TABLE attendance ADD COLUMN in_dist INTEGER;
+ALTER TABLE attendance ADD COLUMN out_lat REAL;
+ALTER TABLE attendance ADD COLUMN out_lng REAL;
+ALTER TABLE attendance ADD COLUMN out_acc REAL;
+ALTER TABLE attendance ADD COLUMN out_photo TEXT NOT NULL DEFAULT '';
+ALTER TABLE attendance ADD COLUMN out_mode TEXT NOT NULL DEFAULT '';
+ALTER TABLE attendance ADD COLUMN out_site TEXT NOT NULL DEFAULT '';
+ALTER TABLE attendance ADD COLUMN out_dist INTEGER;
+UPDATE attendance SET work_mode = 'onsite' WHERE source = 'machine';
+`
   }
 ];

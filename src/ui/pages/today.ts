@@ -28,7 +28,7 @@ export interface TodayData {
   approvals: Task[];
   myRequests: Task[];
   notifications: { id: number; title: string; body: string; link: string; kind: string; created_at: string }[];
-  attendance: { check_in: string | null; check_out: string | null } | null;
+  attendance: { check_in: string | null; check_out: string | null; work_mode?: string } | null;
   myTiles: Tile[];
   alerts: { text: string; href: string; tone: 'crit' | 'warn' | 'accent' | 'good' }[];
   teamTiles: Tile[];
@@ -74,8 +74,9 @@ export function todayPage(v: View, d: TodayData): Raw {
   const checkedIn = !!d.attendance?.check_in;
   const attendance = checkedIn
     ? html`<span class="pill pill-good lf-done" style="display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 10px">${icon('check', 14)} In at ${fmtTime(d.attendance!.check_in)}${when(d.attendance!.check_out, () => html` · out ${fmtTime(d.attendance!.check_out)}`)}</span>
-        ${when(!d.attendance!.check_out, () => html`<button class="btn" type="button" data-post="/attendance/check-out" data-gps>Check out</button>`)}`
-    : html`<button class="btn btn-primary" type="button" data-post="/attendance/check-in" data-gps data-burst="#6BE3A8">${icon('pin', 14)} Check in for today</button>`;
+        ${when(d.attendance!.work_mode, () => html`<span class="pill ${d.attendance!.work_mode === 'onsite' ? 'pill-good' : 'pill-accent'}" style="min-height:32px;display:inline-flex;align-items:center">${d.attendance!.work_mode === 'onsite' ? 'Work onsite' : 'Remote'}</span>`)}
+        ${when(!d.attendance!.check_out, () => html`<button class="btn" type="button" data-modal="/attendance/punch?kind=out">Check out</button>`)}`
+    : html`<button class="btn btn-primary" type="button" data-modal="/attendance/punch?kind=in">${icon('pin', 14)} Check in for today</button>`;
   const apps = html`<section class="card reveal"><div class="card-head"><h2>Your apps</h2></div><div class="apps">${modulesFor(v).filter((m) => m.key !== 'home').map((m) => html`<a class="appicon" href="${m.tabs[0].href}"><span class="sq sq-lg sq-${m.tone}">${icon(m.icon, 22)}</span>${m.name}</a>`)}</div></section>`;
   const dsrLines = d.dsr || [];
   const myDay = d.dsrHourly ? html`<section class="card reveal"><div class="card-head"><h2>Your work log today</h2><a class="small" href="/dsr">${dsrLines.length ? 'Add an entry' : 'Start'}</a></div>

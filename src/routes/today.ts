@@ -1,3 +1,4 @@
+import { punch } from '../modules/hr/punch.ts';
 import { getEmployee } from '../modules/people/model.ts';
 import { balances as leaveBalances, policyOn } from '../modules/hr/leave.ts';
 import * as lists from '../lib/lists.ts';
@@ -82,7 +83,7 @@ export function buildToday(app: App, me: Employee, deptCode: string, now = new D
   const approvals = listTasks(app, { assigneeId: me.id, kind: 'approval', status: ['open'], limit: 20 });
   const myRequests = listTasks(app, { requesterId: me.id, kind: 'approval', limit: 5 }).filter((t) => t.created_at >= addDays(now, -30).toISOString());
   const notifications = unreadNotifications(app.db, me.id, 8).filter((n) => !n.read_at).slice(0, 5);
-  const attendance = app.db.get<{ check_in: string | null; check_out: string | null }>('SELECT check_in, check_out FROM attendance WHERE employee_id = ? AND date = ?', [me.id, today]) || null;
+  const attendance = app.db.get<{ check_in: string | null; check_out: string | null; work_mode: string }>('SELECT check_in, check_out, work_mode FROM attendance WHERE employee_id = ? AND date = ?', [me.id, today]) || null;
   const myTiles = isManager ? [] : tilesFor(app, personKpis(deptCode), { type: 'employee', id: me.id }, now);
 
   let teamTiles: Tile[] = [];
@@ -187,28 +188,14 @@ export function register(r: Router<Employee>, app: App): void {
 }
 
 async function attendance(ctx: RCtx, app: App, kind: 'in' | 'out') {
-  const me = user(ctx);
-  const body = await ctx.body();
-  const now = new Date();
-  const today = localDateString(now);
-  const lat = body.lat ? Number(body.lat) : null, lng = body.lng ? Number(body.lng) : null;
-  const existing = app.db.get<{ id: number; check_in: string | null; check_out: string | null }>('SELECT id, check_in, check_out FROM attendance WHERE employee_id = ? AND date = ?', [me.id, today]);
-  if (kind === 'in') {
-    if (existing?.check_in) return done(ctx, { toast: { title: 'Already checked in', body: `You checked in at ${existing.check_in.slice(11, 16)} UTC.`, kind: 'info' } });
-    const dv = dayValue(app, me, now);
-    if (existing) app.db.run('UPDATE attendance SET check_in = ?, source = ?, minutes_late = ?, day_value = ? WHERE id = ?', [now.toISOString(), lat ? 'gps' : 'self', dv.late, dv.value, existing.id]);
-    else app.db.run('INSERT INTO attendance (employee_id, date, check_in, source, status, minutes_late, day_value) VALUES (?, ?, ?, ?, ?, ?, ?)', [me.id, today, now.toISOString(), lat ? 'gps' : 'self', 'present', dv.late, dv.value]);
-    recomputeMonth(app, me.id, today.slice(0, 7));
-    audit(app.db, { entity: 'attendance', entityId: `${me.id}:${today}`, action: 'check_in', actorId: me.id, after: { lat, lng } });
-    recordPing(app, me, { lat, lng, accuracy: body.accuracy, source: 'checkin', at: now });
-    return done(ctx, { reload: true, toast: { title: 'Checked in', body: dv.late ? `${dv.late} minutes after your shift start.` : `Have a good day, ${me.full_name.split(' ')[0]}!`, kind: dv.late ? 'warn' : 'success' } });
-  }
-  if (!existing?.check_in) return done(ctx, { toast: { title: 'Check in first', kind: 'warn' } });
-  if (existing.check_out) return done(ctx, { toast: { title: 'Already checked out', kind: 'info' } });
-  const dvOut = dayValue(app, me, new Date(existing.check_in), now);
-  app.db.run('UPDATE attendance SET check_out = ?, day_value = ? WHERE id = ?', [now.toISOString(), dvOut.value, existing.id]);
-  recomputeMonth(app, me.id, today.slice(0, 7));
-  audit(app.db, { entity: 'attendance', entityId: `${me.id}:${today}`, action: 'check_out', actorId: me.id, after: { lat, lng } });
-  recordPing(app, me, { lat, lng, accuracy: body.accuracy, source: 'checkout', at: now });
-  return done(ctx, { reload: true, toast: { title: 'Checked out', body: 'See you tomorrow.', kind: 'success' } });
+  const me = user(ctx); const body = await ctx.body();
+  try {
+    // A punch from LoyalFlow carries a photo and the position; the position decides "Work onsite" or "Remote".
+    const r = punch(app, me, kind, { lat: body.lat, lng: body.lng, accuracy: body.accuracy, photo: body.photo || body.photoFile });
+    if (r.already) return done(ctx, { toast: { title: kind === 'in' ? 'Already punched in' : 'Already punched out', kind: 'info' } });
+    recordPing(app, me, { lat: body.lat ? Number(body.lat) : null, lng: body.lng ? Number(body.lng) : null, accuracy: body.accuracy, source: kind === 'in' ? 'checkin' : 'checkout', at: r.at });
+    const where = r.place.mode === 'onsite' ? `Work onsite: ${r.place.siteName}.` : r.place.mode === 'remote' ? 'Remote: outside the office.' : '';
+    if (kind === 'in') return done(ctx, { reload: true, toast: { title: 'Checked in', body: `${where} ${r.late ? `${r.late} minutes after your start time.` : `Have a good day, ${me.full_name.split(' ')[0]}!`}`.trim(), kind: r.late ? 'warn' : 'success' } });
+    return done(ctx, { reload: true, toast: { title: 'Checked out', body: `${where} See you tomorrow.`.trim(), kind: 'success' } });
+  } catch (e) { if (e instanceof HttpError) return fail(ctx, e.status, e.message); throw e; }
 }

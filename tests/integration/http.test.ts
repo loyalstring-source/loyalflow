@@ -72,7 +72,7 @@ test('the JSON API works with a bearer token and never needs CSRF', async () => 
   const today = await (await fetch(srv.base + '/api/v1/today', { headers })).json() as { ok: boolean; tickets: unknown[]; sops: unknown[] };
   assert.equal(today.ok, true);
   assert.ok(Array.isArray(today.tickets));
-  const checkin = await (await fetch(srv.base + '/attendance/check-in', { method: 'POST', headers, body: JSON.stringify({ lat: 18.5, lng: 73.8 }) })).json() as { ok: boolean; toast: { title: string } };
+  const checkin = await (await fetch(srv.base + '/attendance/check-in', { method: 'POST', headers, body: JSON.stringify({ lat: 18.5, lng: 73.8, photo: `data:image/jpeg;base64,${Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(700, 7)]).toString('base64')}` }) })).json() as { ok: boolean; toast: { title: string } };
   assert.equal(checkin.ok, true);
   assert.equal(checkin.toast.title, 'Checked in');
   const kpi = await fetch(srv.base + '/api/v1/kpi/company', { headers });

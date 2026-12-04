@@ -1,4 +1,5 @@
 // Background jobs: run by the in-process scheduler (server.ts) and on demand from Settings.
+import { clearOldPhotos } from './modules/hr/punch.ts';
 import { watch as lateWatch } from './modules/hr/discipline.ts';
 import { chaseDigest } from './modules/nudges/chase.ts';
 import { join } from 'node:path';
@@ -112,7 +113,7 @@ export function createScheduler(app: App, log: (msg: string) => void): { start()
     if (local.hh >= 9 && local.hh < 19) safe('renewals', () => record('renewals', `${recurringReminders(app, now)} renewal reminders`));
     // Early morning: work out states and PIN positions for new records, and ask Google for up to 300 addresses when a key is set.
     if (local.hh === 3 && claim(app, `geo:${day}`)) { safe('places', () => record('places', `${fillStates(app)} states, ${fillFromPins(app)} PIN positions`)); if (googleKey()) googleLookup(app, 300).then((r) => log(`job google lookup: ${r.found} of ${r.looked} found${r.stopped ? `; ${r.stopped}` : ''}`)).catch((e) => log(`job google lookup failed: ${(e as Error).message}`)); }
-    if (lastBackupDay !== day && local.hh === 2) { lastBackupDay = day; safe('backup', () => jobBackup(app)); }
+    if (lastBackupDay !== day && local.hh === 2) { lastBackupDay = day; safe('backup', () => jobBackup(app)); safe('punch-photos', () => record('punch-photos', `${clearOldPhotos(app, now)} old punch photos deleted`)); }
     const week = isoWeek(now);
     if (local.dow === 1 && local.hh === 8 && lastDigestWeek !== week) { lastDigestWeek = week; safe('digest', () => jobDigest(app, now)); }
   };
