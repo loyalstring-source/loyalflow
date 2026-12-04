@@ -822,3 +822,23 @@ document.addEventListener('click', function (ev) {
     try { localStorage.setItem('lf-side', min ? '1' : '0'); } catch (e) { /* private window */ }
   });
 })();
+
+/* Date pairs: in a form with a From and a To date, the To calendar will not offer days before From. */
+(function () {
+  function pair(el) {
+    var f = el && el.form; if (!f) return null;
+    var from = f.querySelector('input[type=date][name=from]'), to = f.querySelector('input[type=date][name=to]');
+    return from && to ? { from: from, to: to } : null;
+  }
+  function sync(p) {
+    if (!p.from.value) { p.to.removeAttribute('min'); return; }
+    p.to.min = p.from.value;
+    if (p.to.value && p.to.value < p.from.value) p.to.value = p.from.value;
+  }
+  ['change', 'focusin', 'pointerdown'].forEach(function (t) {
+    document.addEventListener(t, function (e) {
+      var el = e.target; if (!el || el.type !== 'date' || (el.name !== 'from' && el.name !== 'to')) return;
+      var p = pair(el); if (p) sync(p);
+    }, true);
+  });
+})();

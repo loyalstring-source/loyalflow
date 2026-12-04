@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.64.1
+
+- **A "To" date can no longer be before the "From" date.** In the leave request, task dates and other forms with a From and To, the To calendar greys out the days before the From date. If a To date was already chosen and From is moved later, To moves up to match.
+
 ## 1.64.0
 
 - **Support Home shows tickets and tasks in one place, at the top.** Before, a support person's tickets, tasks and "Assigned to you" sat in different spots down the page, and a lead saw only tickets assigned to themselves. Now one card, "Support desk: tickets and tasks", comes right after the quick actions. A support lead sees the whole team's open tickets (past SLA first, then at risk, then by due time), who has each one, a count of tickets nobody owns yet, and the team's open tasks. A support executive sees their own. Buttons for the ticket board and all tasks are in the card.
