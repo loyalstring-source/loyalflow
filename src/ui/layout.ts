@@ -96,7 +96,7 @@ const HEAD = (title: string) => html`<meta charset="utf-8"><meta name="viewport"
 <link rel="stylesheet" href="/static/theme.css?v=${ASSET_V}"><link rel="stylesheet" href="/static/glass.css?v=${ASSET_V}">
 <script>try{var k=localStorage.getItem('lf-look')||'glass',d=document.documentElement;if(k!=='classic')d.classList.add('look-glass');}catch(e){document.documentElement.classList.add('look-glass')}</script>`;
 
-export const ASSET_V = '65';
+export const ASSET_V = '66';
 
 /** The modules of the app, each with its own tabs. A person sees a module when their role lets them into at least one of its tabs. */
 interface ModuleDef { key: string; name: string; icon: string; tone: string; tabs: string[] }
@@ -191,7 +191,14 @@ export function page(v: View, o: PageOpts): Raw {
   const current = modules.find((m) => m.tabs.some((t) => t.key === tab)) || modules.find((m) => m.tabs.some((t) => t.key === active)) || null;
   // On a phone the bottom bar holds the five things a person opens all day: today, their team's main page, tasks, what is waiting on them, approvals.
   const pick = (k: string): NavItem | undefined => nav.find((n) => n.key === k); const primaryNav = nav.find((n) => n.mobile && !['today', 'sops', 'approvals', 'people'].includes(n.key));
-  const mobile = [pick('today'), primaryNav, pick('tasks'), { key: 'waiting', label: 'Waiting', href: '/waiting', icon: 'clock' } as NavItem, pick('approvals')].filter((n): n is NavItem => !!n).slice(0, 5);
+  // People who mark attendance get it in the middle of the bar: Check in, then Check out, then the day's times.
+  const punchToday = v.user.functional_role === 'executive' ? null : v.app.db.get<{ check_in: string | null; check_out: string | null }>('SELECT check_in, check_out FROM attendance WHERE employee_id = ? AND date = ?', [v.user.id, localDateString(new Date())]) || { check_in: null, check_out: null };
+  const mobile = (punchToday ? [pick('today'), primaryNav, pick('tasks'), { key: 'waiting', label: 'Waiting', href: '/waiting', icon: 'clock' } as NavItem] : [pick('today'), primaryNav, pick('tasks'), { key: 'waiting', label: 'Waiting', href: '/waiting', icon: 'clock' } as NavItem, pick('approvals')]).filter((n): n is NavItem => !!n).slice(0, punchToday ? 4 : 5);
+  const mobileLink = (n: NavItem): Raw => html`<a href="${n.href}" class="${n.key === active ? 'active' : ''}">${icon(n.icon)}<span>${n.label}</span>${when(n.badge, () => html`<span class="badge" style="position:absolute;margin-left:28px;margin-top:-2px">${n.badge}</span>`)}</a>`;
+  const hhmm = (t: string): string => new Date(t).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' });
+  const mobilePunch: Raw = !punchToday ? html`` : !punchToday.check_in ? html`<button type="button" class="mn-punch mn-in" data-modal="/attendance/punch?kind=in">${icon('pin')}<span>Check in</span></button>`
+    : !punchToday.check_out ? html`<button type="button" class="mn-punch mn-out" data-modal="/attendance/punch?kind=out">${icon('check')}<span>Check out</span></button>`
+    : html`<a href="/attendance" class="mn-punch mn-done">${icon('check')}<span>${hhmm(punchToday.check_in)} to ${hhmm(punchToday.check_out)}</span></a>`;
   // Each person's own order for the menu cards, and the pages they pinned.
   const pref = menuPrefs(v); const pins = pref.pins;
   const ordered = [...modules].sort((a, b) => { const i = pref.order.indexOf(a.key), j = pref.order.indexOf(b.key); return (i < 0 ? 999 : i) - (j < 0 ? 999 : j); });
@@ -221,6 +228,7 @@ export function page(v: View, o: PageOpts): Raw {
             <button type="button" data-modal="/tasks/new">${icon('check', 16)} Task</button>
             <button type="button" data-modal="/approvals/leave/new">${icon('calendar', 16)} Leave request</button>
             <button type="button" data-modal="/money/new">${icon('rupee', 16)} Expense claim</button>
+            ${when(v.user.functional_role !== 'executive', () => html`<button type="button" data-modal="/attendance/regularise">${icon('clock', 16)} Miss-punch request</button>`)}
             ${when(can(v.app.db, v.user, 'desk.write'), () => html`<button type="button" data-modal="/desk/new">${icon('ticket', 16)} Ticket</button>`)}
           </div></details>
         <a class="shellbar-icon" href="/notifications" aria-label="Notifications${v.unread ? `, ${v.unread} new` : ''}">${icon('bell', 20)}${when(v.unread, () => html`<span class="badge">${v.unread}</span>`)}</a>
@@ -259,7 +267,7 @@ ${when(!o.bare, () => html`      <section class="card page-head">
       ${when(tracked && !acked && (v.path === '/' || v.path === '/my-day' || v.path === '/near' || v.path.startsWith('/presales')), () => html`<section class="card track-note"><h2>Your position during working hours</h2><p class="small" style="margin:6px 0 10px">LoyalFlow records where you are when you check in, each time you save a visit, when you check out, and every few minutes while LoyalFlow is open on your phone between check-in and check-out. Nothing is recorded after you check out. Your manager can see it, and you can see exactly the same under <b>My trail</b>.</p><button class="btn btn-primary btn-sm" data-post="/track/ack">I have read this</button></section>`)}${when(v.path === '/' || v.path === '/my-day', () => winsStrip(buildWall(v.app, v.user)))}${o.body}
     </main>
     ${side}
-    <nav class="mobile-nav" aria-label="Mobile">${mobile.map((n) => html`<a href="${n.href}" class="${n.key === active ? 'active' : ''}">${icon(n.icon)}<span>${n.label}</span>${when(n.badge, () => html`<span class="badge" style="position:absolute;margin-left:28px;margin-top:-2px">${n.badge}</span>`)}</a>`)}</nav>
+    <nav class="mobile-nav" aria-label="Mobile">${mobile.slice(0, 2).map(mobileLink)}${mobilePunch}${mobile.slice(2).map(mobileLink)}</nav>
   </div>
 </div>
 <div class="drawer-root" id="drawer-root" aria-hidden="true"><button class="drawer-scrim" data-close-drawer aria-label="Close panel"></button><div class="drawer" id="drawer" role="dialog"></div></div>

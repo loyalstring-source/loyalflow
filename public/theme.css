@@ -782,3 +782,9 @@ mark{background:var(--warn-soft,#FFF1C2);color:inherit;border-radius:3px;padding
 .punch-cam{position:relative;background:#111;border-radius:var(--radius-sm);overflow:hidden;aspect-ratio:4/3;max-height:46vh;margin:0 auto;width:100%;max-width:420px}.punch-cam video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
 .punch-cam-note{position:absolute;left:0;right:0;bottom:0;margin:0;padding:6px 10px;background:rgba(0,0,0,.55);color:#fff!important}
 .punch-side img{width:100%;max-width:260px;border-radius:var(--radius-sm);display:block;background:var(--soft)}.punch-nophoto{padding:18px 12px;border:1px dashed var(--line2);border-radius:var(--radius-sm)}
+
+/* Check in and Check out in the middle of the phone's bottom bar */
+.mobile-nav .mn-punch{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:48px;margin:-14px 2px 0;padding:6px 2px;border:0;border-radius:16px;font:inherit;font-size:11px;font-weight:700;cursor:pointer;text-decoration:none;color:#fff;background:var(--accent);box-shadow:0 6px 14px rgba(11,92,171,.30)}
+.mobile-nav .mn-punch.mn-out{background:var(--good);box-shadow:0 6px 14px rgba(46,107,74,.28)}
+.mobile-nav .mn-punch.mn-done{background:var(--good-soft);color:var(--good-ink);box-shadow:none;margin-top:0;font-weight:600}
+.mobile-nav .mn-punch span{white-space:nowrap}

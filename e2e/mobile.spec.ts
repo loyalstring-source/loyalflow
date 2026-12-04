@@ -22,8 +22,13 @@ test('phone: Today page fits the screen, check-in works, bottom tabs navigate', 
   await expect(page.locator('.mobile-nav')).toBeVisible();
   await page.locator('.mobile-nav a', { hasText: 'Service desk' }).click();
   await expect(page.locator('h1')).toHaveText('Service desk');
-  await page.locator('.mobile-nav a', { hasText: 'Approvals' }).click();
-  await expect(page.locator('h1')).toHaveText('Approvals');
+  // once checked in, the middle of the bar offers Check out and opens the same punch window
+  await expect(page.locator('.mobile-nav .mn-punch')).toHaveText(/Check out/);
+  await page.locator('.mobile-nav .mn-punch').click();
+  await expect(page.getByRole('button', { name: /punch out/i })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.goto('/waiting');
+  await expect(page.locator('.mobile-nav a.active')).toHaveText(/Waiting/);
   const manifest = await page.request.get('/manifest.webmanifest');
   expect(manifest.ok()).toBeTruthy();
   expect((await manifest.json()).display).toBe('standalone');

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.62.0
+
+Marking attendance from anywhere, and how long people take to start work.
+
+- **Check in and Check out in the phone's bottom bar**, in the middle, on every page. It reads Check in, then Check out, then the day's two times. People who do not mark attendance (management) keep the earlier bar. Approvals moved out of the bar for everyone else; they are still under Waiting.
+- **Home** already had Check in for everyone who marks attendance; it now has "Missed a punch?" beside it.
+- **Miss-punch request for everyone.** It was always open to every employee, but only from the Attendance page. It is now also in the "New" menu on every page.
+- **New report: From check-in to first task** (Reports, Attendance). For each person and day: check-in time, whether it was on the biometric device or in LoyalFlow, when the first task was started, the minutes in between, hours at work, hours on tasks, hours on breaks, hours on nothing recorded, and how many items were worked on. People who started no task are marked. For team leads, HR and management.
+- No database change.
+
 ## 1.61.2
 
 - **Dim background.** The coloured background was too strong. The page is now nearly white with only a faint hint of blue and mint in the corners; on phones it is plain. Panels are whiter with a thin outline and a soft shadow so they still stand out.
