@@ -96,7 +96,7 @@ const HEAD = (title: string) => html`<meta charset="utf-8"><meta name="viewport"
 <link rel="stylesheet" href="/static/theme.css?v=${ASSET_V}"><link rel="stylesheet" href="/static/glass.css?v=${ASSET_V}">
 <script>try{var k=localStorage.getItem('lf-look')||'glass',d=document.documentElement;if(k!=='classic')d.classList.add('look-glass');}catch(e){document.documentElement.classList.add('look-glass')}</script>`;
 
-export const ASSET_V = '64';
+export const ASSET_V = '65';
 
 /** The modules of the app, each with its own tabs. A person sees a module when their role lets them into at least one of its tabs. */
 interface ModuleDef { key: string; name: string; icon: string; tone: string; tabs: string[] }

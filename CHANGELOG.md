@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.61.2
+
+- **Dim background.** The coloured background was too strong. The page is now nearly white with only a faint hint of blue and mint in the corners; on phones it is plain. Panels are whiter with a thin outline and a soft shadow so they still stand out.
+
 ## 1.61.1
 
 - **Calmer buttons.** The shine on buttons, the selected menu entry, tabs and filter chips was too strong. They are now plain solid colours with a soft shadow and gently rounded corners. The frosted panels and background stay.
