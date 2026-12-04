@@ -21,7 +21,7 @@ import { listTickets, slaState, listDevIssues } from '../modules/desk/service.ts
 import { listDeals } from '../modules/sales/service.ts';
 import { listWorkOrders } from '../modules/production/service.ts';
 import { listTasks } from '../modules/tasks/service.ts';
-import { unreadNotifications, markAllRead } from '../lib/notify.ts';
+import { unreadNotifications, unreadCount, markAllRead } from '../lib/notify.ts';
 import { companyPage, tilesFor, redStreak, type Tile } from '../modules/kpi/engine.ts';
 import { personKpis, managerTiles, EXEC_TODAY_TILES } from '../modules/kpi/views.ts';
 import { getSetting } from '../lib/settings.ts';
@@ -193,6 +193,14 @@ export function register(r: Router<Employee>, app: App): void {
       <section class="card">${rows.length ? html`<ul class="list">${rows.map((n) => html`<li><span class="dot dot-${n.kind === 'critical' ? 'crit' : n.kind === 'warn' ? 'warn' : n.kind === 'success' ? 'good' : 'accent'}"></span><a href="${n.link || '#'}" style="flex:1;min-width:0;text-decoration:none;color:inherit"><b style="display:block;font-size:13px;${n.read_at ? 'font-weight:500' : ''}">${n.title}</b><span class="small muted">${n.body}</span></a><span class="xs faint">${relativeAge(n.created_at)}</span>${icon('arrow', 16, 'faint')}</li>`)}</ul>` : empty('No notifications yet.', '🔔')}</section>` }));
   });
 
+  // Asked every few seconds by the open page: the unread count, and anything newer than the last notification it has seen.
+  r.get('/api/pulse', (ctx) => {
+    const me = user(ctx); const after = Number(ctx.query.get('after'));
+    const max = app.db.get<{ m: number | null }>('SELECT MAX(id) AS m FROM notifications WHERE employee_id = ?', [me.id])?.m || 0;
+    const items = Number.isFinite(after) && ctx.query.get('after') !== null && ctx.query.get('after') !== ''
+      ? app.db.all<{ id: number; title: string; body: string; link: string; kind: string }>('SELECT id, title, body, link, kind FROM notifications WHERE employee_id = ? AND id > ? ORDER BY id ASC LIMIT 5', [me.id, after]) : [];
+    return htmlResponse(JSON.stringify({ ok: true, max, unread: unreadCount(app.db, me.id), items }), 200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+  });
   r.get('/api/notifications', (ctx) => json({ ok: true, items: unreadNotifications(app.db, user(ctx).id, 50) }));
 }
 

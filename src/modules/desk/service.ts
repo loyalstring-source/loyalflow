@@ -117,6 +117,11 @@ export function createTicket(app: App, actor: Employee | null, input: NewTicket)
     audit(db, { entity: 'ticket', entityId: id, action: 'create', actorId: actor?.id, after: { priority, type, assignee } });
   });
   if (assignee && assignee !== actor?.id) app.notify.send({ employeeId: assignee, title: `${id} assigned to you`, body: input.subject, link: `/desk/${id}`, kind: priority === 'P1' ? 'critical' : 'info' });
+  // A ticket nobody owns yet goes to the people who hand tickets out: the Support head and the Support leads.
+  if (!assignee && type !== 'implementation') {
+    const heads = db.all<{ id: string }>("SELECT id FROM employees WHERE status = 'active' AND department_id = 'SUP' AND (functional_role != 'ic' OR id = (SELECT hod_id FROM departments WHERE id = 'SUP'))").map((r) => r.id).filter((x) => x !== actor?.id);
+    app.notify.sendMany(heads, { title: `New ${priority} ticket ${id}: needs an owner`, body: input.subject.trim(), link: `/desk/${id}`, kind: priority === 'P1' ? 'critical' : 'info' });
+  }
   return getTicket(app, id)!;
 }
 

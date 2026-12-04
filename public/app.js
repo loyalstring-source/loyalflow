@@ -169,6 +169,33 @@
     callBox.addEventListener('click', function (ev) { var x = ev.target.closest ? ev.target.closest('[data-call-hide]') : null; if (!x) return; try { sessionStorage.setItem('lf-call-hide', x.getAttribute('data-call-hide')); } catch (e) {} callLast = ''; callBox.innerHTML = ''; });
     callAsk(); setInterval(callAsk, 5000);
   }
+  // ----- New things without a refresh: every few seconds the page asks for new notifications, shows them, and updates the bell. Lists reload themselves when the person is idle. -----
+  if (document.body.hasAttribute('data-path') && !/^\/(login|logout)/.test(location.pathname)) {
+    var pulseAfter = null, pulseBusy = false;
+    var pulseBadges = function (n) {
+      $$('a[href="/notifications"]').forEach(function (a) {
+        var b = a.querySelector('.badge');
+        if (!n) { if (b) b.remove(); return; }
+        if (!b && a.classList.contains('shellbar-icon')) { b = document.createElement('span'); b.className = 'badge'; a.appendChild(b); }
+        if (b) b.textContent = String(n);
+      });
+    };
+    var pulseIdle = function () { return !$('#drawer-root.open') && !$('#modal-root.open') && !/input|textarea|select/i.test((document.activeElement || {}).tagName || ''); };
+    var pulse = function () {
+      if (document.hidden || pulseBusy) return; pulseBusy = true;
+      fetch('/api/pulse' + (pulseAfter === null ? '' : '?after=' + pulseAfter), { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) {
+          pulseBusy = false; if (!d || !d.ok) return;
+          var first = pulseAfter === null; pulseAfter = d.max; pulseBadges(d.unread);
+          if (first || !d.items.length) return;
+          d.items.forEach(function (n) { toast({ title: n.title, body: n.body, kind: n.kind === 'critical' ? 'critical' : n.kind === 'warn' ? 'warn' : n.kind === 'success' ? 'success' : 'info', ms: 8000 }); });
+          var listy = /^\/(?:$|my-day|desk|tasks|waiting|approvals)/.test(location.pathname) && d.items.some(function (n) { return /^\/(desk|tickets|tasks|approvals|waiting)/.test(n.link || ''); });
+          if (listy) setTimeout(function () { if (pulseIdle() && !document.hidden) window.location.reload(); }, 3000);
+        }).catch(function () { pulseBusy = false; });
+    };
+    pulse(); setInterval(pulse, 8000); document.addEventListener('visibilitychange', function () { if (!document.hidden) pulse(); });
+  }
   // ----- The look: glass (the standard), dark or classic. Each person's choice is kept on their own device. -----
   var setLook = function (k) { try { localStorage.setItem('lf-look', k); } catch (e) {} var d = document.documentElement; d.classList.toggle('look-glass', k !== 'classic'); $$('[data-look]').forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-look') === k ? 'true' : 'false'); }); };
   var getLook = function () { try { return localStorage.getItem('lf-look') === 'classic' ? 'classic' : 'glass'; } catch (e) { return 'glass'; } };

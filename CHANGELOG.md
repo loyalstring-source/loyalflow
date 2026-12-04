@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.65.0
+
+- **New tickets reach the Support lead the moment they are raised.** A ticket with no owner now sends an alert, "New P2 ticket T-4301: needs an owner", to the Support head and Support leads (red for P1). The person who raised it is not alerted, and other teams are not. A ticket given an owner still alerts that owner, and a new task still alerts the person it is for.
+- **Alerts appear on screen without a refresh.** The open page asks for anything new every 8 seconds while it is in front. A new alert shows as a pop-up, the bell count updates, and on Home, Tickets, Tasks and Approvals the list reloads by itself a few seconds later, but only when the person is not typing or in the middle of a form. The 8-second check stops while the tab is in the background. For when LoyalFlow is closed, the phone or computer notification (Notifications page, "Turn on notifications") already works.
+
 ## 1.64.1
 
 - **A "To" date can no longer be before the "From" date.** In the leave request, task dates and other forms with a From and To, the To calendar greys out the days before the From date. If a To date was already chosen and From is moved later, To moves up to match.
