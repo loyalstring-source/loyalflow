@@ -98,7 +98,7 @@ export const ASSET_V = '58';
 /** The modules of the app, each with its own tabs. A person sees a module when their role lets them into at least one of its tabs. */
 interface ModuleDef { key: string; name: string; icon: string; tone: string; tabs: string[] }
 const MODULES: ModuleDef[] = [
-  { key: 'home', name: 'Home', icon: 'home', tone: 'blue', tabs: ['home', 'overview', 'today', 'near', 'track', 'trips', 'wins', 'dsr', 'approvals', 'tasks', 'waiting', 'kb', 'sales-docs', 'money', 'orders', 'stock', 'purchases', 'assets', 'notifications'] },
+  { key: 'home', name: 'Home', icon: 'home', tone: 'blue', tabs: ['home', 'overview', 'today', 'near', 'track', 'trips', 'wins', 'dsr', 'approvals', 'tasks', 'waiting', 'leave', 'kb', 'sales-docs', 'money', 'orders', 'stock', 'purchases', 'assets', 'notifications'] },
   { key: 'sales', name: 'Sales', icon: 'star', tone: 'orange', tabs: ['pipeline', 'orders', 'presales', 'estimates', 'products', 'customers', 'sales-docs', 'reports:sales'] },
   { key: 'support', name: 'Support', icon: 'ticket', tone: 'blue', tabs: ['desk', 'kb', 'orders', 'reports:support'] },
   { key: 'dev', name: 'Development', icon: 'code', tone: 'violet', tabs: ['dev', 'reports:dev'] },
@@ -116,6 +116,7 @@ export function modulesFor(v: View): ModuleNav[] {
   if (canSeeSupply(v.app, v.user)) { byKey.set('stock', { key: 'stock', label: 'Stock and BOM', href: '/stock', icon: 'grid' }); byKey.set('purchases', { key: 'purchases', label: 'Purchases', href: '/purchases', icon: 'rupee' }); }
   byKey.set('waiting', { key: 'waiting', label: isExecutive(v.user) ? 'What is stuck' : 'Waiting on me', href: '/waiting', icon: 'clock' });
   byKey.set('assets', { key: 'assets', label: 'Assets', href: '/assets', icon: 'laptop' });
+  byKey.set('leave', { key: 'leave', label: 'My leave', href: '/leave', icon: 'calendar' });
   byKey.set('kb', { key: 'kb', label: 'Knowledge base', href: '/kb', icon: 'search' });
   byKey.set('sales-docs', { key: 'sales-docs', label: 'Sales documents', href: '/sales-docs', icon: 'file' });
   if (canSeeOrders(v.app, v.user)) byKey.set('orders', { key: 'orders', label: 'Orders', href: '/orders', icon: 'checklist' });
@@ -194,7 +195,7 @@ export function page(v: View, o: PageOpts): Raw {
   // The left menu (computers only): the Home pages, always in view. The row of tabs above stays for the team areas.
   const homeMod = modules.find((m) => m.key === 'home'); const FIELD = new Set(['near', 'track', 'trips']);
   // Grouped under short headings, so a long menu reads as four small ones.
-  const GROUPS: [string, string[]][] = [['', ['home', 'overview', 'today', 'wins']], ['My work', ['waiting', 'tasks', 'dsr', 'approvals', 'kb', 'sales-docs', 'notifications']], ['Money, orders and assets', ['money', 'orders', 'stock', 'purchases', 'assets']], ['Field', [...FIELD]]];
+  const GROUPS: [string, string[]][] = [['', ['home', 'overview', 'today', 'wins']], ['My work', ['waiting', 'tasks', 'dsr', 'approvals', 'leave', 'kb', 'sales-docs', 'notifications']], ['Money, orders and assets', ['money', 'orders', 'stock', 'purchases', 'assets']], ['Field', [...FIELD]]];
   const homeTabs = homeMod?.tabs || []; const placed = new Set(GROUPS.flatMap((g) => g[1]));
   const sideGroups = [...GROUPS.map(([name, keys]) => ({ name, items: keys.map((k) => homeTabs.find((t) => t.key === k)).filter((t): t is NavItem => !!t) })), { name: 'More', items: homeTabs.filter((t) => !placed.has(t.key)) }].filter((g) => g.items.length);
   const sideLink = (t: NavItem): Raw => html`<a class="side-link ${t.key === tab ? 'on' : ''}" href="${t.href}" title="${t.label}"${when(t.key === tab, () => html` aria-current="page"`)}><span class="side-ico">${icon(t.icon, 18)}</span><span class="side-label">${t.label}</span>${when(t.badge, () => html`<span class="side-badge">${t.badge}</span>`)}</a>`;

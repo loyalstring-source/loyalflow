@@ -1,3 +1,4 @@
+import { prepare as prepareLeave, typeLabel as leaveTypeLabel } from '../hr/leave.ts';
 import type { App } from '../../app.ts';
 import { purchaseDecided } from '../orders/supply.ts';
 import { overrideDecided } from '../orders/dispatch.ts';
@@ -97,7 +98,7 @@ function leaveDecision(app: App, actor: Employee, t: Task, leaveId: string, deci
     return;
   }
   if (atHr) { app.db.run("UPDATE leave_requests SET status = 'approved', hr_by = ?, hr_at = ?, hr_note = ? WHERE id = ?", [actor.id, nowIso, note, leaveId]); return; }
-  const single = !hrId || actor.id === hrId || actor.id === l.employee_id || l.employee_id === hrId;
+  const single = !hrId || actor.id === hrId || actor.id === l.employee_id || l.employee_id === hrId || l.type === 'WFH';
   if (single) { app.db.run("UPDATE leave_requests SET status = 'approved', manager_by = ?, manager_at = ?, manager_note = ?, hr_by = ?, hr_at = ?, hr_note = ? WHERE id = ?", [actor.id, nowIso, note, actor.id, nowIso, actor.id === hrId ? note : 'No separate HR step', leaveId]); return; }
   app.db.run("UPDATE leave_requests SET status = 'manager_approved', manager_by = ?, manager_at = ?, manager_note = ? WHERE id = ?", [actor.id, nowIso, note, leaveId]);
   const who = app.db.get<{ full_name: string }>('SELECT full_name FROM employees WHERE id = ?', [l.employee_id])?.full_name || l.employee_id;
@@ -151,13 +152,22 @@ export function toggleTimer(app: App, actor: Employee, id: string): Task {
   return getTask(app, id)!;
 }
 
-export function requestLeave(app: App, requester: Employee, input: { type: string; from: string; to: string; reason?: string }): { leaveId: string; task: Task } {
+export function requestLeave(app: App, requester: Employee, input: { type: string; from: string; to: string; reason?: string; half?: string; lwpOk?: boolean }): { leaveId: string; task: Task } {
+  // From the policy's start date the leave rules of HR-AL-001 apply: working days, balances, probation, half days and exceptions.
+  const p = prepareLeave(app, requester, input);
   const from = new Date(input.from), to = new Date(input.to);
   if (isNaN(from.getTime()) || isNaN(to.getTime()) || to < from) throw new HttpError(400, 'Check the dates.');
-  const days = Math.round((to.getTime() - from.getTime()) / 86_400_000) + 1;
+  const days = p ? p.days : Math.round((to.getTime() - from.getTime()) / 86_400_000) + 1; const type = p ? p.type : input.type;
   const leaveId = app.db.nextId('L');
-  app.db.run('INSERT INTO leave_requests (id, employee_id, type, from_date, to_date, days, reason, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', [leaveId, requester.id, input.type, input.from, input.to, days, input.reason || '', 'pending', new Date().toISOString()]);
-  const task = requestApproval(app, requester, 'leave', days, `Leave: ${requester.full_name}, ${days} day${days > 1 ? 's' : ''} (${input.type})`, `${input.from} to ${input.to}. ${input.reason || ''}`.trim(), { leaveId }, '/approvals');
+  app.db.run('INSERT INTO leave_requests (id, employee_id, type, from_date, to_date, days, reason, status, half, lwp_days, flags, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [leaveId, requester.id, type, input.from, input.to, days, input.reason || '', 'pending', p?.half || '', p?.lwpDays || 0, p?.flags.join(',') || '', new Date().toISOString()]);
+  const title = `${p ? leaveTypeLabel(type) : 'Leave'}: ${requester.full_name}, ${days} day${days === 1 ? '' : 's'}${p ? '' : ` (${type})`}`; const details = `${input.from} to ${input.to}. ${input.reason || ''} ${p?.note || ''}`.replace(/\s+/g, ' ').trim();
+  let task: Task;
+  if (type === 'WFH') {
+    // Work from home is decided only by the COO or the CEO. It goes to the COO; the CEO can decide it too, and gets it when the COO is the one asking.
+    const c = getSetting(app.db, 'company'); const to2 = requester.id === c.cooId ? c.ceoId : c.cooId || c.ceoId;
+    task = createTask(app, requester, { kind: 'approval', type: 'leave', title, details, amount: days, assigneeId: to2, requesterId: requester.id, payload: { leaveId }, link: '/approvals' });
+    if (c.ceoId && c.ceoId !== to2 && c.ceoId !== requester.id) app.notify.send({ employeeId: c.ceoId, title: `Work from home request: ${requester.full_name}`, body: `${details} You or the COO can decide it.`, link: `/approvals#${task.id}`, kind: 'info', email: false });
+  } else task = requestApproval(app, requester, 'leave', days, title, details, { leaveId }, '/approvals');
   app.db.run('UPDATE leave_requests SET task_id = ? WHERE id = ?', [task.id, leaveId]);
   return { leaveId, task };
 }

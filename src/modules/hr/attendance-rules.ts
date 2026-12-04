@@ -13,6 +13,7 @@ import { audit } from '../../lib/audit.ts';
 import { getSetting, shiftByCode } from '../../lib/settings.ts';
 import { fromLocal, toLocal, localDateString } from '../../lib/time.ts';
 import { getEmployee, type Employee } from '../people/model.ts';
+import { policyOn } from './leave.ts';
 
 const nowIso = () => new Date().toISOString();
 
@@ -31,8 +32,18 @@ export interface AttendanceRules {
   missPunchFlagPerMonth: number;
   /** Take the first and last punch of the day from the machine as in and out. */
   machineIsSource: boolean;
+  /** Policy HR-AL-001: a late arrival of more than this many minutes makes the day a half day. */
+  lateMaxMinutes: number;
+  /** Policy HR-AL-001: violations (late arrivals beyond the allowance, or over the limit) before the next warning is due. */
+  warnAfter: number;
+  /** Policy HR-AL-001: fewer working hours than this, lunch excluded, is not even a half day. */
+  halfDayMinHours: number;
+  /** Policy HR-AL-001: the lunch break, taken off the time between IN and OUT. */
+  lunchMinutes: number;
+  /** Policy HR-AL-001: a day shorter than the full hours by more than this many minutes is a half day. */
+  shortDayMinutes: number;
 }
-export const DEFAULT_RULES: AttendanceRules = { lateGraceMinutes: 15, lateAllowedPerMonth: 3, latePenalty: 'half_day', missPunchWindowDays: 7, missPunchFlagPerMonth: 3, machineIsSource: true };
+export const DEFAULT_RULES: AttendanceRules = { lateGraceMinutes: 15, lateAllowedPerMonth: 3, latePenalty: 'half_day', missPunchWindowDays: 7, missPunchFlagPerMonth: 3, machineIsSource: true, lateMaxMinutes: 30, warnAfter: 3, halfDayMinHours: 5, lunchMinutes: 45, shortDayMinutes: 60 };
 
 export function rules(app: App): AttendanceRules {
   const row = app.db.get<{ value: string }>("SELECT value FROM settings WHERE key = 'attendanceRules'");
@@ -53,7 +64,12 @@ export function saveRules(app: App, actor: Employee, input: Partial<Record<keyof
     latePenalty: input.latePenalty === undefined ? before.latePenalty : input.latePenalty === 'none' ? 'none' : 'half_day',
     missPunchWindowDays: input.missPunchWindowDays === undefined ? before.missPunchWindowDays : int(input.missPunchWindowDays, 1, 90, 'Days back'),
     missPunchFlagPerMonth: input.missPunchFlagPerMonth === undefined ? before.missPunchFlagPerMonth : int(input.missPunchFlagPerMonth, 0, 31, 'Flag level'),
-    machineIsSource: input.machineIsSource === undefined ? before.machineIsSource : !!input.machineIsSource
+    machineIsSource: input.machineIsSource === undefined ? before.machineIsSource : !!input.machineIsSource,
+    lateMaxMinutes: input.lateMaxMinutes === undefined ? before.lateMaxMinutes : int(input.lateMaxMinutes, 1, 240, 'Minutes late before a half day'),
+    warnAfter: input.warnAfter === undefined ? before.warnAfter : int(input.warnAfter, 1, 31, 'Violations before a warning'),
+    halfDayMinHours: input.halfDayMinHours === undefined ? before.halfDayMinHours : int(input.halfDayMinHours, 1, 8, 'Hours for a half day'),
+    lunchMinutes: input.lunchMinutes === undefined ? before.lunchMinutes : int(input.lunchMinutes, 0, 120, 'Lunch minutes'),
+    shortDayMinutes: input.shortDayMinutes === undefined ? before.shortDayMinutes : int(input.shortDayMinutes, 0, 240, 'Minutes short before a half day')
   };
   app.db.run('INSERT INTO settings (key, value, updated_at, updated_by) VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by', ['attendanceRules', JSON.stringify(next), nowIso(), actor.id]);
   audit(app.db, { entity: 'settings', entityId: 'attendanceRules', action: 'update', actorId: actor.id, before, after: next });
@@ -77,13 +93,25 @@ export function recomputeMonth(app: App, employeeId: string, month: string): { l
   const pay = getSetting(app.db, 'payroll');
   const shift = shiftByCode(app.db, employee.shift_code);
   const [sh, sm] = shift.start.split(':').map(Number); const [eh, em] = shift.end.split(':').map(Number);
-  const rows = app.db.all<{ id: number; check_in: string | null; check_out: string | null }>("SELECT id, check_in, check_out FROM attendance WHERE employee_id = ? AND date LIKE ? ORDER BY date", [employeeId, `${month}-%`]);
+  const rows = app.db.all<{ id: number; date: string; check_in: string | null; check_out: string | null }>("SELECT id, date, check_in, check_out FROM attendance WHERE employee_id = ? AND date LIKE ? ORDER BY date", [employeeId, `${month}-%`]);
   let late = 0, penalised = 0;
   for (const row of rows) {
     if (!row.check_in) continue;
     const minutesLate = Math.max(0, toLocal(new Date(row.check_in)).minuteOfDay - (sh * 60 + sm));
     const isLate = minutesLate > r.lateGraceMinutes;
     let value = 1; let penalty = '';
+    if (policyOn(app, row.date)) {
+      // Policy HR-AL-001. The first few late arrivals of the month, each within the limit, are excused. Later ones are violations
+      // with no cut in pay. Later than the limit is a half day and a violation. Too few hours worked is no day, or a half day.
+      if (isLate && employee.functional_role !== 'executive') { late++; if (minutesLate > r.lateMaxMinutes) { value = 0.5; penalty = 'very_late'; penalised++; } else if (late > r.lateAllowedPerMonth) { penalty = 'late_violation'; penalised++; } }
+      if (row.check_out) {
+        const span = Math.round((new Date(row.check_out).getTime() - new Date(row.check_in).getTime()) / 60_000); const worked = span > r.halfDayMinHours * 60 + r.lunchMinutes ? span - r.lunchMinutes : span;
+        if (worked < r.halfDayMinHours * 60) { value = 0; penalty = 'short_day'; }
+        else if ((eh * 60 + em) - (sh * 60 + sm) - span > r.shortDayMinutes) { value = Math.min(value, 0.5); penalty = penalty || 'short_hours'; }
+      }
+      app.db.run('UPDATE attendance SET minutes_late = ?, day_value = ?, penalty = ? WHERE id = ?', [isLate ? minutesLate : 0, value, penalty, row.id]);
+      continue;
+    }
     if (minutesLate > pay.halfDayAfterMinutes) { value = 0.5; penalty = 'very_late'; }
     if (row.check_out) { const earlyBy = (eh * 60 + em) - toLocal(new Date(row.check_out)).minuteOfDay; if (earlyBy > pay.halfDayAfterMinutes) { value = 0.5; penalty = penalty || 'left_early'; } }
     if (isLate) {
@@ -97,7 +125,7 @@ export function recomputeMonth(app: App, employeeId: string, month: string): { l
 /** Where someone stands this month: how many late arrivals, how many are allowed, how many cost a half day. */
 export function lateStanding(app: App, employeeId: string, month: string): { late: number; allowed: number; penalised: number; penalty: string; grace: number } {
   const r = rules(app);
-  const c = app.db.get<{ late: number; pen: number }>("SELECT sum(CASE WHEN minutes_late > 0 THEN 1 ELSE 0 END) AS late, sum(CASE WHEN penalty = 'late_over_allowance' THEN 1 ELSE 0 END) AS pen FROM attendance WHERE employee_id = ? AND date LIKE ?", [employeeId, `${month}-%`]);
+  const c = app.db.get<{ late: number; pen: number }>("SELECT sum(CASE WHEN minutes_late > 0 THEN 1 ELSE 0 END) AS late, sum(CASE WHEN penalty IN ('late_over_allowance', 'late_violation', 'very_late') THEN 1 ELSE 0 END) AS pen FROM attendance WHERE employee_id = ? AND date LIKE ?", [employeeId, `${month}-%`]);
   return { late: c?.late || 0, allowed: r.lateAllowedPerMonth, penalised: c?.pen || 0, penalty: r.latePenalty, grace: r.lateGraceMinutes };
 }
 

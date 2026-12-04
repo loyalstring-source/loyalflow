@@ -1,6 +1,7 @@
 // Payroll: salary structures, monthly runs, statutory PF/ESI/PT/TDS and payslips.
 // Every rate and slab is configurable in Settings → Statutory. Nothing here is tax advice:
 // the figures must be checked by the company's CA before the first live payroll (see `verifiedByCa`).
+import { cover as leaveCover, policyOn as leavePolicyOn } from './leave.ts';
 import type { App } from '../../app.ts';
 import { HttpError } from '../../lib/http.ts';
 import { audit } from '../../lib/audit.ts';
@@ -158,19 +159,31 @@ export function monthAttendance(app: App, employee: Employee, month: string): Mo
   }
   const present = app.db.all<{ date: string; day_value: number }>('SELECT date, day_value FROM attendance WHERE employee_id = ? AND date LIKE ? AND check_in IS NOT NULL', [employee.id, `${month}-%`]);
   const presentMap = new Map(present.map((p) => [p.date, p.day_value ?? 1]));
-  const leaves = app.db.all<{ from_date: string; to_date: string }>("SELECT from_date, to_date FROM leave_requests WHERE employee_id = ? AND status = 'approved' AND from_date <= ? AND to_date >= ?", [employee.id, `${month}-${String(daysInMonth).padStart(2, '0')}`, `${month}-01`]);
-  const onLeave = (date: string) => leaves.some((l) => l.from_date <= date && l.to_date >= date);
+  // What approved leave covers each day: paid leave, leave without pay, or work from home.
+  const covered = leaveCover(app, employee, `${month}-01`, `${month}-${String(daysInMonth).padStart(2, '0')}`);
   // During roll-out many days simply have no record. The policy decides whether those are paid (default) or loss of pay.
   const missingIsPresent = getSetting(app.db, 'payroll').treatMissingAsPresent || employee.functional_role === 'executive';
   let presentDays = 0, paidLeaveDays = 0, lopDays = 0, noRecordDays = 0;
   for (const date of dates) {
-    if (presentMap.has(date)) { presentDays += presentMap.get(date)!; continue; }
-    if (onLeave(date)) { paidLeaveDays++; continue; }
+    const c = covered.get(date);
+    if (presentMap.has(date)) {
+      const v = presentMap.get(date)!; presentDays += v;
+      // A part day: the rest is paid when leave covers it. Under the leave policy what is left is without pay; before it, a half day never cut pay.
+      const short = Math.max(0, 1 - v); const paid = Math.min(short, c?.paid || 0); paidLeaveDays += paid;
+      if (leavePolicyOn(app, date) && employee.functional_role !== 'executive') lopDays += short - paid;
+      continue;
+    }
+    if (c?.wfh) { presentDays += 1; continue; }
+    if (c) {
+      paidLeaveDays += c.paid; lopDays += c.unpaid; const rest = Math.max(0, 1 - c.paid - c.unpaid);
+      if (rest > 0 && date <= today) { noRecordDays += rest; if (missingIsPresent) presentDays += rest; else lopDays += rest; }
+      continue;
+    }
     if (date > today) continue; // future days in an open month are neither present nor absent
     noRecordDays++;
     if (missingIsPresent) presentDays++; else lopDays++;
   }
-  return { workingDays, presentDays: r2(presentDays), paidLeaveDays, lopDays, noRecordDays };
+  return { workingDays, presentDays: r2(presentDays), paidLeaveDays: r2(paidLeaveDays), lopDays: r2(lopDays), noRecordDays: r2(noRecordDays) };
 }
 
 // ---------- Payslip computation ----------

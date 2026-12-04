@@ -1712,5 +1712,27 @@ CREATE INDEX idx_kb_shares_article ON kb_shares (article_id, created_at);
     sql: `
 UPDATE kb_articles SET internal = 1 WHERE internal = 0 AND lower(evidence) LIKE '%internal%only%';
 `
+  },
+  {
+    // Attendance and Leave Policy HR-AL-001: half days and unpaid days on a leave request, exceptions, medical papers, cancelling;
+    // HR corrections to a balance; warnings and the disciplinary action plan for late coming; policies people must read and accept.
+    id: '0046_leave_policy',
+    sql: `
+ALTER TABLE leave_requests ADD COLUMN half TEXT NOT NULL DEFAULT '';
+ALTER TABLE leave_requests ADD COLUMN lwp_days REAL NOT NULL DEFAULT 0;
+ALTER TABLE leave_requests ADD COLUMN flags TEXT NOT NULL DEFAULT '';
+ALTER TABLE leave_requests ADD COLUMN doc_asked INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE leave_requests ADD COLUMN doc_path TEXT NOT NULL DEFAULT '';
+ALTER TABLE leave_requests ADD COLUMN doc_name TEXT NOT NULL DEFAULT '';
+ALTER TABLE leave_requests ADD COLUMN cancelled_by TEXT;
+ALTER TABLE leave_requests ADD COLUMN cancelled_at TEXT;
+CREATE INDEX IF NOT EXISTS idx_leave_requests_emp ON leave_requests (employee_id, from_date);
+CREATE TABLE leave_adjustments (id INTEGER PRIMARY KEY AUTOINCREMENT, employee_id TEXT NOT NULL REFERENCES employees(id), type TEXT NOT NULL, year INTEGER NOT NULL, days REAL NOT NULL, note TEXT NOT NULL DEFAULT '', by_id TEXT, created_at TEXT NOT NULL);
+CREATE INDEX idx_leave_adjustments_emp ON leave_adjustments (employee_id, year);
+CREATE TABLE attendance_actions (id INTEGER PRIMARY KEY AUTOINCREMENT, employee_id TEXT NOT NULL REFERENCES employees(id), kind TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', issued_by TEXT, issued_on TEXT NOT NULL, dap_to TEXT, outcome TEXT NOT NULL DEFAULT '', closed_by TEXT, closed_at TEXT, created_at TEXT NOT NULL);
+CREATE INDEX idx_attendance_actions_emp ON attendance_actions (employee_id, issued_on);
+CREATE TABLE policies (id TEXT PRIMARY KEY, title TEXT NOT NULL, version TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '', file_path TEXT NOT NULL DEFAULT '', file_name TEXT NOT NULL DEFAULT '', active INTEGER NOT NULL DEFAULT 1, created_by TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE policy_acks (policy_id TEXT NOT NULL REFERENCES policies(id), employee_id TEXT NOT NULL REFERENCES employees(id), version TEXT NOT NULL DEFAULT '', at TEXT NOT NULL, PRIMARY KEY (policy_id, employee_id));
+`
   }
 ];

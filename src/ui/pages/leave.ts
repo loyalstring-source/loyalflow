@@ -1,0 +1,71 @@
+// Leave under the Attendance and Leave Policy: the request form, a person's leave book, HR's rules and the year end.
+import { html, when, type Raw } from '../../lib/html.ts';
+import { page, modal, type View } from '../layout.ts';
+import { pill, empty, field, input, textarea, select, button, notice, chips, table, who } from '../components.ts';
+import { fmtDate } from '../../lib/time.ts';
+import { TYPE_LABEL, typeLabel, flagList, FLAG_TEXT, dayWord, type LeaveBook, type LeavePolicy, type Balance, type YearEndRow, type LeaveRow } from '../../modules/hr/leave.ts';
+
+export interface LeaveForm { policy: LeavePolicy; live: boolean; today: string; balances: Balance[]; onProbation: boolean; probationEnds: string; oldTypes: { code: string; label: string; left: number }[]; preset: string }
+const n = (x: number): string => String(Math.round(x * 2) / 2);
+const statusPill = (s: string): Raw => pill(s === 'approved' ? 'Approved' : s === 'declined' ? 'Declined' : s === 'cancelled' ? 'Cancelled' : s === 'manager_approved' ? 'With HR' : 'Waiting', s === 'approved' ? 'good' : s === 'declined' ? 'crit' : s === 'cancelled' ? 'ink' : 'warn');
+
+export function leaveModal(v: View, d: LeaveForm): Raw {
+  const el = d.balances.find((b) => b.type === 'EL'); const sl = d.balances.find((b) => b.type === 'SLCL'); const wfh = d.preset === 'WFH';
+  const opts = wfh ? [{ value: 'WFH', label: 'Work from home' }] : [
+    { value: 'EL', label: `Earned leave · ${n(Math.max(0, el?.left || 0))} left` }, { value: 'SLCL', label: `Sick or casual · ${n(Math.max(0, sl?.left || 0))} left` }, { value: 'LWP', label: 'Without pay' }, { value: 'ML', label: 'Maternity' },
+    ...(!d.live ? d.oldTypes.map((t) => ({ value: t.code, label: `${t.label} · ${n(t.left)} left (until ${fmtDate(d.policy.startsOn)})` })) : [])];
+  return modal({ title: wfh ? 'Ask to work from home' : 'Request leave', body: html`<form class="form" data-ajax action="/leave">
+    ${chips('type', opts, wfh ? 'WFH' : d.onProbation ? 'LWP' : d.live ? 'EL' : (d.oldTypes[0]?.code || 'EL'))}
+    ${when(!d.live && !wfh, () => html`<p class="small muted" style="margin:0">The new leave rules start on ${fmtDate(d.policy.startsOn)}. For dates before that, use the current types at the end of the list.</p>`)}
+    ${when(d.onProbation && !wfh, () => notice('warn', html`You are on probation until <b>${fmtDate(d.probationEnds)}</b>. Paid leave starts after that; until then time off is without pay.`))}
+    <div class="grid grid-3">${field('From', input('from', { type: 'date', required: true }))}${field('To', input('to', { type: 'date' }), 'Leave empty for one day.')}${field('Day', select('half', [{ value: '', label: 'Full days' }, { value: 'first', label: 'Half day: first half' }, { value: 'second', label: 'Half day: second half' }]))}</div>
+    ${field('Reason', textarea('reason', { rows: 2, placeholder: wfh ? 'Why you need to work from home on these days' : 'It helps your manager plan' , required: wfh }))}
+    ${when(!wfh, () => html`<label class="row" style="gap:8px;align-items:center"><input type="checkbox" name="lwpOk"> <span>If I do not have enough balance, take the rest without pay.</span></label>`)}
+    <div class="row between" style="gap:10px;flex-wrap:wrap"><span class="small muted" style="flex:1;min-width:220px">${wfh ? 'Decided by the COO or the CEO. An approved day counts as worked; stay reachable in working hours.' : `Week offs and holidays are not counted. Earned leave: ask ${d.policy.elNoticeDays} days ahead. Your manager approves first, then HR.`}</span><button class="btn btn-primary" type="submit">Send request</button></div></form>` });
+}
+
+export function leavePage(v: View, d: { person: { id: string; name: string } ; mine: boolean; canManage: boolean; book: LeaveBook; policy: LeavePolicy; years: number[] }): Raw {
+  const b = d.book; const el = b.balances.find((x) => x.type === 'EL')!; const sl = b.balances.find((x) => x.type === 'SLCL')!;
+  const tile = (x: Balance, sub: string): Raw => html`<div class="stat"><div class="stat-value">${n(Math.max(0, x.left))}</div><div class="stat-label">${x.label} left</div><div class="small muted">${sub}</div></div>`;
+  const rowActions = (r: LeaveRow): Raw => html`${when(r.doc_name, () => html`<a class="btn btn-sm" href="/leave/${r.id}/paper" target="_blank" rel="noopener">Certificate</a>`)}
+    ${when((d.mine || d.canManage) && (r.doc_asked || flagList(r.flags).includes('medical')) && !r.doc_name && r.status !== 'cancelled' && r.status !== 'declined', () => html`<form data-ajax action="/leave/${r.id}/paper" style="display:inline-flex;gap:6px;align-items:center"><input type="file" name="file" accept=".pdf,.png,.jpg,.jpeg" required style="max-width:190px;font-size:12px">${button('Attach certificate', { type: 'submit', size: 'sm' })}</form>`)}
+    ${when(d.canManage && !r.doc_asked && !r.doc_name && r.type === 'SLCL' && ['pending', 'manager_approved', 'approved'].includes(r.status), () => button('Ask for certificate', { post: `/leave/${r.id}/ask-paper`, size: 'sm', kind: 'ghost' }))}
+    ${when(['pending', 'manager_approved', 'approved'].includes(r.status) && (d.canManage || (d.mine && (r.status !== 'approved' || r.from_date > b.today))), () => button('Cancel', { post: `/leave/${r.id}/cancel`, size: 'sm', kind: 'ghost', confirm: 'Cancel this request? The days go back to the balance.' }))}`;
+  return page(v, { title: d.mine ? 'My leave' : `Leave: ${d.person.name}`, navTab: 'leave', subtitle: `${b.year} · the leave year is the calendar year`,
+    actions: html`${when(d.years.length > 1, () => html`${d.years.map((y) => html`<a class="chip ${y === b.year ? 'on' : ''}" href="/leave?year=${y}${d.mine ? '' : `&person=${d.person.id}`}">${y}</a>`)}`)}${when(d.canManage, () => html`${button('Leave rules', { href: '/leave/rules', kind: 'ghost' })}${button('Year end', { href: '/leave/year-end', kind: 'ghost' })}`)}${when(d.mine, () => html`${button('Work from home', { modal: '/approvals/leave/new?type=WFH' })}${button('Request leave', { modal: '/approvals/leave/new', kind: 'primary', icon: 'plus' })}`)}`,
+    body: html`
+      ${when(!b.active, () => notice('accent', html`The new leave rules start on <b>${fmtDate(d.policy.startsOn)}</b>. Until then your current leave types and balances apply; they are on the <a href="/approvals">Approvals</a> page.`))}
+      ${when(b.active && b.onProbation, () => notice('warn', html`On probation until <b>${fmtDate(b.probationEnds)}</b>. Earned leave and sick or casual leave start after that. Time off before then is without pay.`))}
+      ${when(b.active, () => html`<section class="card"><div class="grid grid-4">${tile(el, `${n(el.credited + el.adjusted)} credited so far, ${n(el.used)} used. ${n(d.policy.elPerMonth)} more at each month ${d.policy.elCreditOn}.`)}${tile(sl, `${n(sl.credited + sl.adjusted)} for the year, ${n(sl.used)} used.`)}
+        <div class="stat"><div class="stat-value">${n(b.unpaidDays)}</div><div class="stat-label">Days without pay</div><div class="small muted">Approved this year.</div></div><div class="stat"><div class="stat-value">${n(b.wfhDays)}</div><div class="stat-label">Work-from-home days</div><div class="small muted">Approved this year.</div></div></div></section>`)}
+      <section class="card"><div class="card-head"><h2>Requests</h2><span class="small muted">${b.rows.length}</span></div>
+        ${b.rows.length ? html`<div class="list">${b.rows.map((r) => html`<div class="list-row" style="align-items:center;flex-wrap:wrap;gap:8px"><span style="flex:1;min-width:230px"><b>${typeLabel(r.type)}</b> ${statusPill(r.status)} ${flagList(r.flags).filter((f) => f !== 'medical').map(() => pill('Exception', 'warn')).slice(0, 1)}
+            <span class="small muted" style="display:block">${fmtDate(r.from_date)}${r.to_date !== r.from_date ? html` to ${fmtDate(r.to_date)}` : ''} · ${dayWord(r.days)}${when(r.half, () => html` (${r.half} half)`)}${when(r.lwp_days > 0, () => html` · ${dayWord(r.lwp_days)} without pay`)}${when(r.reason, () => html` · ${r.reason}`)}</span>
+            ${when(flagList(r.flags).length, () => html`<span class="small muted" style="display:block">${flagList(r.flags).map((f) => FLAG_TEXT[f]).join('. ')}.</span>`)}${when(r.doc_asked && !r.doc_name, () => html`<span class="small c-crit" style="display:block">HR has asked for a medical certificate.</span>`)}
+            ${when(r.status === 'declined' && (r.hr_note || r.manager_note), () => html`<span class="small" style="display:block">Reason: ${r.hr_note || r.manager_note}</span>`)}</span>
+          <span class="row" style="gap:6px;flex-wrap:wrap">${rowActions(r)}</span></div>`)}</div>` : empty(d.mine ? 'No leave asked for this year.' : 'No leave this year.', '🌴')}</section>
+      ${when(b.active, () => html`<section class="card"><div class="card-head"><h2>Leave book</h2><span class="small muted">What was credited, and corrections by HR</span></div>
+        ${b.credits.length || b.adjustments.length ? table(['Date', 'What', 'Days', 'Status'], [...b.credits.map((c) => [fmtDate(c.date), c.what, `+${n(c.days)}`, c.date <= b.today ? pill('Credited', 'good') : pill('Due', 'ink')]), ...b.adjustments.map((a) => [fmtDate(a.created_at), html`Correction to ${typeLabel(a.type).toLowerCase()} by ${a.by_name || 'HR'}: ${a.note}`, `${a.days > 0 ? '+' : ''}${n(a.days)}`, pill('Correction', 'accent')])]) : html`<p class="small muted" style="margin:8px 0 0">Nothing is credited this year${b.onProbation ? ' while on probation' : ''}.</p>`}
+        ${when(d.canManage, () => html`<form class="row" data-ajax action="/leave/adjust" style="gap:8px;flex-wrap:wrap;margin-top:12px;align-items:flex-end"><input type="hidden" name="person" value="${d.person.id}"><input type="hidden" name="year" value="${b.year}">
+          ${field('Correct a balance', select('type', [{ value: 'EL', label: 'Earned leave' }, { value: 'SLCL', label: 'Sick or casual leave' }]))}${field('Days (+ or -)', input('days', { type: 'number', step: 0.5, required: true, placeholder: '1.5 or -2' }))}<span style="flex:1;min-width:200px">${field('Why', input('note', { required: true, placeholder: 'For example: opening balance agreed with the COO' }))}</span>${button('Save correction', { type: 'submit', size: 'sm' })}</form>`)}</section>`)}
+      <p class="small muted">Unused earned leave is paid out after 31 December, and every balance starts fresh on 1 January. Sick or casual leave is not carried forward.</p>` });
+}
+
+export function leaveRulesPage(v: View, p: LeavePolicy): Raw {
+  return page(v, { title: 'Leave rules', navTab: 'leave', subtitle: 'As set in the Attendance and Leave Policy HR-AL-001. A change applies to requests sent after it.', actions: button('Back', { href: '/leave', kind: 'ghost' }),
+    body: html`<section class="card"><form class="form" data-ajax action="/leave/rules">
+      <div class="grid grid-3">${field('Policy starts on', input('startsOn', { type: 'date', value: p.startsOn, required: true }), 'Leave before this date keeps the old types.')}${field('Earned leave a month', input('elPerMonth', { type: 'number', step: 0.5, min: 0, max: 5, value: p.elPerMonth }), `${n(p.elPerMonth * 12)} a year.`)}${field('Credited on', select('elCreditOn', [{ value: 'end', label: 'The last day of each month', selected: p.elCreditOn === 'end' }, { value: 'start', label: 'The first day of each month', selected: p.elCreditOn === 'start' }]), 'With the last day, nobody has earned leave in January.')}</div>
+      <div class="grid grid-3">${field('Sick or casual leave a year', input('slclPerYear', { type: 'number', step: 0.5, min: 0, max: 30, value: p.slclPerYear }))}${field('Probation (months)', input('probationMonths', { type: 'number', min: 0, max: 24, value: p.probationMonths }), 'No paid leave during probation. A date on the person’s record overrides this.')}${field('Notice for earned leave (days)', input('elNoticeDays', { type: 'number', min: 0, max: 60, value: p.elNoticeDays }))}</div>
+      <div class="grid grid-3">${field('Earned leave days in a row', input('elMaxRun', { type: 'number', min: 1, max: 60, value: p.elMaxRun }), 'More than this is marked as an exception.')}${field('Sick or casual days in a row', input('slclMaxRun', { type: 'number', min: 1, max: 30, value: p.slclMaxRun }), 'More than this is marked as an exception.')}${field('Certificate after (working days)', input('medicalAfterDays', { type: 'number', min: 0, max: 30, value: p.medicalAfterDays }), 'HR may ask for a medical certificate for longer sick leave.')}</div>
+      <div class="row" style="justify-content:flex-end">${button('Save', { type: 'submit', kind: 'primary' })}</div></form></section>
+      <p class="small muted">Late coming, half days and warnings are under Attendance, Rules. Holidays are under Attendance, Holidays. Work from home is always decided by the COO or the CEO.</p>` });
+}
+
+export function leaveYearEndPage(v: View, d: { year: number; rows: YearEndRow[]; years: number[]; startsOn: string }): Raw {
+  const total = d.rows.reduce((s, r) => s + r.unused, 0);
+  return page(v, { title: 'Year end: earned leave to pay out', navTab: 'leave', subtitle: `Unused earned leave at 31 December ${d.year}. Every balance starts fresh on 1 January.`,
+    actions: html`${d.years.map((y) => html`<a class="chip ${y === d.year ? 'on' : ''}" href="/leave/year-end?year=${y}">${y}</a>`)}${button('Back', { href: '/leave', kind: 'ghost' })}`,
+    body: html`${when(`${d.year}-12-31` < d.startsOn, () => notice('accent', html`The policy starts on ${fmtDate(d.startsOn)}, so there is no earned leave under it for ${d.year}. Balances under the old leave types for ${d.year} are on each person's page and should be checked by HR before anything is paid.`))}
+      <section class="card"><div class="card-head"><h2>${n(total)} days across ${d.rows.filter((r) => r.unused > 0).length} people</h2><span class="small muted">Days only. The amount per day is set in payroll with your accountant.</span></div>
+        ${d.rows.length ? table(['Person', 'Team', 'Credited', 'Corrections', 'Used', 'Unused, to pay'], d.rows.map((r) => [html`<a href="/leave?person=${r.id}&year=${d.year}" style="text-decoration:none">${who(r.name, r.id)}</a>`, r.department, n(r.credited), r.adjusted ? n(r.adjusted) : '', n(r.used), html`<b>${n(r.unused)}</b>`])) : empty('Nobody on record.', '📄')}</section>` });
+}

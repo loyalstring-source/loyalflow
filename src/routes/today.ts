@@ -1,3 +1,5 @@
+import { getEmployee } from '../modules/people/model.ts';
+import { balances as leaveBalances, policyOn } from '../modules/hr/leave.ts';
 import * as lists from '../lib/lists.ts';
 import { myTargets, personTeams } from '../modules/brief/people-targets.ts';
 import { monthName } from '../modules/brief/service.ts';
@@ -54,6 +56,9 @@ export function onTimeStreak(app: App, employeeId: string, now = new Date()): nu
 }
 
 export function leaveBalance(app: App, employeeId: string, now = new Date()): TodayData['leave'] {
+  // From the start of the leave policy the balance is what has been credited so far this calendar year.
+  const day = localDateString(now); const me = policyOn(app, day) ? getEmployee(app.db, employeeId) : undefined;
+  if (me) return leaveBalances(app, me, day).map((b) => ({ code: b.type, label: b.label, quota: b.credited + b.adjusted, used: b.used, active: true }));
   const lp = toLocal(now);
   const fyStart = `${lp.m >= 4 ? lp.y : lp.y - 1}-04-01`;
   const used = app.db.all<{ type: string; days: number }>("SELECT type, SUM(days) AS days FROM leave_requests WHERE employee_id = ? AND status = 'approved' AND from_date >= ? GROUP BY type", [employeeId, fyStart]);

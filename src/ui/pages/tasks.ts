@@ -30,7 +30,8 @@ export function approvalsPage(v: View, d: ApprovalsData): Raw {
   });
 }
 
-export function leaveModal(v: View, leave: TodayData['leave']): Raw {
+export { leaveModal } from './leave.ts';
+export function oldLeaveModal(v: View, leave: TodayData['leave']): Raw {
   return modal({ title: 'Request leave', body: html`<form class="form" data-ajax action="/leave">
     ${chips('type', leave.filter((t) => t.active).map((t) => ({ value: t.code, label: `${t.label} · ${t.quota - t.used} left` })), leave.find((t) => t.active)?.code || '')}
     <div class="grid grid-2">${field('From', input('from', { type: 'date', required: true }))}${field('To', input('to', { type: 'date', required: true }))}</div>

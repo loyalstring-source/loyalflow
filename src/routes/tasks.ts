@@ -17,6 +17,8 @@ import { openSession, startWork, takeBreak, resumeWork, stopWork, pendingFor, da
 import { localDateString } from '../lib/time.ts';
 import { listDepartments } from '../modules/people/model.ts';
 import { leaveBalance } from './today.ts';
+import { isNewType as isNewLeaveType } from '../modules/hr/leave.ts';
+import { leaveFormData } from './leave.ts';
 import { budgets, budgetFor } from '../modules/ops/service.ts';
 import { listDeals } from '../modules/sales/service.ts';
 import { getEmployee } from '../modules/people/model.ts';
@@ -39,13 +41,14 @@ export function register(r: Router<Employee>, app: App): void {
     };
     return htmlResponse(approvalsPage(v, d));
   });
-  r.get('/approvals/leave/new', (ctx) => { const v = view(ctx); return htmlResponse(leaveModal(v, leaveBalance(app, v.user.id))); });
+  r.get('/approvals/leave/new', (ctx) => { const v = view(ctx); return htmlResponse(leaveModal(v, leaveFormData(app, v.user, ctx.query.get('type') || ''))); });
   r.get('/approvals/expense/new', (ctx) => { const v = view(ctx); const deals = ['SAL', 'PRE'].includes(v.deptCode) || v.isManager ? listDeals(app, { ownerIds: v.isManager ? undefined : [v.user.id], open: true, limit: 200 }).map((d) => ({ id: d.id, label: `${d.customer_name} · ${d.title || d.id}` })) : []; const b = budgetFor(app, v.user.id); return htmlResponse(expenseModal(v, deals, b ? { remaining: b.remaining, amount: b.amount } : null)); });
 
   r.post('/leave', async (ctx) => {
     const me = user(ctx); const b = await ctx.body();
     try {
-      const { task } = requestLeave(app, me, { type: lists.isActive('hr.leaveTypes', str(b, 'type')) ? str(b, 'type') : (lists.items('hr.leaveTypes')[0]?.value || 'CL'), from: str(b, 'from'), to: str(b, 'to'), reason: str(b, 'reason') });
+      const type = isNewLeaveType(str(b, 'type')) || lists.isActive('hr.leaveTypes', str(b, 'type')) ? str(b, 'type') : (lists.items('hr.leaveTypes')[0]?.value || 'CL');
+      const { task } = requestLeave(app, me, { type, from: str(b, 'from'), to: str(b, 'to') || str(b, 'from'), reason: str(b, 'reason'), half: str(b, 'half'), lwpOk: b.lwpOk === 'on' || b.lwpOk === true || b.lwpOk === '1' });
       if (task.assignee_id && task.assignee_id !== me.id) app.notify.send({ employeeId: task.assignee_id, title: `Leave request from ${me.full_name}`, body: task.details, link: '/approvals', kind: 'info' });
       return done(ctx, { reload: true, toast: { title: task.status === 'approved' ? 'Leave approved' : 'Leave request sent', body: task.status === 'approved' ? 'Within your own limit.' : `Waiting for ${task.assignee_name}.`, kind: 'success' } });
     } catch (e) { if (e instanceof HttpError) return fail(ctx, e.status, e.message); throw e; }

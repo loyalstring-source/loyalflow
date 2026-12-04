@@ -1,4 +1,5 @@
 // Attendance beyond check-in: late marks, half days, regularisation requests and the holiday calendar.
+import { cover as leaveCover } from './leave.ts';
 import type { App } from '../../app.ts';
 import { HttpError } from '../../lib/http.ts';
 import { audit } from '../../lib/audit.ts';
@@ -133,7 +134,7 @@ export function monthSheet(app: App, employee: Employee, month: string): { rows:
   const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const att = app.db.all<{ date: string; check_in: string | null; check_out: string | null; status: string; day_value: number; minutes_late: number; note: string; penalty: string; source: string }>('SELECT date, check_in, check_out, status, day_value, minutes_late, note, penalty, source FROM attendance WHERE employee_id = ? AND date LIKE ?', [employee.id, `${month}-%`]);
   const byDate = new Map(att.map((a) => [a.date, a]));
-  const leaves = app.db.all<{ from_date: string; to_date: string; type: string }>("SELECT from_date, to_date, type FROM leave_requests WHERE employee_id = ? AND status = 'approved' AND from_date <= ? AND to_date >= ?", [employee.id, `${month}-${String(daysInMonth).padStart(2, '0')}`, `${month}-01`]);
+  const covered = leaveCover(app, employee, `${month}-01`, `${month}-${String(daysInMonth).padStart(2, '0')}`);
   const today = localDateString(new Date());
   const rows: DayRow[] = [];
   let present = 0, leave = 0, absent = 0, late = 0, workingDays = 0;
@@ -143,12 +144,13 @@ export function monthSheet(app: App, employee: Employee, month: string): { rows:
     const working = isWorkingDay(fromLocal(y, m, d, 12, 0), shift, holidays);
     if (working) workingDays++;
     const a = byDate.get(date);
-    const onLeave = leaves.find((l) => l.from_date <= date && l.to_date >= date)?.type || null;
-    let status = !working ? (isHoliday ? 'holiday' : 'week off') : a?.check_in ? 'present' : onLeave ? 'leave' : date <= today && !exempt ? 'absent' : '';
-    if (working && a?.check_in) { present += a.day_value ?? 1; if ((a.minutes_late || 0) > 0 && !exempt) late++; }
-    else if (working && onLeave) leave++;
+    const c = covered.get(date); const onLeave = c ? c.type : null; const whole = !!c && !c.wfh && c.paid + c.unpaid >= 1;
+    const status = !working ? (isHoliday ? 'holiday' : 'week off') : a?.check_in ? (c?.wfh ? 'work from home' : 'present') : c?.wfh ? 'work from home' : c ? (c.paid > 0 ? (whole ? 'leave' : 'half-day leave') : 'leave without pay') : date <= today && !exempt ? 'absent' : '';
+    if (working && a?.check_in) { present += a.day_value ?? 1; if ((a.minutes_late || 0) > 0 && !exempt) late++; if (c && !c.wfh) leave += c.paid + c.unpaid; }
+    else if (working && c?.wfh) present++;
+    else if (working && c) leave += whole ? 1 : c.paid + c.unpaid;
     else if (working && status === 'absent') absent++;
-    rows.push({ date, working, holiday: isHoliday, checkIn: a?.check_in || null, checkOut: a?.check_out || null, status, dayValue: a?.day_value ?? (working ? 0 : 0), late: a?.minutes_late || 0, onLeave, note: a?.note || '', penalty: a?.penalty || '', source: a?.source || '' });
+    rows.push({ date, working, holiday: isHoliday, checkIn: a?.check_in || null, checkOut: a?.check_out || null, status, dayValue: a?.day_value ?? (working && c?.wfh ? 1 : 0), late: a?.minutes_late || 0, onLeave, note: a?.note || '', penalty: a?.penalty || '', source: a?.source || '' });
   }
   return { rows, present, leave, absent, late, workingDays, exempt };
 }

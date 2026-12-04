@@ -50,7 +50,7 @@ describe('lists and options', () => {
     assert.equal(bal.find((t) => t.code === 'CL')!.quota, 10);
     const co = bal.find((t) => t.label === 'Comp off')!; assert.equal(co.quota, 4);
     const modal = await (await ic.get('/approvals/leave/new')).text(); assert.ok(modal.includes('Comp off'));
-    const q = await ic.postJson('/leave', { type: co.code, from: '2027-02-08', to: '2027-02-08', reason: 'Worked on Sunday' });
+    const q = await ic.postJson('/leave', { type: co.code, from: '2026-12-14', to: '2026-12-14', reason: 'Worked on Sunday' });
     assert.equal(q.status, 200);
     assert.equal(s.app.db.get<{ type: string }>('SELECT type FROM leave_requests WHERE employee_id = ? ORDER BY rowid DESC LIMIT 1', [me.id])!.type, co.code);
   });
