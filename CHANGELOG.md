@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.59.0 — 4 Dec 2026
+
+**Punching from LoyalFlow with a photo and the position**
+- Check in and Check out on a phone or a computer now open a punch window: the camera takes a photo at that moment and the position is read. Both are needed (HR can switch either off under Attendance, Office locations). Where the camera cannot be opened, the person takes the photo with the phone's camera button instead.
+- The punching machine still works as before and needs neither.
+- **Office locations** (Attendance, for HR and executives): each office gets a position and a fence in metres. "Use where I am now" fills the position from the phone; a pair copied from Google Maps can be pasted. More offices can be added.
+- A punch inside a fence is **Work onsite**; outside every fence it is **Remote**. A day built from the machine is onsite. The day is counted by where it started. Until an office has a position, punches are saved as "not recorded" and never guessed.
+- A vague position cannot pass as the office: the allowance for a poor fix is capped at 100 metres.
+- The attendance sheet shows Onsite or Remote for each day. Clicking it shows the photo, the time, the place on the map and the distance from the nearest office. A person sees their own; a manager their team's; HR and executives everyone's.
+- Punch photos are deleted after 90 days (HR can change this). The punch, its time and its place stay.
+
+**Reports** (People, Reports, Attendance and leave)
+- New: Onsite and remote working; Remote punches, day by day; Attendance register, day by day; Absent without leave; Late-coming violations and warnings; Miss-punch requests: every request; Headcount by department; Policies: who has accepted; Performance summary by person; Attendance and pay; Attendance and PF; Salary slips.
+- Changed: "Miss-punch requests" is now "Miss-punch requests against accepted" with the share accepted. "Leave taken and balance" shows the policy's leave types and balances for dates from 1 January 2027.
+- Pay reports are open only to people who run payroll. The performance summary is listed by name, not ranked, and leaves out Software Development and QA, which are reported as a team.
+
 ## 1.58.0 — 4 Dec 2026
 
 Attendance and Leave Policy HR-AL-001, as decided by the COO on 4 Dec 2026. In force for dates on or after **1 January 2027** (HR can change the date under Leave rules). Leave and attendance before that date are left exactly as they were.

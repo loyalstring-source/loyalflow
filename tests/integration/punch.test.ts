@@ -50,7 +50,7 @@ describe('punching from LoyalFlow', () => {
     assert.equal(pn.punchDetail(s.app, emp(s.app, HR), e.id, today).work_mode, 'remote'); assert.equal(pn.punchDetail(s.app, emp(s.app, COO), e.id, today).work_mode, 'remote');
     assert.throws(() => pn.punchDetail(s.app, emp(s.app, SUPPORT_IC), e.id, today), /not open to you/); assert.throws(() => pn.punchPhoto(s.app, emp(s.app, SUPPORT_LEAD), e.id, today, 'in'), /not open to you/);
     assert.ok(pn.canSeePunch(s.app, emp(s.app, SUPPORT_LEAD), emp(s.app, SUPPORT_IC).id), 'a manager sees their own people');
-    const lead = emp(s.app, SUPPORT_LEAD); s.app.db.run("INSERT INTO punches (employee_id, pin, device_sn, at, local_date, local_time) VALUES (?, '1', 'T', ?, ?, '09:05')", [lead.id, new Date().toISOString(), today]);
+    const lead = emp(s.app, SUPPORT_LEAD); s.app.db.run("INSERT INTO punches (employee_id, pin, device_sn, at, local_date, local_time, created_at) VALUES (?, '1', 'T', ?, ?, '09:05', ?)", [lead.id, new Date().toISOString(), today, new Date().toISOString()]);
     rebuildDay(s.app, lead.id, today); assert.equal(s.app.db.get<{ work_mode: string; source: string }>('SELECT work_mode, source FROM attendance WHERE employee_id = ? AND date = ?', [lead.id, today])!.work_mode, 'onsite');
   });
   test('HR can switch the photo off; old photos are deleted but the punch stays', () => {
@@ -70,5 +70,32 @@ describe('punching from LoyalFlow', () => {
     assert.ok((await (await c.get('/attendance')).text()).includes('Remote')); assert.ok((await (await c.get('/')).text()).includes('Remote'));
     const h = new Client(s.base); await h.login(HR); t = await (await h.get('/attendance/offices')).text(); assert.ok(t.includes('Office locations') && t.includes('Mumbai office') && t.includes('Use where I am now'));
     r = await h.postJson('/attendance/offices', { name: 'Kolhapur office', lat: '16.7050, 74.2433', radius: '120' }); assert.equal(r.status, 200, JSON.stringify(r.json)); assert.equal(pn.fenced(s.app).length, 3);
+  });
+});
+
+describe('reports for management', () => {
+  test('onsite and remote, the register, miss-punch, violations, headcount, policies, performance, and pay reports', async () => {
+    const { runReport, getReport, reportsFor } = await import('../../src/modules/reports/engine.ts'); const { buildRun } = await import('../../src/modules/hr/payroll.ts'); const { requestRegularisation } = await import('../../src/modules/hr/attendance.ts');
+    const coo = emp(s.app, COO); const today = localDateString(new Date()); const month = today.slice(0, 7);
+    const run = (key: string, who = coo, q: Record<string, string> = {}) => runReport(s.app, who, getReport(key)!, { from: `${month}-01`, to: today, ...q }).result;
+    const cell = (c: unknown): string => (c && typeof c === 'object' ? (c as { text: string }).text : String(c ?? ''));
+    let r = run('att-onsite-remote'); const ic = r.rows.find((x) => cell(x[0]) === emp(s.app, SUPPORT_IC).full_name)!; const bd = r.rows.find((x) => cell(x[0]) === emp(s.app, BDM).full_name)!;
+    assert.equal(ic[3], 1); assert.equal(ic[4], 0); assert.equal(bd[4], 1); assert.equal(bd[6], 1, 'remote with no work from home approved'); assert.equal(r.totals![3], 3); assert.equal(r.totals![4], 1);
+    r = run('att-remote-days'); assert.equal(r.rows.length, 1); assert.equal(cell(r.rows[0][1]), emp(s.app, BDM).full_name); assert.equal(r.rows[0][5], 'No'); assert.ok(Number(r.rows[0][4]) > 5);
+    r = run('att-register', coo, { from: today, to: today }); assert.ok(r.rows.some((x) => cell(x[1]) === emp(s.app, BDM).full_name && x[7] === 'Remote' && (x[6] === 'Present' || x[6] === 'Half day')));
+    requestRegularisation(s.app, emp(s.app, SUPPORT_IC), { date: today, checkOut: '18:30', reason: 'Forgot to punch out', kind: 'out' });
+    r = run('att-miss-punch'); assert.equal(r.columns[6].header, 'Accepted of those decided'); assert.ok(Number(r.totals![2]) >= 1); r = run('att-miss-punch-log'); assert.ok(r.rows.some((x) => cell(x[1]) === emp(s.app, SUPPORT_IC).full_name && x[5] === 'With team lead' && x[3] === 'Out' && x[4] === 'Forgot to punch out'));
+    for (const k of ['att-absent', 'att-violations', 'hr-headcount', 'hr-policy-acks', 'perf-summary', 'att-leave']) assert.ok(Array.isArray(run(k).rows), k);
+    const perf = run('perf-summary'); const devs = new Set(s.app.db.all<{ n: string }>("SELECT e.full_name AS n FROM employees e JOIN departments d ON d.id = e.department_id WHERE d.code IN ('DEV', 'QA')").map((x) => x.n)); assert.ok(perf.rows.length > 0 && !perf.rows.some((x) => devs.has(cell(x[0]))), 'developers are not listed person by person');
+    assert.deepEqual(perf.rows.map((x) => cell(x[0])), [...perf.rows.map((x) => cell(x[0]))].sort((a, b) => a.localeCompare(b)), 'by name, not ranked');
+    assert.ok(run('hr-headcount').totals![1]); const leave27 = run('att-leave', coo, { from: '2027-01-01', to: '2027-03-31' }); assert.equal(leave27.columns[8].header, 'Earned leave left');
+    // pay reports come from the payroll run and are closed to people who do not run payroll
+    const hr = emp(s.app, HR); const keys = (u: typeof hr): string[] => reportsFor(s.app, u).map((d) => d.key); assert.ok(!keys(emp(s.app, SUPPORT_LEAD)).includes('pay-attendance')); assert.ok(keys(coo).includes('pay-pf') && keys(coo).includes('pay-slips'));
+    assert.match(String(run('pay-attendance', coo, { from: '2031-01-01', to: '2031-01-31' }).note), /No payroll run exists for Jan 2031/);
+    let last = s.app.db.get<{ month: string; headcount: number; net: number }>('SELECT month, headcount, net FROM payroll_runs ORDER BY month DESC LIMIT 1');
+    if (!last) { const prev = localDateString(new Date(Date.now() - 32 * 86_400_000)).slice(0, 7); const built = buildRun(s.app, coo, prev); last = { month: prev, headcount: built.run.headcount, net: built.run.net }; }
+    assert.ok(last.headcount > 0, 'a payroll run with people in it'); const q = { from: `${last.month}-01`, to: `${last.month}-28` }; const pay = run('pay-attendance', coo, q); assert.equal(pay.rows.length, last.headcount); assert.equal(Math.round(Number(pay.totals![9])), Math.round(last.net));
+    const pf = run('pay-pf', coo, q); assert.equal(pf.rows.length, last.headcount); assert.ok(Number(pf.totals![4]) > 0); const slips = run('pay-slips', coo, q); assert.ok((slips.rows[0][1] as { href: string }).href.startsWith('/payroll/slip/'));
+    const c = new Client(s.base); await c.login(COO); for (const k of ['att-onsite-remote', 'att-register', 'pay-pf', 'perf-summary']) assert.equal((await c.get(`/reports/${k}`)).status, 200, k);
   });
 });
