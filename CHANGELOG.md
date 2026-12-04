@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.65.1
+
+- **A tone for new alerts.** When a new alert arrives while LoyalFlow is open, a short two-note tone plays (a triple beat for urgent ones such as a P1 ticket). It needs no sound file. On the Notifications page, "Sound is on. Turn off" switches it off for that device, and "Play the tone" tests it. A phone or computer notification that arrives while LoyalFlow is closed uses that device's own notification sound.
+
 ## 1.65.0
 
 - **New tickets reach the Support lead the moment they are raised.** A ticket with no owner now sends an alert, "New P2 ticket T-4301: needs an owner", to the Support head and Support leads (red for P1). The person who raised it is not alerted, and other teams are not. A ticket given an owner still alerts that owner, and a new task still alerts the person it is for.

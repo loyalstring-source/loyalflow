@@ -169,6 +169,27 @@
     callBox.addEventListener('click', function (ev) { var x = ev.target.closest ? ev.target.closest('[data-call-hide]') : null; if (!x) return; try { sessionStorage.setItem('lf-call-hide', x.getAttribute('data-call-hide')); } catch (e) {} callLast = ''; callBox.innerHTML = ''; });
     callAsk(); setInterval(callAsk, 5000);
   }
+  // ----- A short tone for new alerts. Made in the browser (no sound file). On by default; each person can switch it off on their own device. -----
+  var soundOn = function () { try { return localStorage.getItem('lf-sound') !== 'off'; } catch (e) { return true; } };
+  var audioCtx = null;
+  var audio = function () { try { if (!audioCtx) { var AC = window.AudioContext || window.webkitAudioContext; if (AC) audioCtx = new AC(); } if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume(); } catch (e) { /* no sound on this device */ } return audioCtx; };
+  ['click', 'keydown', 'touchstart'].forEach(function (t) { document.addEventListener(t, function () { audio(); }, { once: true, passive: true }); });
+  function chime(kind, force) {
+    if (!force && !soundOn()) return; var ac = audio(); if (!ac || ac.state !== 'running') return;
+    var notes = kind === 'critical' ? [[988, 0], [988, 0.2], [740, 0.4]] : kind === 'success' ? [[659, 0], [880, 0.14]] : [[880, 0], [1175, 0.16]];
+    notes.forEach(function (n) {
+      var o = ac.createOscillator(), g = ac.createGain(), t0 = ac.currentTime + n[1];
+      o.type = 'sine'; o.frequency.value = n[0]; g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.18, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.32);
+      o.connect(g); g.connect(ac.destination); o.start(t0); o.stop(t0 + 0.35);
+    });
+  }
+  function soundLabels() { $$('[data-sound-toggle]').forEach(function (b) { b.textContent = soundOn() ? 'Sound is on. Turn off' : 'Sound is off. Turn on'; }); }
+  document.addEventListener('click', function (ev) {
+    var t = ev.target.closest ? ev.target.closest('[data-sound-toggle],[data-sound-test]') : null; if (!t) return;
+    if (t.hasAttribute('data-sound-toggle')) { try { localStorage.setItem('lf-sound', soundOn() ? 'off' : 'on'); } catch (e) { /* private window */ } soundLabels(); if (soundOn()) chime('info'); }
+    else chime('info', true);
+  });
+  soundLabels();
   // ----- New things without a refresh: every few seconds the page asks for new notifications, shows them, and updates the bell. Lists reload themselves when the person is idle. -----
   if (document.body.hasAttribute('data-path') && !/^\/(login|logout)/.test(location.pathname)) {
     var pulseAfter = null, pulseBusy = false;
@@ -189,6 +210,7 @@
           pulseBusy = false; if (!d || !d.ok) return;
           var first = pulseAfter === null; pulseAfter = d.max; pulseBadges(d.unread);
           if (first || !d.items.length) return;
+          chime(d.items.some(function (n) { return n.kind === 'critical'; }) ? 'critical' : 'info');
           d.items.forEach(function (n) { toast({ title: n.title, body: n.body, kind: n.kind === 'critical' ? 'critical' : n.kind === 'warn' ? 'warn' : n.kind === 'success' ? 'success' : 'info', ms: 8000 }); });
           var listy = /^\/(?:$|my-day|desk|tasks|waiting|approvals)/.test(location.pathname) && d.items.some(function (n) { return /^\/(desk|tickets|tasks|approvals|waiting)/.test(n.link || ''); });
           if (listy) setTimeout(function () { if (pulseIdle() && !document.hidden) window.location.reload(); }, 3000);
