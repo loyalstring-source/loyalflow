@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.61.1
+
+- **Calmer buttons.** The shine on buttons, the selected menu entry, tabs and filter chips was too strong. They are now plain solid colours with a soft shadow and gently rounded corners. The frosted panels and background stay.
+- Each team's page icon keeps its own colour again (the glass look had turned them all blue).
+
 ## 1.61.0
 
 A new look for the whole platform: glass.
