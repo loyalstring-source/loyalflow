@@ -17,10 +17,13 @@ const JOINING: Step[] = [
   { key: 'documents', label: 'Joining documents taken', owner: 'HR', hint: 'ID proof, address proof, signed offer letter, photo.' },
   { key: 'device', label: 'Laptop or other device given and entered in Assets', owner: 'HR', hint: 'Give it from the asset register so it shows in their name, and ask them to confirm receipt.' },
   { key: 'sim', label: 'SIM card or phone given, if the role needs one', owner: 'HR', hint: 'Mark "Not needed" for roles without a company number.' },
-  { key: 'email', label: 'Company email created', owner: 'HR' },
+  { key: 'timing', label: 'Work timing and probation end date set on the record', owner: 'HR', hint: 'On the person\'s record choose their timing, for example 9 to 6 or 10 to 7, and check the probation end date. Leave and late coming are counted from these.' },
+  { key: 'email', label: 'Company email and Teams account created', owner: 'HR' },
   { key: 'logins', label: 'Logins and paid seats given', owner: 'HR', hint: 'LoyalFlow, Microsoft 365, Zoho, Claude or others the role uses. Give paid seats from Assets so the cost is tracked.' },
   { key: 'payroll', label: 'Bank and statutory details taken for payroll', owner: 'Accounts', hint: 'Bank account, PAN, PF and ESI numbers where they apply.' },
-  { key: 'policies', label: 'Policies explained and accepted', owner: 'HR', hint: 'Attendance, leave, expenses, and the location notice for field teams.' },
+  { key: 'policies', label: 'Policies explained and accepted', owner: 'HR', hint: 'Attendance and leave, expenses, and the location notice for field teams. The person presses "I have read and understood" under Policies.' },
+  { key: 'induction', label: 'Induction done', owner: 'HR', hint: 'The company, the products, who does what, working hours, leave and how to use LoyalFlow.' },
+  { key: 'training', label: 'Training plan given and started', owner: 'Manager', hint: 'What they will learn in the first month, and from whom. The knowledge base is a good place to start.' },
   { key: 'intro', label: 'Introduced to the team, with a plan for the first week', owner: 'Manager' }
 ];
 const LEAVING: Step[] = [

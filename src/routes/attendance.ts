@@ -1,3 +1,5 @@
+import { addTiming } from '../modules/hr/attendance-rules.ts';
+import { policy as leavePolicy } from '../modules/hr/leave.ts';
 import type { App } from '../app.ts';
 import { Router, htmlResponse, json, text, file, readBody, HttpError } from '../lib/http.ts';
 import type { Employee } from '../modules/people/model.ts';
@@ -39,10 +41,11 @@ export function register(r: Router<Employee>, app: App): void {
   const manage = (e: Employee): void => { if (!canEditRules(app, e)) throw new HttpError(403, 'Only HR and the executives manage attendance rules and machines.'); };
   const guard = async <T>(ctx: Parameters<typeof fail>[0], fn: () => T | Promise<T>): Promise<T | ReturnType<typeof fail>> => { try { return await fn(); } catch (e) { if (e instanceof HttpError) return fail(ctx, e.status, e.message); throw e; } };
 
-  r.get('/attendance/rules', (ctx) => { const v = view(ctx); manage(v.user); return htmlResponse(rulesPage(v, { rules: rules(app), history: rulesHistory(app), halfDayAfter: getSetting(app.db, 'payroll').halfDayAfterMinutes })); });
+  r.get('/attendance/rules', (ctx) => { const v = view(ctx); manage(v.user); return htmlResponse(rulesPage(v, { rules: rules(app), history: rulesHistory(app), halfDayAfter: getSetting(app.db, 'payroll').halfDayAfterMinutes, policyStarts: leavePolicy(app).startsOn, shifts: getSetting(app.db, 'shifts') })); });
+  r.post('/attendance/timings', async (ctx) => guard(ctx, async () => { const b = await ctx.body() as Record<string, unknown>; const raw = b.days; const t = addTiming(app, user(ctx), { name: String(b.name || ''), start: String(b.start || ''), end: String(b.end || ''), days: (Array.isArray(raw) ? raw : raw ? [raw] : []).map(Number) }); return done(ctx, { reload: true, toast: { title: 'Timing added', body: `${t.start} to ${t.end}. Choose it on each person's record.`, kind: 'success' } }); }));
   r.post('/attendance/rules', async (ctx) => guard(ctx, async () => {
     const b = await ctx.body() as Record<string, unknown>;
-    const saved = saveRules(app, user(ctx), { lateGraceMinutes: b.lateGraceMinutes, lateAllowedPerMonth: b.lateAllowedPerMonth, latePenalty: b.latePenalty, missPunchWindowDays: b.missPunchWindowDays, missPunchFlagPerMonth: b.missPunchFlagPerMonth, machineIsSource: String(b.machineIsSource) !== '0' });
+    const saved = saveRules(app, user(ctx), { lateGraceMinutes: b.lateGraceMinutes, lateAllowedPerMonth: b.lateAllowedPerMonth, latePenalty: b.latePenalty, missPunchWindowDays: b.missPunchWindowDays, missPunchFlagPerMonth: b.missPunchFlagPerMonth, machineIsSource: String(b.machineIsSource) !== '0', lateMaxMinutes: b.lateMaxMinutes, warnAfter: b.warnAfter, shortDayMinutes: b.shortDayMinutes, halfDayMinHours: b.halfDayMinHours, lunchMinutes: b.lunchMinutes });
     return done(ctx, { reload: true, toast: { title: 'Rules saved', body: `On time up to ${saved.lateGraceMinutes} minutes; ${saved.lateAllowedPerMonth} late arrivals allowed a month. This month has been re-read.`, kind: 'success' } });
   }));
 

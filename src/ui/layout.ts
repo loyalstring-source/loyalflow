@@ -1,3 +1,4 @@
+import { toAccept as policiesToAccept } from '../modules/hr/policies.ts';
 import { atLeast, type ModuleKey } from '../lib/roles.ts';
 import { canSeeOrders } from '../modules/orders/service.ts';
 import { canSeeSupply } from '../modules/orders/supply.ts';
@@ -93,12 +94,12 @@ const HEAD = (title: string) => html`<meta charset="utf-8"><meta name="viewport"
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600&family=Inter:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="/static/theme.css?v=${ASSET_V}">`;
 
-export const ASSET_V = '58';
+export const ASSET_V = '59';
 
 /** The modules of the app, each with its own tabs. A person sees a module when their role lets them into at least one of its tabs. */
 interface ModuleDef { key: string; name: string; icon: string; tone: string; tabs: string[] }
 const MODULES: ModuleDef[] = [
-  { key: 'home', name: 'Home', icon: 'home', tone: 'blue', tabs: ['home', 'overview', 'today', 'near', 'track', 'trips', 'wins', 'dsr', 'approvals', 'tasks', 'waiting', 'leave', 'kb', 'sales-docs', 'money', 'orders', 'stock', 'purchases', 'assets', 'notifications'] },
+  { key: 'home', name: 'Home', icon: 'home', tone: 'blue', tabs: ['home', 'overview', 'today', 'near', 'track', 'trips', 'wins', 'dsr', 'approvals', 'tasks', 'waiting', 'leave', 'policies', 'kb', 'sales-docs', 'money', 'orders', 'stock', 'purchases', 'assets', 'notifications'] },
   { key: 'sales', name: 'Sales', icon: 'star', tone: 'orange', tabs: ['pipeline', 'orders', 'presales', 'estimates', 'products', 'customers', 'sales-docs', 'reports:sales'] },
   { key: 'support', name: 'Support', icon: 'ticket', tone: 'blue', tabs: ['desk', 'kb', 'orders', 'reports:support'] },
   { key: 'dev', name: 'Development', icon: 'code', tone: 'violet', tabs: ['dev', 'reports:dev'] },
@@ -117,6 +118,7 @@ export function modulesFor(v: View): ModuleNav[] {
   byKey.set('waiting', { key: 'waiting', label: isExecutive(v.user) ? 'What is stuck' : 'Waiting on me', href: '/waiting', icon: 'clock' });
   byKey.set('assets', { key: 'assets', label: 'Assets', href: '/assets', icon: 'laptop' });
   byKey.set('leave', { key: 'leave', label: 'My leave', href: '/leave', icon: 'calendar' });
+  byKey.set('policies', { key: 'policies', label: 'Policies', href: '/policies', icon: 'file' });
   byKey.set('kb', { key: 'kb', label: 'Knowledge base', href: '/kb', icon: 'search' });
   byKey.set('sales-docs', { key: 'sales-docs', label: 'Sales documents', href: '/sales-docs', icon: 'file' });
   if (canSeeOrders(v.app, v.user)) byKey.set('orders', { key: 'orders', label: 'Orders', href: '/orders', icon: 'checklist' });
@@ -242,6 +244,7 @@ ${when(!o.bare, () => html`      <section class="card page-head">
         <div class="page-head-id">${when(current, () => html`<span class="sq sq-${current!.tone}">${icon(current!.icon, 20)}</span>`)}<div class="title"><h1>${o.title}</h1>${when(o.subtitle, () => html`<div class="sub">${o.subtitle}</div>`)}</div></div>
         ${when(o.actions, () => html`<div class="row page-head-actions">${o.actions}</div>`)}
       </section>`)}
+      ${when(v.path === '/' || v.path === '/my-day', () => policiesToAccept(v.app, v.user).slice(0, 2).map((p) => html`<section class="card photo-nudge"><span class="small" style="flex:1;min-width:200px"><b>Please read and accept: ${p.title}</b> (version ${p.version}).${p.accepted_at ? ' It has changed since you accepted it.' : ''}</span><a class="btn btn-sm btn-primary" href="/policies/${p.id}">Read it</a></section>`))}
       ${when(!hasPhoto(v.user.id) && (v.path === '/' || v.path === '/my-day'), () => html`<section class="card photo-nudge">${avatar(v.user.full_name, v.user.id)}<span class="small" style="flex:1;min-width:200px"><b>Add your photo.</b> It shows beside your name everywhere, so colleagues can see who did what.</span><label class="btn btn-sm btn-primary" style="cursor:pointer">Add my photo<input type="file" accept="image/jpeg,image/png,image/webp" data-photo-upload="/people/${v.user.id}/photo" hidden></label></section>`)}
       ${when(tracked && !acked && (v.path === '/' || v.path === '/my-day' || v.path === '/near' || v.path.startsWith('/presales')), () => html`<section class="card track-note"><h2>Your position during working hours</h2><p class="small" style="margin:6px 0 10px">LoyalFlow records where you are when you check in, each time you save a visit, when you check out, and every few minutes while LoyalFlow is open on your phone between check-in and check-out. Nothing is recorded after you check out. Your manager can see it, and you can see exactly the same under <b>My trail</b>.</p><button class="btn btn-primary btn-sm" data-post="/track/ack">I have read this</button></section>`)}${when(v.path === '/' || v.path === '/my-day', () => winsStrip(buildWall(v.app, v.user)))}${o.body}
     </main>

@@ -10,8 +10,8 @@ import type { App } from '../../app.ts';
 import { setDefaults, onList } from '../../lib/lists.ts';
 import { HttpError } from '../../lib/http.ts';
 import { audit } from '../../lib/audit.ts';
-import { getSetting, shiftByCode } from '../../lib/settings.ts';
-import { fromLocal, toLocal, localDateString } from '../../lib/time.ts';
+import { getSetting, setSetting, shiftByCode } from '../../lib/settings.ts';
+import { fromLocal, toLocal, localDateString, type Shift } from '../../lib/time.ts';
 import { getEmployee, type Employee } from '../people/model.ts';
 import { policyOn } from './leave.ts';
 
@@ -77,6 +77,21 @@ export function saveRules(app: App, actor: Employee, input: Partial<Record<keyof
   const month = localDateString(new Date()).slice(0, 7);
   for (const e of app.db.all<{ employee_id: string }>('SELECT DISTINCT employee_id FROM attendance WHERE date LIKE ?', [`${month}-%`])) recomputeMonth(app, e.employee_id, month);
   return next;
+}
+/**
+ * A new work timing HR can then choose on a person's record, for example "10 to 7, Monday to Saturday".
+ * Existing timings are changed under Settings, Shifts, by an administrator, because a change there moves everyone on it.
+ */
+export function addTiming(app: App, actor: Employee, input: { name: string; start: string; end: string; days: number[] }): Shift {
+  if (!canEditRules(app, actor)) throw new HttpError(403, 'Only HR and the executives add work timings.');
+  const name = input.name.trim().slice(0, 40); if (name.length < 3) throw new HttpError(400, 'Give the timing a name, for example: 10 to 7, six days.');
+  if (!/^\d{2}:\d{2}$/.test(input.start) || !/^\d{2}:\d{2}$/.test(input.end) || input.end <= input.start) throw new HttpError(400, 'Set the start and end times. The end must be after the start.');
+  const days = [...new Set(input.days.filter((d) => Number.isInteger(d) && d >= 1 && d <= 7))].sort(); if (!days.length) throw new HttpError(400, 'Tick the working days.');
+  const all = getSetting(app.db, 'shifts'); if (all.some((x) => x.start === input.start && x.end === input.end && x.days.join() === days.join())) throw new HttpError(409, 'A timing with these hours and days already exists. Choose it on the person\'s record.');
+  if (all.length >= 30) throw new HttpError(400, 'There are already 30 timings. Ask an administrator to tidy the list.');
+  let n = 1; while (all.some((x) => x.code === `T${n}`)) n++; const shift: Shift = { code: `T${n}`, name, days, start: input.start, end: input.end };
+  setSetting(app.db, 'shifts', [...all, shift], actor.id); audit(app.db, { entity: 'settings', entityId: 'shifts', action: 'timing_added', actorId: actor.id, after: shift });
+  return shift;
 }
 export function rulesHistory(app: App): { at: string; actor: string; before: string; after: string }[] {
   return app.db.all<{ at: string; actor: string; before: string; after: string }>("SELECT a.at, COALESCE(e.full_name, 'System') AS actor, a.before, a.after FROM audit_log a LEFT JOIN employees e ON e.id = a.actor_id WHERE a.entity = 'settings' AND a.entity_id = 'attendanceRules' ORDER BY a.id DESC LIMIT 20");

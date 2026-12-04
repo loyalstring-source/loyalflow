@@ -6,7 +6,10 @@ import { isExecutive } from '../lib/scope.ts';
 import { localDateString } from '../lib/time.ts';
 import * as lists from '../lib/lists.ts';
 import * as lv from '../modules/hr/leave.ts';
-import { leavePage, leaveRulesPage, leaveYearEndPage, type LeaveForm } from '../ui/pages/leave.ts';
+import { leavePage, leaveRulesPage, leaveYearEndPage, latePage, policiesPage, policyPage, policyFormPage, type LeaveForm } from '../ui/pages/leave.ts';
+import * as disc from '../modules/hr/discipline.ts';
+import * as pol from '../modules/hr/policies.ts';
+import { rules as attendanceRules } from '../modules/hr/attendance-rules.ts';
 import { done, fail, view, user, str, num } from './helpers.ts';
 
 /** What the request form needs: the policy, the balances on the day they will apply, and the old types while those still run. */
@@ -46,4 +49,22 @@ export function register(r: Router<Employee>, app: App): void {
   r.post('/leave/:id/ask-paper', (ctx) => attempt(ctx, () => { lv.askForPaper(app, user(ctx), ctx.params.id); return { reload: true, toast: { title: 'Asked', body: 'The person has been told to attach it.', kind: 'success' } }; }));
   r.post('/leave/:id/paper', (ctx) => attempt(ctx, (b) => { if (!str(b, 'file')) throw new HttpError(400, 'Choose the file.'); lv.attachPaper(app, user(ctx), ctx.params.id, { base64: str(b, 'file'), name: str(b, 'fileName') || 'certificate.pdf' }); return { reload: true, toast: { title: 'Attached', body: 'Only you and HR can open it.', kind: 'success' } }; }));
   r.get('/leave/:id/paper', (ctx) => { const f = lv.paper(app, user(ctx), ctx.params.id); return file(f.buf, f.name, f.mime, true); });
+
+  // ----- late coming, warnings and the two-week plan -----
+  r.get('/attendance/late', (ctx) => {
+    const v = view(ctx); const today = localDateString(new Date()); const p = lv.policy(app);
+    return htmlResponse(latePage(v, { rows: disc.board(app, v.user, today), canRecord: disc.canRecord(app, v.user), own: !disc.managesPeople(app, v.user), canManage: lv.canManageLeave(app, v.user), rules: attendanceRules(app), live: today >= p.startsOn, startsOn: p.startsOn, month: new Date(`${today}T00:00:00Z`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' }) }));
+  });
+  r.post('/attendance/late/plan/:id', (ctx) => attempt(ctx, (b) => { disc.closeDap(app, user(ctx), Number(ctx.params.id), str(b, 'outcome'), str(b, 'note')); return { reload: true, toast: { title: 'Outcome recorded', kind: 'success' } }; }));
+  r.post('/attendance/late/:id', (ctx) => attempt(ctx, (b) => { const a = disc.issue(app, user(ctx), ctx.params.id, str(b, 'kind'), str(b, 'note')); return { reload: true, toast: { title: `${disc.ACTION_LABEL[a.kind]} recorded`, body: 'The person, their manager, the COO and the CEO have been told.', kind: 'success' } }; }));
+
+  // ----- policies to read and accept -----
+  r.get('/policies', (ctx) => { const v = view(ctx); return htmlResponse(policiesPage(v, { list: pol.listPolicies(app, v.user), canManage: pol.canManage(app, v.user), accepted: pol.accepted })); });
+  r.get('/policies/new', (ctx) => { const v = view(ctx); if (!pol.canManage(app, v.user)) throw new HttpError(403, 'Policies are added by HR or an executive.'); return htmlResponse(policyFormPage(v, null)); });
+  r.post('/policies/save', (ctx) => attempt(ctx, (b) => { const p = pol.savePolicy(app, user(ctx), { id: str(b, 'id') || undefined, title: str(b, 'title'), version: str(b, 'version'), body: str(b, 'body'), file: str(b, 'file') ? { base64: str(b, 'file'), name: str(b, 'fileName') || 'policy.pdf' } : null }); return { redirect: `/policies/${p.id}`, toast: { title: 'Saved', body: 'Everyone is asked to read and accept this version.', kind: 'success' } }; }));
+  r.get('/policies/:id', (ctx) => { const v = view(ctx); const p = pol.getPolicy(app, v.user, ctx.params.id); if (!p || !p.active) throw new HttpError(404, 'That policy is not on record.'); const m = pol.canManage(app, v.user); return htmlResponse(policyPage(v, { p, ok: pol.accepted(p), canManage: m, acks: m ? pol.acks(app, p.id) : [] })); });
+  r.get('/policies/:id/edit', (ctx) => { const v = view(ctx); if (!pol.canManage(app, v.user)) throw new HttpError(403, 'Policies are changed by HR or an executive.'); const p = pol.getPolicy(app, v.user, ctx.params.id); if (!p) throw new HttpError(404, 'That policy is not on record.'); return htmlResponse(policyFormPage(v, p)); });
+  r.get('/policies/:id/file', (ctx) => { const f = pol.policyFile(app, ctx.params.id); return file(f.buf, f.name, 'application/pdf', true); });
+  r.post('/policies/:id/accept', (ctx) => attempt(ctx, () => { pol.accept(app, user(ctx), ctx.params.id); return { reload: true, toast: { title: 'Thank you', body: 'Your acceptance is recorded.', kind: 'success' } }; }));
+  r.post('/policies/:id/retire', (ctx) => attempt(ctx, () => { pol.retire(app, user(ctx), ctx.params.id); return { redirect: '/policies', toast: { title: 'Withdrawn', kind: 'success' } }; }));
 }

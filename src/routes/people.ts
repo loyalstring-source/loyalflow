@@ -45,7 +45,7 @@ export function register(r: Router<Employee>, app: App): void {
     return htmlResponse(peoplePage(v, d));
   });
 
-  const modalData = (e: Employee | null) => ({ e, departments: listDepartments(app.db), managers: listEmployees(app.db, { status: 'active' }), sites: listSites(app.db), shifts: getSetting(app.db, 'shifts').map((s) => ({ code: s.code, name: s.name })) });
+  const modalData = (e: Employee | null) => ({ e, departments: listDepartments(app.db), managers: listEmployees(app.db, { status: 'active' }), sites: listSites(app.db), shifts: getSetting(app.db, 'shifts').map((s) => ({ code: s.code, name: s.name, start: s.start, end: s.end, days: s.days })) });
   r.get('/people/new', (ctx) => { const v = view(ctx); requireCan(app.db, v.user, 'people.admin'); return htmlResponse(employeeModal(v, modalData(null))); });
   r.get('/people/:id/edit', (ctx) => { const v = view(ctx); requireCan(app.db, v.user, 'people.admin'); const e = getEmployee(app.db, ctx.params.id); if (!e) throw new HttpError(404, 'Not found'); return htmlResponse(employeeModal(v, modalData(e))); });
 
@@ -90,6 +90,7 @@ export function register(r: Router<Employee>, app: App): void {
     if (existing) {
       app.db.run('UPDATE employees SET full_name = ?, email = ?, designation = ?, department_id = ?, sub_team = ?, site_id = ?, functional_role = ?, reporting_manager_id = ?, shift_code = ?, join_date = ?, status = ?, lang = ?, mobile = ?, updated_at = ? WHERE id = ?',
         [fields.full_name, fields.email, fields.designation, fields.department_id, fields.sub_team, fields.site_id, fields.functional_role, fields.reporting_manager_id, fields.shift_code, fields.join_date, fields.status, fields.lang, fields.mobile, nowIso, existing.id]);
+      app.db.run('UPDATE employees SET probation_until = ? WHERE id = ?', [/^\d{4}-\d{2}-\d{2}$/.test(str(b, 'probation_until')) ? str(b, 'probation_until') : null, existing.id]);
       if (fields.status === 'inactive') logoutEverywhere(app, existing.id);
       // Leaving starts its checklist: assets back, logins closed, work handed over, final settlement.
       if (fields.status === 'inactive' && existing.status === 'active') startChecklist(app, null, existing.id, 'leaving');
@@ -106,6 +107,7 @@ export function register(r: Router<Employee>, app: App): void {
     app.db.run('INSERT INTO employees (id, full_name, email, password_hash, must_change_password, designation, department_id, sub_team, site_id, functional_role, reporting_manager_id, secondary_manager_id, shift_code, join_date, employment_type, status, lang, is_admin, mobile, pagarguru_code, failed_logins, created_at, updated_at) VALUES (?, ?, ?, NULL, 1, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, 0, ?, ?, 0, ?, ?)',
       [id, fields.full_name, fields.email, fields.designation, fields.department_id, fields.sub_team, fields.site_id, fields.functional_role, fields.reporting_manager_id, fields.shift_code, fields.join_date, 'full_time', fields.status, fields.lang, fields.mobile, '', nowIso, nowIso]);
     if (/^\d{4}-\d{2}-\d{2}$/.test(str(b, 'date_of_birth'))) app.db.run('UPDATE employees SET date_of_birth = ? WHERE id = ?', [str(b, 'date_of_birth'), id]);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(str(b, 'probation_until'))) app.db.run('UPDATE employees SET probation_until = ? WHERE id = ?', [str(b, 'probation_until'), id]);
     audit(app.db, { entity: 'employee', entityId: id, action: 'create', actorId: me.id, after: fields });
     startChecklist(app, null, id, 'joining'); refreshPhotoIndex(app);
     const sent = requestPasswordReset(app, email, { hours: 24 });

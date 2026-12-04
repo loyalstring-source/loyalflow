@@ -135,3 +135,63 @@ describe('the pages', () => {
     assert.equal(lv.balances(s.app, e, '2027-01-01').find((b) => b.type === 'EL')!.credited, 1.5, 'credited on the first of the month once HR chooses that');
   });
 });
+
+describe('late coming: warnings and the two-week plan', () => {
+  const disc = () => import('../../src/modules/hr/discipline.ts');
+  test('after three violations Warning 1 is due; the steps go in order; HR, the manager, the COO and the CEO are told', async () => {
+    const d = await disc(); const e = who(BDM); const hr = who(HR); const coo = who(COO); const today = '2027-04-20';
+    let st = d.standing(s.app, e.id, today); assert.equal(st.monthLate, 5); assert.equal(st.excused, 3); assert.equal(st.monthViolations, 2); assert.equal(st.due, null, 'two violations so far');
+    punch(e, '2027-04-14', '09:20', '18:00'); recomputeMonth(s.app, e.id, '2027-04'); st = d.standing(s.app, e.id, today); assert.equal(st.since, 3); assert.equal(st.due, 'warning1');
+    const seen = (id: string): number => s.app.db.get<{ n: number }>("SELECT COUNT(*) AS n FROM notifications WHERE employee_id = ? AND title LIKE 'Late coming:%'", [id])!.n;
+    const before = [hr.id, coo.id, who(CEO).id, e.reporting_manager_id!].map(seen); const w = d.watch(s.app, new Date('2027-04-20T05:30:00Z')); assert.equal(w.due >= 1, true);
+    assert.deepEqual([hr.id, coo.id, who(CEO).id, e.reporting_manager_id!].map(seen), before.map((x) => x + 1)); assert.equal(seen(e.id), 0, 'the person is not told by the system; a person speaks to them');
+    assert.equal(d.watch(s.app, new Date('2027-04-20T06:30:00Z')).due, 0, 'told once, not every day');
+    assert.throws(() => d.issue(s.app, who(SUPPORT_LEAD), e.id, 'warning1', 'Spoke about punctuality.', today), /HR, the COO or the CEO/); assert.throws(() => d.issue(s.app, hr, e.id, 'warning2', 'Spoke about punctuality.', today), /next step for .* is Warning 1/);
+    assert.throws(() => d.issue(s.app, hr, e.id, 'warning1', 'ok', today), /what was said/); d.issue(s.app, hr, e.id, 'warning1', 'Spoke about punctuality; agreed to arrive by 9.', today);
+    st = d.standing(s.app, e.id, today); assert.equal(st.since, 0, 'the count starts again after a step'); assert.equal(st.due, null); assert.equal(st.last!.kind, 'warning1');
+    for (const day of ['2027-04-21', '2027-04-22', '2027-04-23']) punch(e, day, '09:20', '18:00'); recomputeMonth(s.app, e.id, '2027-04'); assert.equal(d.standing(s.app, e.id, '2027-04-26').due, 'warning2');
+    d.issue(s.app, coo, e.id, 'warning2', 'Second written warning given by the COO.', '2027-04-26'); const plan = d.issue(s.app, hr, e.id, 'dap', 'Two-week plan: on time every day, daily check with manager.', '2027-04-27'); assert.equal(plan.dap_to, '2027-05-11');
+    assert.throws(() => d.issue(s.app, hr, e.id, 'dap', 'Another plan on top of the first one.', '2027-04-28'), /Record its outcome first/);
+    assert.equal(d.watch(s.app, new Date('2027-05-12T05:30:00Z')).plans, 1, 'HR is reminded when the two weeks are up'); assert.throws(() => d.closeDap(s.app, hr, plan.id, 'not_improved', ''), /what happened/);
+    d.closeDap(s.app, hr, plan.id, 'improved', 'On time every day.'); assert.equal(d.standing(s.app, e.id, '2027-05-12').openDap, null);
+  });
+  test('who sees the page: HR and executives everyone, a manager their own people, others not at all', async () => {
+    const d = await disc(); const e = who(BDM); assert.ok(d.board(s.app, who(HR), '2027-04-20').some((r) => r.e.id === e.id)); assert.ok(d.board(s.app, emp(s.app, s.app.db.get<{ email: string }>('SELECT email FROM employees WHERE id = ?', [e.reporting_manager_id])!.email), '2027-04-20').some((r) => r.e.id === e.id));
+    assert.equal(d.managesPeople(s.app, who(SUPPORT_IC)), false); assert.deepEqual(d.visiblePeople(s.app, who(SUPPORT_IC)).map((x) => x.id), [who(SUPPORT_IC).id], 'a person sees only their own line');
+    const c = new Client(s.base); await c.login(SUPPORT_IC); const mine = await (await c.get('/attendance/late')).text(); assert.ok(mine.includes('your own record') && !mine.includes(who(BDM).full_name)); assert.equal((await c.postJson(`/attendance/late/${who(BDM).id}`, { kind: 'warning1', note: 'A note that is long enough.' })).status, 403);
+    const h = new Client(s.base); await h.login(HR); const t = await (await h.get('/attendance/late')).text(); assert.ok(t.includes('Late coming and warnings') && t.includes('On record this year'));
+  });
+  test('three working days absent with no leave and no word: HR and the manager are told once', async () => {
+    const d = await disc(); const e = who(SUPPORT_IC); const others = s.app.db.all<{ id: string }>("SELECT id FROM employees WHERE status = 'active' AND id <> ? LIMIT 3", [e.id]);
+    for (const day of ['2027-06-07', '2027-06-08', '2027-06-09']) for (const o of others) s.app.db.run("INSERT OR IGNORE INTO attendance (employee_id, date, check_in, source, status) VALUES (?, ?, ?, 'self', 'present')", [o.id, day, `${day}T04:00:00.000Z`]);
+    const n = (): number => s.app.db.get<{ n: number }>("SELECT COUNT(*) AS n FROM notifications WHERE title LIKE ? AND employee_id = ?", [`${e.full_name} has been absent three working days`, who(HR).id])!.n;
+    assert.equal(n(), 0); d.watch(s.app, new Date('2027-06-10T05:30:00Z')); assert.equal(n(), 1); d.watch(s.app, new Date('2027-06-10T07:30:00Z')); assert.equal(n(), 1);
+  });
+});
+
+describe('policies to read and accept', () => {
+  test('HR publishes a policy; each person accepts once; a new version asks again', async () => {
+    const pol = await import('../../src/modules/hr/policies.ts'); const hr = who(HR); const e = who(SUPPORT_IC);
+    assert.throws(() => pol.savePolicy(s.app, e, { title: 'Attendance and Leave Policy', version: '1.0', body: 'Text' }), /HR or an executive/); assert.throws(() => pol.savePolicy(s.app, hr, { title: 'Attendance and Leave Policy', version: '1.0', body: '' }), /Paste the text/);
+    const p = pol.savePolicy(s.app, hr, { title: 'Attendance and Leave Policy', version: '1.0', body: 'Office timing is 9 to 6. Earned leave is 1.5 days a month after probation.' });
+    assert.equal(pol.toAccept(s.app, e).length, 1); const c = new Client(s.base); await c.login(SUPPORT_IC); assert.ok((await (await c.get('/')).text()).includes('Please read and accept: Attendance and Leave Policy'));
+    assert.ok((await (await c.get(`/policies/${p.id}`)).text()).includes('I have read and understood')); assert.equal((await c.postJson(`/policies/${p.id}/accept`, {})).status, 200);
+    assert.equal(pol.toAccept(s.app, e).length, 0); assert.ok(!(await (await c.get('/')).text()).includes('Please read and accept')); assert.equal((await c.get('/policies/new')).status, 403);
+    assert.equal(pol.acks(s.app, p.id).filter((a) => a.current).length, 1); pol.savePolicy(s.app, hr, { id: p.id, title: 'Attendance and Leave Policy', version: '1.1', body: 'Office timing is 9 to 6. Earned leave is 1.5 days a month.' });
+    assert.equal(pol.toAccept(s.app, e).length, 1, 'a changed version is put to everyone again'); assert.equal(pol.acks(s.app, p.id).filter((a) => a.current).length, 0);
+    const h = new Client(s.base); await h.login(HR); assert.ok((await (await h.get(`/policies/${p.id}`)).text()).includes('Who has accepted'));
+  });
+});
+
+describe('work timing for each person', () => {
+  test('HR adds a timing and it can be chosen on a person\'s record; lateness is counted from it', async () => {
+    const { addTiming, lateStanding } = await import('../../src/modules/hr/attendance-rules.ts'); const hr = who(HR);
+    assert.throws(() => addTiming(s.app, who(SUPPORT_IC), { name: '10 to 7, five days', start: '10:00', end: '19:00', days: [1, 2, 3, 4, 5] }), /Only HR/);
+    const t = addTiming(s.app, hr, { name: '10 to 7, five days', start: '10:00', end: '19:00', days: [1, 2, 3, 4, 5] }); assert.match(t.code, /^T\d+$/);
+    assert.throws(() => addTiming(s.app, hr, { name: 'Same again', start: '10:00', end: '19:00', days: [1, 2, 3, 4, 5] }), /already exists/);
+    const h = new Client(s.base); await h.login(HR); const page = await (await h.get('/attendance/rules')).text(); assert.ok(page.includes('Work timings') && page.includes('10 to 7, five days'));
+    const e = who(BDM); s.app.db.run('UPDATE employees SET shift_code = ? WHERE id = ?', [t.code, e.id]); punch(who(BDM), '2027-07-05', '09:50', '19:00'); punch(who(BDM), '2027-07-06', '10:20', '19:00'); recomputeMonth(s.app, e.id, '2027-07');
+    assert.equal(lateStanding(s.app, e.id, '2027-07').late, 1, '9:50 is on time for a 10 o\'clock start; 10:20 is late');
+    assert.equal(lv.prepare(s.app, who(BDM), { type: 'LWP', from: '2027-07-09', to: '2027-07-12', today: '2027-07-01' })!.days, 2, 'Saturday and Sunday are off on a five-day timing');
+  });
+});

@@ -1,4 +1,5 @@
 // Background jobs: run by the in-process scheduler (server.ts) and on demand from Settings.
+import { watch as lateWatch } from './modules/hr/discipline.ts';
 import { chaseDigest } from './modules/nudges/chase.ts';
 import { join } from 'node:path';
 import { runAssessmentJobs } from './modules/hr/assessment.ts';
@@ -105,6 +106,8 @@ export function createScheduler(app: App, log: (msg: string) => void): { start()
     if (local.minuteOfDay >= 705 && local.minuteOfDay < 780) safe('idle-lead', () => record('idle-lead', `${idleNudges(app, now, 'lead')} lead reminders`));
     // From 9:45: each person's list of what is waiting on them, and the summary of what is stuck for the COO and CEO. Once a day each.
     if (local.minuteOfDay >= 585 && local.minuteOfDay < 780) safe('chase', () => record('chase', `${chaseDigest(app, now)} waiting lists`));
+    // Late coming and absence, once a day from 10:30: warnings that are due, plans that have ended, three days absent with no word.
+    if (local.minuteOfDay >= 630 && local.minuteOfDay < 780 && claim(app, `late-watch:${day}`)) safe('late-watch', () => { const w = lateWatch(app, now); return record('late-watch', `${w.due} due, ${w.plans} plans ended, ${w.absent} absent`); });
     // Renewals: from nine in the morning, tell Accounts what is due soon, due today or late. Each reminder goes once.
     if (local.hh >= 9 && local.hh < 19) safe('renewals', () => record('renewals', `${recurringReminders(app, now)} renewal reminders`));
     // Early morning: work out states and PIN positions for new records, and ask Google for up to 300 addresses when a key is set.

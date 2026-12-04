@@ -10,18 +10,25 @@ import { fmtDate, fmtDateTime } from '../../lib/time.ts';
 const tabs = (active: string, canManage: boolean): Raw => html`<div class="filters" style="margin-bottom:4px">
   <a class="chip ${active === 'sheet' ? 'on' : ''}" href="/attendance" style="display:inline-flex;align-items:center">Attendance</a>
   <a class="chip ${active === 'report' ? 'on' : ''}" href="/attendance/miss-punch" style="display:inline-flex;align-items:center">Miss-punch report</a>
+  <a class="chip ${active === 'late' ? 'on' : ''}" href="/attendance/late" style="display:inline-flex;align-items:center">Late coming and warnings</a>
+  <a class="chip" href="/leave" style="display:inline-flex;align-items:center">Leave</a>
   ${when(canManage, () => html`<a class="chip ${active === 'machine' ? 'on' : ''}" href="/attendance/machine" style="display:inline-flex;align-items:center">Punching machine</a>
   <a class="chip ${active === 'rules' ? 'on' : ''}" href="/attendance/rules" style="display:inline-flex;align-items:center">Rules</a>
-  <a class="chip" href="/lists?module=Attendance%20and%20leave" style="display:inline-flex;align-items:center">Leave types and reasons</a>`)}</div>`;
+  <a class="chip" href="/leave/rules" style="display:inline-flex;align-items:center">Leave rules</a>
+  <a class="chip" href="/lists?module=Attendance%20and%20leave" style="display:inline-flex;align-items:center">Old leave types and reasons</a>`)}</div>`;
 export const attendanceTabs = tabs;
 
-export function rulesPage(v: View, d: { rules: AttendanceRules; history: { at: string; actor: string; before: string; after: string }[]; halfDayAfter: number }): Raw {
+export function rulesPage(v: View, d: { rules: AttendanceRules; history: { at: string; actor: string; before: string; after: string }[]; halfDayAfter: number; policyStarts?: string; shifts?: { code: string; name: string; start: string; end: string; days: number[] }[] }): Raw {
   const r = d.rules;
   const changes = (b: string, a: string): string => { try { const x = JSON.parse(b || '{}') as Record<string, unknown>, y = JSON.parse(a || '{}') as Record<string, unknown>; return Object.keys(y).filter((k) => x[k] !== y[k]).map((k) => `${k}: ${String(x[k] ?? '—')} → ${String(y[k])}`).join(' · ') || 'No change'; } catch { return ''; } };
   return page(v, {
     title: 'Attendance rules', subtitle: 'Set by HR or an executive. A change applies to the current month straight away; months already closed keep what they were paid on.',
     body: html`${tabs('rules', true)}
       <div class="cols"><div class="col-main stack">
+        <section class="card"><h2>Work timings</h2><p class="small muted" style="margin:4px 0 8px">Each person has one timing on their record (People, open the person, Edit). Late coming, short days and leave days are counted from it.</p>
+          <div class="list">${(d.shifts || []).map((sh) => html`<div class="list-row"><span style="flex:1"><b>${sh.start} to ${sh.end}</b> <span class="small muted">· ${sh.days.map((x) => ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][x - 1]).join(' ')} · ${sh.name}</span></span><span class="small muted">${sh.code}</span></div>`)}</div>
+          <form data-ajax action="/attendance/timings" class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:12px">${field('Add a timing: name', input('name', { placeholder: '10 to 7, five days', required: true }))}${field('Starts', input('start', { type: 'time', value: '10:00', required: true }))}${field('Ends', input('end', { type: 'time', value: '19:00', required: true }))}
+            <span class="row" style="gap:6px;align-items:center;padding-bottom:10px">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((dn, i) => html`<label class="xs" style="display:flex;flex-direction:column;align-items:center"><input type="checkbox" name="days[]" value="${i + 1}" ${when(i < 6, 'checked')}>${dn}</label>`)}</span>${button('Add', { type: 'submit', size: 'sm' })}</form></section>
         <section class="card"><h2>Late arrivals</h2>
           <form data-post="/attendance/rules" class="stack" style="margin-top:10px">
             <div class="grid grid-3">
@@ -30,6 +37,17 @@ export function rulesPage(v: View, d: { rules: AttendanceRules; history: { at: s
               ${field('After that, a late arrival is', select('latePenalty', [{ value: 'half_day', label: 'A half day', selected: r.latePenalty === 'half_day' }, { value: 'none', label: 'Only recorded', selected: r.latePenalty === 'none' }], {}))}
             </div>
             ${notice('accent', `As set now: arriving up to ${r.lateGraceMinutes} minutes after shift start is on time. Later than that is a late arrival. The first ${r.lateAllowedPerMonth} in a calendar month are tolerated; ${r.latePenalty === 'half_day' ? `from number ${r.lateAllowedPerMonth + 1}, each late arrival makes that day a half day` : 'more than that is recorded but costs nothing'}. Separately, arriving more than ${Math.round(d.halfDayAfter / 60 * 10) / 10} hours late is always a half day (Payroll settings).`)}
+            <h2 style="margin-top:6px">From the Attendance and Leave Policy (${d.policyStarts ? `in force from ${fmtDate(d.policyStarts)}` : 'in force'})</h2>
+            <div class="grid grid-3">
+              ${field('A late arrival over (minutes) is a half day', input('lateMaxMinutes', { type: 'number', min: 1, max: 240, value: r.lateMaxMinutes }))}
+              ${field('Violations before the next warning', input('warnAfter', { type: 'number', min: 1, max: 31, value: r.warnAfter }))}
+              ${field('Short of full hours by more than (minutes) is a half day', input('shortDayMinutes', { type: 'number', min: 0, max: 240, value: r.shortDayMinutes }))}
+            </div>
+            <div class="grid grid-3">
+              ${field('Least working hours for a half day', input('halfDayMinHours', { type: 'number', min: 1, max: 8, value: r.halfDayMinHours }), 'Fewer than this, with lunch taken off, is not counted as a day.')}
+              ${field('Lunch break (minutes)', input('lunchMinutes', { type: 'number', min: 0, max: 120, value: r.lunchMinutes }))}
+            </div>
+            ${notice('accent', `From the policy's start: the first ${r.lateAllowedPerMonth} late arrivals in a month, each up to ${r.lateMaxMinutes} minutes, are excused. Later ones are violations with no cut in pay. Over ${r.lateMaxMinutes} minutes late is a violation and a half day. After every ${r.warnAfter} violations the next step is due: Warning 1, Warning 2, then a two-week plan. The "after that" choice above applies only to dates before the policy.`)}
             <h2 style="margin-top:6px">Miss-punch requests</h2>
             <div class="grid grid-3">
               ${field('Can be raised for the last (days)', input('missPunchWindowDays', { type: 'number', min: 1, max: 90, value: r.missPunchWindowDays }))}

@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.58.0 — 4 Dec 2026
+
+Attendance and Leave Policy HR-AL-001, as decided by the COO on 4 Dec 2026. In force for dates on or after **1 January 2027** (HR can change the date under Leave rules). Leave and attendance before that date are left exactly as they were.
+
+**Leave**
+- Types: Earned leave, Sick or casual leave (one balance), Leave without pay, Maternity leave. Work from home is a separate request. The old Casual, Sick and Privilege types stay for dates before the policy only.
+- Earned leave: 1.5 days credited each month to confirmed staff (18 a year), on the last day of the month by default. Sick or casual leave: 7 a year, in proportion for a person confirmed during the year.
+- Probation: six months from joining, or the date on the person's record. No earned or sick or casual leave during probation; time off is without pay.
+- The balance is enforced. A request beyond it is refused unless the person ticks "take the rest without pay"; the unpaid days are shown before sending.
+- Only working days are counted: week offs and holidays inside a leave are free. A single day can be a half day (first or second half).
+- Marked as exceptions for the approver: earned leave asked less than 7 days ahead, more than 4 earned or 3 sick or casual days in a row, planned leave in a notice period. HR can ask for a medical certificate on sick leave; only the person and HR can open it.
+- Approval is unchanged: the manager, then HR. **Work from home is decided only by the COO or the CEO** and the approved day counts as worked.
+- A person can cancel their own leave before it starts; HR can cancel any. HR can correct a balance, with a reason.
+- **My leave** (left menu): balances, the leave book month by month, requests. HR and executives can open anyone's; a manager can open their own people's.
+- **Year end**: unused earned leave per person at 31 December, to be paid out. Every balance starts fresh on 1 January.
+
+**Attendance**
+- Late coming: the first 3 late arrivals in a month, each up to 30 minutes, are excused. Later ones are violations with no cut in pay. More than 30 minutes late is a violation and a half day. The old automatic half day from the fourth late arrival applies only to dates before the policy.
+- Hours: fewer than 5 working hours (lunch taken off) is not counted as a day; a day short of full hours by more than 60 minutes is a half day. The uncovered part of a day is without pay unless half-day leave covers it.
+- **Late coming and warnings** (Attendance): after every 3 violations the next step is due: Warning 1, Warning 2, then a two-week Disciplinary Action Plan. HR, the COO or the CEO records each step with a note. HR, the person's manager, the COO and the CEO are told when a step is due. Managers see their own people.
+- HR and the manager are told when someone is absent three working days in a row with no leave.
+- **Work timings**: HR can add a timing (for example 10 to 7, five days) under Attendance, Rules, and chooses each person's timing and probation end date on their record.
+- Executives remain outside attendance.
+
+**Pay**: leave without pay, the unpaid part of a leave and the uncovered part of a short day reduce pay. Late violations alone do not.
+
+**Policies** (left menu): HR publishes a policy as text, a PDF or both. Each person presses "I have read and understood"; the home page asks until they do, and again when the version changes. HR sees who has not.
+
+**Joining checklist**: new steps for work timing and probation date, Teams account, induction and training plan.
+
 ## 1.57.0 — 4 Dec 2026
 
 - **Internal entries are restricted.** Internal sales documents (every price list) and knowledge base entries marked "Internal reference only" are now open only to Sales, Pre-sales, Support leads and management (the COO, the CEO, other executives, heads of department and administrators). Everyone else cannot open them, download their files, see them in lists, find them by search, get them as ticket suggestions, or receive a written answer drawn from them.
