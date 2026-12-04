@@ -5,20 +5,22 @@
 #
 # What is copied:
 #   backups/*.sqlite  the nightly database copy (the newest one; copies older than 60 days are removed off-site)
-#   vault/            private files: CVs, bills, medical papers, punch photos, knowledge base and sales documents, policies
-#   uploads/          other uploaded files
-# The database alone is not enough to restore LoyalFlow: without vault/ and uploads/ every attached file is lost.
+#   every other folder in the data volume: vault/ (private files: bills, medical papers, punch photos, knowledge base and
+#   sales documents, policies), uploads/, cv/, products/ and any added later
+# The database alone is not enough to restore LoyalFlow: without these folders every attached file is lost.
+# Not copied: .env and session.secret. Keep a copy of .env in the company password manager.
 set -e
 VOLUME=$(docker volume inspect loyalflow_loyalflow-data -f '{{.Mountpoint}}')
 LATEST=$(ls -t "$VOLUME"/backups/*.sqlite | head -1)
 echo "$(date -Is) uploading $LATEST"
 rclone copy "$LATEST" offsite:loyalflow-backups/
 rclone delete --min-age 60d offsite:loyalflow-backups/
-for DIR in vault uploads; do
-  if [ -d "$VOLUME/$DIR" ]; then
-    echo "$(date -Is) copying $DIR"
-    # "copy", not "sync": a file deleted on the server by mistake stays in the off-site copy
-    rclone copy "$VOLUME/$DIR" "offsite:loyalflow-files/$DIR"
-  fi
+# every folder of uploaded files in the data volume (vault, uploads, cv, products and any added later), except the backups folder
+for PATH_ in "$VOLUME"/*/; do
+  DIR=$(basename "$PATH_")
+  [ "$DIR" = "backups" ] && continue
+  echo "$(date -Is) copying $DIR"
+  # "copy", not "sync": a file deleted on the server by mistake stays in the off-site copy
+  rclone copy "$VOLUME/$DIR" "offsite:loyalflow-files/$DIR"
 done
 echo "$(date -Is) done"
