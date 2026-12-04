@@ -1,4 +1,5 @@
 // Leave under the Attendance and Leave Policy: my leave, a person's leave book for HR and managers, the rules and the year end.
+import { doorDay, rules as attRules } from '../modules/hr/attendance-rules.ts';
 import type { App } from '../app.ts';
 import { Router, htmlResponse, file, HttpError, type Ctx } from '../lib/http.ts';
 import { getEmployee, type Employee } from '../modules/people/model.ts';
@@ -55,7 +56,7 @@ export function register(r: Router<Employee>, app: App): void {
 
   // ----- punching with a photo and the position; office fences -----
   r.get('/attendance/punch', (ctx) => { const ru = attendanceRules(app); return htmlResponse(punchModal({ kind: ctx.query.get('kind') === 'out' ? 'out' : 'in', needPhoto: ru.punchPhoto, needLocation: ru.punchLocation, fences: pn.fenced(app).length, keepDays: ru.photoKeepDays })); });
-  r.get('/attendance/punch-detail/:employee/:date', (ctx) => { const me = user(ctx); const p = pn.punchDetail(app, me, ctx.params.employee, ctx.params.date); const names = new Map(pn.offices(app).map((o) => [o.id, o.name])); return htmlResponse(punchDetailModal({ name: getEmployee(app.db, ctx.params.employee)?.full_name || '', employeeId: ctx.params.employee, p, siteName: (id) => names.get(id) || '' })); });
+  r.get('/attendance/punch-detail/:employee/:date', (ctx) => { const me = user(ctx); const p = pn.punchDetail(app, me, ctx.params.employee, ctx.params.date); const names = new Map(pn.offices(app).map((o) => [o.id, o.name])); return htmlResponse(punchDetailModal({ name: getEmployee(app.db, ctx.params.employee)?.full_name || '', employeeId: ctx.params.employee, p, siteName: (id) => names.get(id) || '', door: (() => { const dd = doorDay(app, ctx.params.employee, ctx.params.date); return dd && dd.knowsDoors ? { breaks: dd.breaks, outNow: ctx.params.date === localDateString(new Date()) ? dd.outNow : null, lunchMinutes: attRules(app).lunchMinutes } : null; })() })); });
   r.get('/attendance/punch-photo/:employee/:date/:kind', (ctx) => { const f = pn.punchPhoto(app, user(ctx), ctx.params.employee, ctx.params.date, ctx.params.kind); return file(f.buf, `punch-${ctx.params.date}-${ctx.params.kind}.jpg`, f.mime, true); });
   r.get('/attendance/offices', (ctx) => { const v = view(ctx); if (!canEditRules(app, v.user)) throw new HttpError(403, 'Only HR and the executives set office locations.'); return htmlResponse(officesPage(v, { offices: pn.offices(app), rules: attendanceRules(app) })); });
   r.post('/attendance/offices', (ctx) => attempt(ctx, (b) => { const o = pn.saveOffice(app, user(ctx), { id: str(b, 'id') || undefined, name: str(b, 'name'), city: str(b, 'city'), address: str(b, 'address'), lat: str(b, 'lat'), lng: str(b, 'lng'), radius: str(b, 'radius') }); return { reload: true, toast: { title: 'Saved', body: o.lat != null ? `${o.name}: fence of ${o.radius_m} metres.` : `${o.name} has no position yet.`, kind: o.lat != null ? 'success' : 'warn' } }; }));

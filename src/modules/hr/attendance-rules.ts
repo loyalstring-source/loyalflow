@@ -155,7 +155,9 @@ export function lateStanding(app: App, employeeId: string, month: string): { lat
 
 // ---------- Punching machines ----------
 
-export interface PunchDevice { sn: string; name: string; active: number; last_seen_at: string | null; last_ip: string; info: string; created_at: string; punches?: number }
+export type DoorRole = 'in' | 'out' | 'both';
+export const DOOR_ROLE_LABEL: Record<DoorRole, string> = { in: 'Entry (way in)', out: 'Exit (way out)', both: 'One device for both' };
+export interface PunchDevice { sn: string; name: string; active: number; role: DoorRole; last_seen_at: string | null; last_ip: string; info: string; created_at: string; punches?: number }
 export function listDevices(app: App): PunchDevice[] {
   return app.db.all<PunchDevice>('SELECT d.*, (SELECT count(*) FROM punches p WHERE p.device_sn = d.sn) AS punches FROM punch_devices d ORDER BY d.active DESC, d.created_at');
 }
@@ -203,17 +205,50 @@ export function parsePunches(body: string): { punches: ParsedPunch[]; skipped: n
   return { punches, skipped };
 }
 
-/** First punch of the day is IN, last is OUT (when they are at least five minutes apart). An approved miss-punch correction is never overwritten. */
+/** Say whether a device stands at the way in, the way out, or does both. Days that used it are worked out again. */
+export function setDeviceRole(app: App, actor: Employee, rawSn: string, role: string): PunchDevice {
+  if (!canEditRules(app, actor)) throw new HttpError(403, 'Only HR and the executives manage punching machines.');
+  const sn = cleanSn(rawSn); const d = app.db.get<PunchDevice>('SELECT * FROM punch_devices WHERE sn = ?', [sn]); if (!d) throw new HttpError(404, 'That machine is not on the list.');
+  if (!['in', 'out', 'both'].includes(role)) throw new HttpError(400, 'Choose Entry, Exit or One device for both.');
+  app.db.run('UPDATE punch_devices SET role = ? WHERE sn = ?', [role, sn]); audit(app.db, { entity: 'punch_device', entityId: sn, action: 'role', actorId: actor.id, before: { role: d.role }, after: { role } });
+  const since = localDateString(new Date(Date.now() - 62 * 86_400_000));
+  if (rules(app).machineIsSource) for (const r of app.db.all<{ employee_id: string; local_date: string }>('SELECT DISTINCT employee_id, local_date FROM punches WHERE device_sn = ? AND employee_id IS NOT NULL AND local_date >= ?', [sn, since])) rebuildDay(app, r.employee_id, r.local_date);
+  return app.db.get<PunchDevice>('SELECT * FROM punch_devices WHERE sn = ?', [sn])!;
+}
+
+export interface DoorBreak { out: string; back: string; seconds: number }
+export interface DoorDay { first: string; last: string; lastIsExit: boolean; knowsDoors: boolean; breaks: DoorBreak[]; outNow: string | null }
+/**
+ * Reads one person's punches for a day as a walk through the doors. With an Entry device and an Exit device, each time out followed
+ * by a time back in is a break. Two exits in a row: the later one counts (the shorter break). A break under one minute is ignored.
+ */
+export function doorDay(app: App, employeeId: string, date: string): DoorDay | null {
+  const ps = app.db.all<{ at: string; role: DoorRole | null }>('SELECT p.at, d.role FROM punches p LEFT JOIN punch_devices d ON d.sn = p.device_sn WHERE p.employee_id = ? AND p.local_date = ? ORDER BY p.at', [employeeId, date]);
+  if (!ps.length) return null;
+  const knowsDoors = ps.some((p) => p.role === 'in') && ps.some((p) => p.role === 'out'); const breaks: DoorBreak[] = []; let wentOut: string | null = null;
+  if (knowsDoors) for (const p of ps) {
+    if (p.role === 'out') wentOut = p.at;
+    else if (p.role === 'in' && wentOut) { const seconds = Math.round((Date.parse(p.at) - Date.parse(wentOut)) / 1000); if (seconds >= 60) breaks.push({ out: wentOut, back: p.at, seconds }); wentOut = null; }
+  }
+  const lastRole = ps[ps.length - 1].role;
+  return { first: ps[0].at, last: ps[ps.length - 1].at, lastIsExit: lastRole !== 'in', knowsDoors, breaks, outNow: knowsDoors ? wentOut : null };
+}
+
+/**
+ * First punch of the day is IN. The last punch is OUT when it is at least five minutes later and was not made on the Entry device
+ * (a person whose last punch is on the way in is still inside). Breaks come from the doors. An approved miss-punch correction is never overwritten.
+ */
 export function rebuildDay(app: App, employeeId: string, date: string): void {
-  const ps = app.db.all<{ at: string }>('SELECT at FROM punches WHERE employee_id = ? AND local_date = ? ORDER BY at', [employeeId, date]);
-  if (!ps.length) return;
-  const first = ps[0].at; const last = ps[ps.length - 1].at;
-  const out = new Date(last).getTime() - new Date(first).getTime() >= 5 * 60_000 ? last : null;
+  const day = doorDay(app, employeeId, date);
+  if (!day) return;
+  const first = day.first; const last = day.last;
+  const out = day.lastIsExit && new Date(last).getTime() - new Date(first).getTime() >= 5 * 60_000 ? last : null;
+  const secs = day.breaks.reduce((n, b) => n + b.seconds, 0);
   const existing = app.db.get<{ id: number; source: string }>('SELECT id, source FROM attendance WHERE employee_id = ? AND date = ?', [employeeId, date]);
-  if (existing?.source === 'regularised') return;
+  if (existing?.source === 'regularised') { app.db.run('UPDATE attendance SET break_seconds = ?, break_count = ? WHERE id = ?', [secs, day.breaks.length, existing.id]); return; }
   // The machine stands in an office, so a day built from its punches is a day worked on site.
-  if (existing) app.db.run("UPDATE attendance SET check_in = ?, check_out = ?, source = 'machine', status = 'present', work_mode = 'onsite' WHERE id = ?", [first, out, existing.id]);
-  else app.db.run("INSERT INTO attendance (employee_id, date, check_in, check_out, source, status, work_mode) VALUES (?, ?, ?, ?, 'machine', 'present', 'onsite')", [employeeId, date, first, out]);
+  if (existing) app.db.run("UPDATE attendance SET check_in = ?, check_out = ?, source = 'machine', status = 'present', work_mode = 'onsite', break_seconds = ?, break_count = ? WHERE id = ?", [first, out, secs, day.breaks.length, existing.id]);
+  else app.db.run("INSERT INTO attendance (employee_id, date, check_in, check_out, source, status, work_mode, break_seconds, break_count) VALUES (?, ?, ?, ?, 'machine', 'present', 'onsite', ?, ?)", [employeeId, date, first, out, secs, day.breaks.length]);
 }
 
 export interface IngestResult { received: number; added: number; duplicates: number; unmatched: number; skipped: number; people: number }

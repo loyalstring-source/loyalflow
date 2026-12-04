@@ -148,10 +148,12 @@ export function dayOf(app: App, people: { id: string; full_name: string; designa
   return people.map((e) => {
     const sessions = all.filter((s) => s.employee_id === e.id); const cur = today ? openSession(app, e.id) || null : null;
     const live = cur && minutesBetween(cur.started_at, now.getTime(), 100_000) < (cur.kind === 'work' ? MAX_WORK_MIN : MAX_BREAK_MIN) ? cur : null;
-    const workedSec = sessions.filter((s) => s.kind === 'work').reduce((n, s) => n + s.seconds, 0); const breakSec = sessions.filter((s) => s.kind === 'break').reduce((n, s) => n + s.seconds, 0);
+    // Breaks come from the doors (time between going out and coming back in). Breaks marked on a task in earlier versions are still counted.
+    const door = app.db.get<{ s: number; n: number }>('SELECT break_seconds AS s, break_count AS n FROM attendance WHERE employee_id = ? AND date = ?', [e.id, day]) || { s: 0, n: 0 };
+    const workedSec = sessions.filter((s) => s.kind === 'work').reduce((n, s) => n + s.seconds, 0); const breakSec = sessions.filter((s) => s.kind === 'break').reduce((n, s) => n + s.seconds, 0) + door.s;
     return { id: e.id, name: e.full_name, designation: e.designation, team: e.team, state: live ? (live.kind === 'work' ? 'working' : 'break') : 'idle', current: live, sessions,
       workedMin: Math.round(workedSec / 60), breakMin: Math.round(breakSec / 60), workedSec, breakSec,
-      breaks: sessions.filter((s) => s.kind === 'break').length, firstStart: sessions[0]?.started_at || null, pending: today ? pendingFor(app, e.id, day, now) : [] };
+      breaks: sessions.filter((s) => s.kind === 'break').length + door.n, firstStart: sessions[0]?.started_at || null, pending: today ? pendingFor(app, e.id, day, now) : [] };
   });
 }
 

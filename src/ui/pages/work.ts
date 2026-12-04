@@ -24,13 +24,12 @@ const CLOCK_JS = html`<script>(function () {
 export interface MyWorkData { now: Date; current: Session | null; pending: PendingItem[]; assigned: Task[]; done: Task[]; workedMin: number; breakMin: number; /** Today's totals to the second, without the stretch that is running now. */ workedSec: number; breakSec: number; /** Earlier time on the item being worked on. */ itemSec: number; breaks: number; canWatch: boolean }
 
 function banner(d: MyWorkData): Raw {
-  const c = d.current; const totals = html`<span class="small muted">Today: ${total(d.workedSec, c && c.kind === 'work' ? c.started_at : null)} worked${when(d.breaks, () => html` · ${total(d.breakSec, c && c.kind === 'break' ? c.started_at : null)} on ${d.breaks} break${d.breaks === 1 ? '' : 's'}`)}</span>`;
+  const c = d.current; const totals = html`<span class="small muted">Today: ${total(d.workedSec, c && c.kind === 'work' ? c.started_at : null)} worked${when(d.breaks, () => html` · ${total(d.breakSec, c && c.kind === 'break' ? c.started_at : null)} out of the office on ${d.breaks} break${d.breaks === 1 ? '' : 's'}`)}</span>`;
   if (!c) return html`<section class="card wk-now"><div class="wk-now-main"><span class="wk-dot wk-idle" aria-hidden="true"></span><div><b>You are not working on anything right now.</b><br><span class="small muted">Press Start on an item below when you begin it. Your team lead sees what you are on.</span></div></div>${totals}</section>`;
   if (c.kind === 'break') return html`<section class="card wk-now wk-now-break"><div class="wk-now-main"><span class="wk-dot wk-break" aria-hidden="true"></span><div><span class="small muted">On a break${c.note && c.note !== 'Break' ? ` · ${c.note}` : ''} since ${fmtTime(c.started_at)}</span><br><b>${c.title}</b> is waiting</div></div>
       <div class="wk-now-side">${clock(c.started_at)}${button('Back to work', { post: '/work/resume', kind: 'primary', icon: 'check' })}${button('Stop for now', { post: '/work/stop' })}</div>${totals}</section>`;
   return html`<section class="card wk-now wk-now-on"><div class="wk-now-main"><span class="wk-dot wk-on" aria-hidden="true"></span><div><span class="small muted">Working since ${fmtTime(c.started_at)} · ${WORK_TYPE_LABEL[c.entity_type]}${when(d.itemSec, () => html` · ${fmtSeconds(d.itemSec)} on it before`)}</span><br><b>${c.title}</b></div></div>
     <div class="wk-now-side">${clock(c.started_at, d.itemSec)}
-      <form class="wk-break-form" data-ajax action="/work/break"><select class="input" name="reason" aria-label="Reason for the break">${BREAK_REASONS.map((r) => html`<option value="${r}">${r}</option>`)}</select><button class="btn" type="submit">${icon('clock', 14)} Take a break</button></form>
       ${button('Stop', { post: '/work/stop' })}</div>${totals}</section>`;
 }
 

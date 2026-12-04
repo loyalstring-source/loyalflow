@@ -120,7 +120,7 @@ export function applyRegularisationDecision(app: App, actor: Employee, regularis
   audit(app.db, { entity: 'regularisation', entityId: regularisationId, action: decision === 'approved' ? 'approved_by_hr' : 'declined_by_hr', actorId: actor.id, after: { note } });
 }
 
-export interface DayRow { date: string; working: boolean; holiday: boolean; checkIn: string | null; checkOut: string | null; status: string; dayValue: number; late: number; onLeave: string | null; note: string; penalty: string; source: string; mode: string; photo: boolean }
+export interface DayRow { date: string; working: boolean; holiday: boolean; checkIn: string | null; checkOut: string | null; status: string; dayValue: number; late: number; onLeave: string | null; note: string; penalty: string; source: string; mode: string; photo: boolean; /** Time out of the office through the doors. */ breakSec: number; breakCount: number }
 
 /** Executives do not check in. They are never counted absent or late, and never lose pay for a day with no record. */
 export const attendanceExempt = (e: { functional_role: string }): boolean => e.functional_role === 'executive';
@@ -132,7 +132,7 @@ export function monthSheet(app: App, employee: Employee, month: string): { rows:
   const shift = shiftByCode(app.db, employee.shift_code);
   const holidays = holidaySet(app.db);
   const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  const att = app.db.all<{ date: string; check_in: string | null; check_out: string | null; status: string; day_value: number; minutes_late: number; note: string; penalty: string; source: string; work_mode: string; in_photo: string; out_photo: string }>('SELECT date, check_in, check_out, status, day_value, minutes_late, note, penalty, source, work_mode, in_photo, out_photo FROM attendance WHERE employee_id = ? AND date LIKE ?', [employee.id, `${month}-%`]);
+  const att = app.db.all<{ date: string; check_in: string | null; check_out: string | null; status: string; day_value: number; minutes_late: number; note: string; penalty: string; source: string; work_mode: string; in_photo: string; out_photo: string; break_seconds: number; break_count: number }>('SELECT break_seconds, break_count, date, check_in, check_out, status, day_value, minutes_late, note, penalty, source, work_mode, in_photo, out_photo FROM attendance WHERE employee_id = ? AND date LIKE ?', [employee.id, `${month}-%`]);
   const byDate = new Map(att.map((a) => [a.date, a]));
   const covered = leaveCover(app, employee, `${month}-01`, `${month}-${String(daysInMonth).padStart(2, '0')}`);
   const today = localDateString(new Date());
@@ -150,7 +150,7 @@ export function monthSheet(app: App, employee: Employee, month: string): { rows:
     else if (working && c?.wfh) present++;
     else if (working && c) leave += whole ? 1 : c.paid + c.unpaid;
     else if (working && status === 'absent') absent++;
-    rows.push({ date, working, holiday: isHoliday, checkIn: a?.check_in || null, checkOut: a?.check_out || null, status, dayValue: a?.day_value ?? (working && c?.wfh ? 1 : 0), late: a?.minutes_late || 0, onLeave, note: a?.note || '', penalty: a?.penalty || '', source: a?.source || '', mode: a?.check_in ? (a.work_mode || (a.source === 'machine' ? 'onsite' : '')) : '', photo: !!(a?.in_photo || a?.out_photo) });
+    rows.push({ date, working, holiday: isHoliday, checkIn: a?.check_in || null, checkOut: a?.check_out || null, status, dayValue: a?.day_value ?? (working && c?.wfh ? 1 : 0), late: a?.minutes_late || 0, onLeave, note: a?.note || '', penalty: a?.penalty || '', source: a?.source || '', mode: a?.check_in ? (a.work_mode || (a.source === 'machine' ? 'onsite' : '')) : '', photo: !!(a?.in_photo || a?.out_photo), breakSec: a?.break_seconds || 0, breakCount: a?.break_count || 0 });
   }
   return { rows, present, leave, absent, late, workingDays, exempt };
 }

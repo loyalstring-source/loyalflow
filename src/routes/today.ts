@@ -83,7 +83,7 @@ export function buildToday(app: App, me: Employee, deptCode: string, now = new D
   const approvals = listTasks(app, { assigneeId: me.id, kind: 'approval', status: ['open'], limit: 20 });
   const myRequests = listTasks(app, { requesterId: me.id, kind: 'approval', limit: 5 }).filter((t) => t.created_at >= addDays(now, -30).toISOString());
   const notifications = unreadNotifications(app.db, me.id, 8).filter((n) => !n.read_at).slice(0, 5);
-  const attendance = app.db.get<{ check_in: string | null; check_out: string | null; work_mode: string }>('SELECT check_in, check_out, work_mode FROM attendance WHERE employee_id = ? AND date = ?', [me.id, today]) || null;
+  const attendance = app.db.get<{ check_in: string | null; check_out: string | null; work_mode: string; break_seconds: number; break_count: number }>('SELECT check_in, check_out, work_mode, break_seconds, break_count FROM attendance WHERE employee_id = ? AND date = ?', [me.id, today]) || null;
   const myTiles = isManager ? [] : tilesFor(app, personKpis(deptCode), { type: 'employee', id: me.id }, now);
 
   let teamTiles: Tile[] = [];

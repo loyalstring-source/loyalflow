@@ -3,7 +3,7 @@ import { html, raw, when, jsonScript, type Raw } from '../../lib/html.ts';
 import { page, type View } from '../layout.ts';
 import { pill, notice, field, input, select, button, table, statCard, empty } from '../components.ts';
 import type { AttendanceRules, PunchDevice, MissPunchReport } from '../../modules/hr/attendance-rules.ts';
-import { MISS_REASONS, reasonLabel } from '../../modules/hr/attendance-rules.ts';
+import { MISS_REASONS, reasonLabel, DOOR_ROLE_LABEL } from '../../modules/hr/attendance-rules.ts';
 import type { Employee } from '../../modules/people/model.ts';
 import { fmtDate, fmtDateTime } from '../../lib/time.ts';
 
@@ -74,8 +74,8 @@ export function machinePage(v: View, d: { devices: PunchDevice[]; unmatched: { p
       ${when(waiting.length, () => notice('warn', html`<b>${waiting.length} machine${waiting.length > 1 ? 's' : ''} tried to connect and ${waiting.length > 1 ? 'are' : 'is'} waiting for you.</b> Check the serial number against the machine, then approve it below. Until then nothing it sends is accepted.`))}
       <div class="cols"><div class="col-main stack">
         <section class="card"><div class="card-head"><h2>Machines</h2></div>
-          ${d.devices.length ? table(['Serial number', 'Name', 'Status', 'Last heard from', 'Punches', ''], d.devices.map((x) => [
-            html`<b>${x.sn}</b>`, html`${x.name || html`<span class="muted">—</span>`}`, x.active ? pill('Connected', 'good') : x.name ? pill('Switched off', 'ink') : pill('Waiting for approval', 'warn'),
+          ${d.devices.length ? table(['Serial number', 'Name', 'Door', 'Status', 'Last heard from', 'Punches', ''], d.devices.map((x) => [
+            html`<b>${x.sn}</b>`, html`${x.name || html`<span class="muted">—</span>`}`, html`<form data-ajax action="/attendance/machine/role" style="margin:0"><input type="hidden" name="sn" value="${x.sn}"><select class="input" name="role" aria-label="Door for ${x.sn}" onchange="this.form.requestSubmit()" style="min-height:32px;width:auto">${(['both', 'in', 'out'] as const).map((r) => html`<option value="${r}" ${x.role === r ? 'selected' : ''}>${DOOR_ROLE_LABEL[r]}</option>`)}</select></form>`, x.active ? pill('Connected', 'good') : x.name ? pill('Switched off', 'ink') : pill('Waiting for approval', 'warn'),
             html`<span class="small">${x.last_seen_at ? fmtDateTime(x.last_seen_at) : 'Never'}${x.last_ip ? html`<br><span class="xs muted">${x.last_ip}</span>` : ''}</span>`, html`${x.punches || 0}`,
             x.active ? button('Switch off', { post: '/attendance/machine/device', body: { sn: x.sn, active: '0', name: x.name || x.sn }, size: 'sm', kind: 'ghost', confirm: `Stop accepting punches from ${x.sn}?` }) : button('Approve', { post: '/attendance/machine/device', body: { sn: x.sn, active: '1' }, size: 'sm', kind: 'primary', prompt: 'A name for this machine (for example: Main gate)', promptKey: 'name' })
           ])) : empty('No machine yet. Add its serial number below, or point the machine at this server and approve it when it appears here.')}
@@ -84,6 +84,9 @@ export function machinePage(v: View, d: { devices: PunchDevice[]; unmatched: { p
             <span style="flex:1 1 200px">${field('Name', input('name', { placeholder: 'Main gate' }))}</span>
             <input type="hidden" name="active" value="1"><span>${button('Add machine', { type: 'submit' })}</span>
           </form>
+        </section>
+        <section class="card"><h2>Doors and breaks</h2>
+          <p class="small" style="margin:8px 0 0">Where there is one device at the way in and another at the way out, choose <b>Entry</b> for the first and <b>Exit</b> for the second in the list above. LoyalFlow then reads a break as the time between going out and coming back in. The first punch of the day is the check-in and the last punch on the Exit device is the check-out. With one device for both, breaks cannot be told apart and none are counted.</p>
         </section>
         <section class="card"><h2>Connect a ZKTeco machine</h2>
           <ol style="margin:10px 0 0;padding-left:20px;line-height:1.9" class="small">

@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.63.0
+
+Breaks come from the doors, not from tasks.
+
+- **Entry and Exit devices.** Under Attendance, Punching machine, each device can now be marked Entry (way in), Exit (way out) or One device for both. With an Entry and an Exit device, a break is the time between going out and coming back in. The first punch of the day is the check-in; the last punch on the Exit device is the check-out; a person whose last punch is on the way in is still inside. Changing a device's door works the last two months out again.
+- **"Take a break" is removed from My work.** A task now has only Start and Stop. Breaks marked on tasks in earlier versions are still counted in old days.
+- **Where breaks show:** a Breaks column on each person's attendance month; each break with its out and back times in the day's details, with how far the total is over the lunch minutes in the attendance rules; a small label on the home page after check-in; and the break total on My work and Team at work.
+- **New report: Breaks through the door** (Reports, Attendance): for each person and day, times out, minutes out, the longest break, minutes over the lunch allowance, and each out-and-back time. The "From check-in to first task" report now takes its break hours from the doors.
+- Breaks are recorded and reported only. They change nobody's pay, hours or attendance status.
+- Database step 0050 (door on each device; break time and count on each day).
+
 ## 1.62.0
 
 Marking attendance from anywhere, and how long people take to start work.

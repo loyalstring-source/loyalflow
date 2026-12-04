@@ -7,7 +7,7 @@ import { listEmployees } from '../modules/people/model.ts';
 import { scopeFor, can } from '../lib/scope.ts';
 import { getSetting } from '../lib/settings.ts';
 import { localDateString, addDays } from '../lib/time.ts';
-import { rules, saveRules, rulesHistory, canEditRules, listDevices, saveDevice, deviceAllowed, ingestPunches, unmatchedPins, setPin, recentPunches, missPunchReport, reasonLabel } from '../modules/hr/attendance-rules.ts';
+import { rules, saveRules, rulesHistory, canEditRules, listDevices, saveDevice, setDeviceRole, DOOR_ROLE_LABEL, deviceAllowed, ingestPunches, unmatchedPins, setPin, recentPunches, missPunchReport, reasonLabel } from '../modules/hr/attendance-rules.ts';
 import { rulesPage, machinePage, missPunchReportPage } from '../ui/pages/attendance-extra.ts';
 import { done, fail, view, user, str } from './helpers.ts';
 
@@ -54,6 +54,7 @@ export function register(r: Router<Employee>, app: App): void {
     const people = listEmployees(app.db, { status: 'active' }).map((e) => ({ ...e, device_pin: app.db.get<{ device_pin: string }>('SELECT device_pin FROM employees WHERE id = ?', [e.id])?.device_pin || '' }));
     return htmlResponse(machinePage(v, { devices: listDevices(app), unmatched: unmatchedPins(app), people, recent: recentPunches(app), serverUrl: app.cfg.baseUrl, local: /localhost|127\.0\.0\.1/.test(app.cfg.baseUrl) }));
   });
+  r.post('/attendance/machine/role', async (ctx) => guard(ctx, async () => { const b = await ctx.body(); const d = setDeviceRole(app, user(ctx), str(b, 'sn'), str(b, 'role')); return done(ctx, { reload: true, toast: { title: 'Door saved', body: `${d.name || d.sn}: ${DOOR_ROLE_LABEL[d.role]}. Breaks for the last two months have been worked out again.`, kind: 'success' } }); }));
   r.post('/attendance/machine/device', async (ctx) => guard(ctx, async () => { const b = await ctx.body(); const d = saveDevice(app, user(ctx), { sn: str(b, 'sn'), name: str(b, 'name'), active: str(b, 'active') !== '0' }); return done(ctx, { reload: true, toast: { title: d.active ? 'Machine connected' : 'Machine switched off', body: d.sn, kind: 'success' } }); }));
   r.post('/attendance/machine/pin', async (ctx) => guard(ctx, async () => {
     const b = await ctx.body(); if (!str(b, 'employeeId')) throw new HttpError(400, 'Choose the employee.');

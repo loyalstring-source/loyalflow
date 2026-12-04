@@ -7,7 +7,7 @@ import type { App } from '../../app.ts';
 import type { Employee } from '../people/model.ts';
 import { can, scopeFor } from '../../lib/scope.ts';
 import { atLeast } from '../../lib/roles.ts';
-import { rules as attendanceRules } from '../hr/attendance-rules.ts';
+import { rules as attendanceRules, doorDay } from '../hr/attendance-rules.ts';
 import { monthSheet } from '../hr/attendance.ts';
 import { policy as leavePolicy, balances as leaveBalances, typeLabel as leaveTypeLabel } from '../hr/leave.ts';
 import { budgets } from '../ops/service.ts';
@@ -613,10 +613,10 @@ export const REPORTS: ReportDef[] = [
   { key: 'att-first-task', module: 'attendance', title: 'From check-in to first task', about: 'One line for each person and day in the period: when they checked in (on the biometric device or in LoyalFlow), when they started their first task, the minutes in between, and how the rest of the day divided into tasks, breaks and time on nothing recorded. Covers up to 62 days.', filters: ['department', 'person'], allowed: attendanceAllowed,
     run(app, c) {
       const from = c.from < localDateString(addDays(new Date(`${c.to}T06:30:00Z`), -61)) ? localDateString(addDays(new Date(`${c.to}T06:30:00Z`), -61)) : c.from; const p: Params = [from, c.to]; const w = who(c, 'e.id', p, { deptVia: 'e.department_id' });
-      const rows = app.db.all<{ date: string; id: string; name: string; dept: string; check_in: string; check_out: string | null; source: string; first: string | null; work: number; brk: number; items: number }>(`SELECT a.date, e.id, e.full_name AS name, d.name AS dept, a.check_in, a.check_out, a.source,
+      const rows = app.db.all<{ date: string; id: string; name: string; dept: string; check_in: string; check_out: string | null; source: string; first: string | null; work: number; brk: number; items: number }>(`SELECT a.date, e.id, e.full_name AS name, d.name AS dept, a.check_in, a.check_out, a.source, a.break_seconds AS door,
           (SELECT MIN(w.started_at) FROM work_sessions w WHERE w.employee_id = a.employee_id AND w.kind = 'work' AND ${ld('w.started_at')} = a.date) AS first,
           COALESCE((SELECT SUM(w.seconds) FROM work_sessions w WHERE w.employee_id = a.employee_id AND w.kind = 'work' AND ${ld('w.started_at')} = a.date), 0) AS work,
-          COALESCE((SELECT SUM(w.seconds) FROM work_sessions w WHERE w.employee_id = a.employee_id AND w.kind = 'break' AND ${ld('w.started_at')} = a.date), 0) AS brk,
+          COALESCE((SELECT SUM(w.seconds) FROM work_sessions w WHERE w.employee_id = a.employee_id AND w.kind = 'break' AND ${ld('w.started_at')} = a.date), 0) + a.break_seconds AS brk,
           (SELECT COUNT(DISTINCT w.entity_type || ':' || w.entity_id) FROM work_sessions w WHERE w.employee_id = a.employee_id AND w.kind = 'work' AND ${ld('w.started_at')} = a.date) AS items
         FROM attendance a JOIN employees e ON e.id = a.employee_id JOIN departments d ON d.id = e.department_id
         WHERE a.date BETWEEN ? AND ? AND a.check_in IS NOT NULL AND e.functional_role <> 'executive'${w} ORDER BY a.date DESC, e.full_name LIMIT 6000`, p);
@@ -628,9 +628,21 @@ export const REPORTS: ReportDef[] = [
         return [r.date, link(r.name, `/tasks/team?day=${r.date}`), r.dept, hm(r.check_in), r.source === 'machine' ? 'Biometric device' : 'LoyalFlow', r.first ? hm(r.first) : 'No task started', gap, r1(atWork), r1(r.work / 3600), r1(r.brk / 3600), atWork === null ? null : r1(Math.max(0, atWork - r.work / 3600 - r.brk / 3600)), r.items];
       });
       const avg = gaps.length ? Math.round(gaps.reduce((a, b) => a + b, 0) / gaps.length) : null;
-      return { columns: [{ header: 'Date', fmt: 'date' }, { header: 'Person', fmt: 'link' }, { header: 'Department' }, { header: 'Checked in' }, { header: 'Punched on' }, { header: 'First task started' }, { header: 'Minutes before first task', fmt: 'int' }, { header: 'Hours at work', fmt: 'num' }, { header: 'Hours on tasks', fmt: 'num' }, { header: 'Hours on breaks', fmt: 'num' }, { header: 'Hours on nothing recorded', fmt: 'num' }, { header: 'Items worked on', fmt: 'int' }], rows: out,
+      return { columns: [{ header: 'Date', fmt: 'date' }, { header: 'Person', fmt: 'link' }, { header: 'Department' }, { header: 'Checked in' }, { header: 'Punched on' }, { header: 'First task started' }, { header: 'Minutes before first task', fmt: 'int' }, { header: 'Hours at work', fmt: 'num' }, { header: 'Hours on tasks', fmt: 'num' }, { header: 'Hours out on breaks', fmt: 'num' }, { header: 'Hours on nothing recorded', fmt: 'num' }, { header: 'Items worked on', fmt: 'int' }], rows: out,
         totals: [`${rows.length} days`, null, null, null, null, none ? `${none} with no task` : null, avg, null, r1(rows.reduce((a, r) => a + r.work, 0) / 3600), r1(rows.reduce((a, r) => a + r.brk, 0) / 3600), null, null],
-        note: `${avg === null ? '' : `On average ${avg} minutes pass between checking in and starting the first task. `}"Hours at work" and "Hours on nothing recorded" are shown once the person has checked out. A task is counted from the moment the person presses Start on it in My work. For how long each task took, open the report "Time spent on each task".${from !== c.from ? ` Shown from ${from}: this report covers at most 62 days.` : ''}` };
+        note: `${avg === null ? '' : `On average ${avg} minutes pass between checking in and starting the first task. `}"Hours at work" and "Hours on nothing recorded" are shown once the person has checked out. Breaks are the time between going out through the Exit door and coming back in through the Entry door. A task is counted from the moment the person presses Start on it in My work. For how long each task took, open the report "Time spent on each task".${from !== c.from ? ` Shown from ${from}: this report covers at most 62 days.` : ''}` };
+    } },
+  { key: 'att-breaks', module: 'attendance', title: 'Breaks through the door', about: 'One line for each person and day with at least one break: how many times they went out, the total time out, the longest break, and how far that is over the minutes allowed for lunch. A break is the time between a punch on the Exit door and the next punch on the Entry door. Covers up to 62 days.', filters: ['department', 'person'], allowed: attendanceAllowed,
+    run(app, c) {
+      const from = c.from < localDateString(addDays(new Date(`${c.to}T06:30:00Z`), -61)) ? localDateString(addDays(new Date(`${c.to}T06:30:00Z`), -61)) : c.from; const p: Params = [from, c.to]; const w = who(c, 'e.id', p, { deptVia: 'e.department_id' });
+      const lunch = attendanceRules(app).lunchMinutes; const hm = (t: string): string => new Date(t).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' });
+      const days = app.db.all<{ date: string; id: string; name: string; dept: string; n: number; secs: number }>(`SELECT a.date, e.id, e.full_name AS name, d.name AS dept, a.break_count AS n, a.break_seconds AS secs FROM attendance a JOIN employees e ON e.id = a.employee_id JOIN departments d ON d.id = e.department_id
+        WHERE a.date BETWEEN ? AND ? AND a.break_count > 0 AND e.functional_role <> 'executive'${w} ORDER BY a.date DESC, e.full_name LIMIT 6000`, p);
+      const rows = days.map((r): Cell[] => { const bs = doorDay(app, r.id, r.date)?.breaks || []; const longest = bs.reduce((n, b) => Math.max(n, b.seconds), 0); const over = lunch ? Math.max(0, Math.round(r.secs / 60) - lunch) : null;
+        return [r.date, link(r.name, `/attendance?employee=${r.id}&month=${r.date.slice(0, 7)}`), r.dept, r.n, Math.round(r.secs / 60), Math.round(longest / 60), over || null, bs.map((b) => `${hm(b.out)} to ${hm(b.back)}`).join(', ')]; });
+      return { columns: [{ header: 'Date', fmt: 'date' }, { header: 'Person', fmt: 'link' }, { header: 'Department' }, { header: 'Times out', fmt: 'int' }, { header: 'Minutes out', fmt: 'int' }, { header: 'Longest break (minutes)', fmt: 'int' }, { header: `Minutes over the ${lunch} allowed`, fmt: 'int' }, { header: 'Out and back' }], rows,
+        totals: [`${rows.length} days`, null, null, sum(rows, 3), sum(rows, 4), null, sum(rows, 6), null],
+        note: `Breaks are read from the doors: the Exit device and the Entry device, set under Attendance, Punching machine. The ${lunch} minutes allowed is the lunch time in the attendance rules. This report only shows the time; it changes nobody's pay or attendance.${from !== c.from ? ` Shown from ${from}: this report covers at most 62 days.` : ''}` };
     } },
   { key: 'att-absent', module: 'attendance', title: 'Absent without leave', about: 'Working days in the period with no punch and no approved leave, person by person, with the dates.', filters: ['department', 'person'], allowed: attendanceAllowed,
     run(app, c) {

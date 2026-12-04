@@ -75,7 +75,7 @@ describe('work in hand, in the browser', () => {
     const id = s.app.db.get<{ id: string }>("SELECT id FROM tasks WHERE title = 'Check barcode scanner build'")!.id;
     let page = await (await dev.get('/tasks')).text(); assert.match(page, /Pending for me/); assert.match(page, /Check barcode scanner build/); assert.match(page, /from Karan/); assert.match(page, /not working on anything/);
     assert.equal((await dev.postJson('/work/start', { type: 'task', id })).status, 200);
-    page = await (await dev.get('/tasks')).text(); assert.match(page, /Working since/); assert.match(page, /Take a break/); assert.match(page, /class="wk-total" data-since=/, 'today\'s total counts live');
+    page = await (await dev.get('/tasks')).text(); assert.match(page, /Working since/); assert.doesNotMatch(page, /Take a break/, 'breaks come from the doors, not from a task'); assert.match(page, /class="wk-total" data-since=/, 'today\'s total counts live');
     assert.equal((await dev.postJson('/work/break', { reason: 'Lunch' })).status, 200);
     page = await (await dev.get('/tasks')).text(); assert.match(page, /On a break · Lunch/); assert.match(page, /Back to work/);
     const team = await (await karan.get('/tasks/team')).text(); assert.match(team, /Team at work/); assert.match(team, /On a break: Lunch/); assert.match(team, /Check barcode scanner build/);

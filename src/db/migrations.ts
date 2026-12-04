@@ -1785,5 +1785,14 @@ ALTER TABLE work_sessions ADD COLUMN seconds INTEGER NOT NULL DEFAULT 0;
 UPDATE work_sessions SET seconds = MIN(CASE kind WHEN 'work' THEN 36000 ELSE 10800 END, MAX(0, CAST(ROUND((julianday(ended_at) - julianday(started_at)) * 86400) AS INTEGER))) WHERE ended_at IS NOT NULL;
 UPDATE work_sessions SET seconds = minutes * 60 WHERE ended_at IS NOT NULL AND ABS(seconds - minutes * 60) > 90;
 `
+  },
+  {
+    // Door devices: one at the way in and one at the way out. Time between going out and coming back in is a break.
+    id: '0050_door_breaks',
+    sql: `
+ALTER TABLE punch_devices ADD COLUMN role TEXT NOT NULL DEFAULT 'both';
+ALTER TABLE attendance ADD COLUMN break_seconds INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE attendance ADD COLUMN break_count INTEGER NOT NULL DEFAULT 0;
+`
   }
 ];

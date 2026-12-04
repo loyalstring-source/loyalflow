@@ -2,7 +2,7 @@
 import { html, when, type Raw } from '../../lib/html.ts';
 import { page, modal, type View } from '../layout.ts';
 import { pill, empty, field, input, textarea, select, button, notice, chips, table, who } from '../components.ts';
-import { fmtDate, fmtTime } from '../../lib/time.ts';
+import { fmtDate, fmtTime, fmtSeconds } from '../../lib/time.ts';
 import type { Office, PunchDetail } from '../../modules/hr/punch.ts';
 import { attendanceTabs } from './attendance-extra.ts';
 import { ACTION_LABEL, type BoardRow, type Standing } from '../../modules/hr/discipline.ts';
@@ -134,13 +134,16 @@ export function punchModal(d: { kind: 'in' | 'out'; needPhoto: boolean; needLoca
       <button class="btn btn-primary" type="button" data-punch>${d.needPhoto ? `Take photo and punch ${word}` : `Punch ${word}`}</button></div></form>` });
 }
 const modePill = (m: string): Raw => (m === 'onsite' ? pill('Work onsite', 'good') : m === 'remote' ? pill('Remote', 'accent') : html``);
-export function punchDetailModal(d: { name: string; employeeId: string; p: PunchDetail; siteName: (id: string) => string }): Raw {
+export function punchDetailModal(d: { name: string; employeeId: string; p: PunchDetail; siteName: (id: string) => string; door?: { breaks: { out: string; back: string; seconds: number }[]; outNow: string | null; lunchMinutes: number } | null }): Raw {
   const p = d.p; const side = (label: string, at: string | null, kind: 'in' | 'out', lat: number | null, lng: number | null, acc: number | null, photo: string, mode: string, site: string, dist: number | null): Raw => html`<div class="punch-side"><h3 style="margin:0 0 6px">${label} ${at ? fmtTime(at) : 'not punched'}</h3>
     ${photo ? html`<img src="/attendance/punch-photo/${d.employeeId}/${p.date}/${kind}" alt="Photo at punch ${kind}" loading="lazy">` : html`<div class="punch-nophoto small muted">${p.source === 'machine' ? 'Punched on the office machine' : at ? 'No photo kept' : ''}</div>`}
     <p class="small" style="margin:6px 0 0">${modePill(mode)} ${mode === 'onsite' ? d.siteName(site) : mode === 'remote' && dist != null ? `${dist >= 1000 ? `${(dist / 1000).toFixed(1)} km` : `${dist} m`} from the nearest office` : ''}</p>
     ${when(lat != null && lng != null, () => html`<p class="small muted" style="margin:2px 0 0"><a href="https://www.google.com/maps?q=${lat},${lng}" target="_blank" rel="noopener">Open on the map</a>${when(acc != null, () => html` · accurate to about ${Math.round(acc!)} m`)}</p>`)}</div>`;
   return modal({ title: `${d.name} · ${fmtDate(p.date)}`, body: html`<p class="small" style="margin:0 0 10px">Day counted as: ${p.work_mode ? modePill(p.work_mode) : html`<span class="muted">not recorded</span>`}${when(p.source === 'machine', ' · times from the office machine')}</p>
-    <div class="grid grid-2">${side('In', p.check_in, 'in', p.in_lat, p.in_lng, p.in_acc, p.in_photo, p.in_mode || (p.source === 'machine' ? 'onsite' : ''), p.in_site, p.in_dist)}${side('Out', p.check_out, 'out', p.out_lat, p.out_lng, p.out_acc, p.out_photo, p.out_mode, p.out_site, p.out_dist)}</div>` });
+    <div class="grid grid-2">${side('In', p.check_in, 'in', p.in_lat, p.in_lng, p.in_acc, p.in_photo, p.in_mode || (p.source === 'machine' ? 'onsite' : ''), p.in_site, p.in_dist)}${side('Out', p.check_out, 'out', p.out_lat, p.out_lng, p.out_acc, p.out_photo, p.out_mode, p.out_site, p.out_dist)}</div>
+    ${when(d.door && (d.door.breaks.length || d.door.outNow), () => { const total = d.door!.breaks.reduce((n, b) => n + b.seconds, 0); return html`<h3 style="margin:14px 0 6px">Breaks through the door</h3>
+      <ul class="list">${d.door!.breaks.map((b) => html`<li style="display:flex;justify-content:space-between;gap:10px"><span>Out ${fmtTime(b.out)} · back ${fmtTime(b.back)}</span><b>${fmtSeconds(b.seconds)}</b></li>`)}${when(d.door!.outNow, () => html`<li><span>Out ${fmtTime(d.door!.outNow)} · not back in yet</span></li>`)}</ul>
+      <p class="small muted" style="margin:6px 0 0">${d.door!.breaks.length} ${d.door!.breaks.length === 1 ? 'break' : 'breaks'}, ${fmtSeconds(total)} in all.${d.door!.lunchMinutes && total > d.door!.lunchMinutes * 60 ? ` That is ${fmtSeconds(total - d.door!.lunchMinutes * 60)} more than the ${d.door!.lunchMinutes} minutes allowed for lunch.` : ''}</p>`; })}` });
 }
 export function officesPage(v: View, d: { offices: Office[]; rules: AttendanceRules }): Raw {
   const set = d.offices.filter((o) => o.lat != null).length;
