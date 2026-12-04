@@ -1,6 +1,7 @@
 // Reports for every module. Each report is a definition: who may run it, which filters it takes, and a function
 // that turns a date range into columns, rows, an optional totals row and an optional chart.
 // One screen (/reports) and one Excel export serve them all.
+import { seesTeam as seesCalls } from '../telephony/service.ts';
 import type { Params } from '../../db/index.ts';
 import type { App } from '../../app.ts';
 import type { Employee } from '../people/model.ts';
@@ -70,6 +71,7 @@ const between = (col: string, c: RunCtx, params: Params): string => { params.pus
 const link = (text: string | null | undefined, href: string): Cell => (text ? { text, href } : null);
 const sales = (app: App, u: Employee): boolean => atLeast(app.db, u, 'sales', 'view');
 const desk = (app: App, u: Employee): boolean => atLeast(app.db, u, 'desk', 'view');
+const callsLead = (app: App, u: Employee): boolean => seesCalls(app, u);
 const dev = (app: App, u: Employee): boolean => atLeast(app.db, u, 'dev', 'view');
 const prod = (app: App, u: Employee): boolean => atLeast(app.db, u, 'production', 'view');
 const ordersAll = (app: App, u: Employee): boolean => seesAllOrders(app, u);
@@ -230,6 +232,25 @@ export const REPORTS: ReportDef[] = [
         .map((r): Cell[] => [link(r.name, `/customers/${r.id}`), r.n, r.open, r.late, r1(r.h), r1(r.rating)]);
       return { columns: [{ header: 'Customer', fmt: 'link' }, { header: 'Tickets', fmt: 'int' }, { header: 'Open now', fmt: 'int' }, { header: 'Past resolution time', fmt: 'int' }, { header: 'Average hours to resolve', fmt: 'num' }, { header: 'Average rating (of 5)', fmt: 'num' }], rows, totals: ['Total', sum(rows, 1), sum(rows, 2), sum(rows, 3), null, null],
         chart: { title: 'Tickets by customer', labels: rows.slice(0, 12).map((r) => (r[0] as { text: string }).text), values: rows.slice(0, 12).map((r) => Number(r[1])) } };
+    } },
+  { key: 'calls-by-person', module: 'support', title: 'Phone calls by person', about: 'Calls through Smartflo in the period for each person in Support and Pre-sales: made, received, answered, missed and the time spent talking. People are listed by name.', filters: [], allowed: callsLead,
+    run(app, c) {
+      const rows = app.db.all<{ name: string; outgoing: number; reached: number; incoming: number; missed: number; secs: number }>(`SELECT e.full_name AS name, SUM(CASE WHEN k.direction = 'out' THEN 1 ELSE 0 END) AS outgoing, SUM(CASE WHEN k.direction = 'out' AND k.answered_at IS NOT NULL THEN 1 ELSE 0 END) AS reached,
+        SUM(CASE WHEN k.direction = 'in' AND k.answered_at IS NOT NULL THEN 1 ELSE 0 END) AS incoming, SUM(CASE WHEN k.status = 'missed' THEN 1 ELSE 0 END) AS missed, SUM(k.seconds) AS secs
+        FROM (SELECT c.*, c.employee_id AS who FROM calls c WHERE c.employee_id IS NOT NULL UNION ALL SELECT c.*, e2.id AS who FROM calls c JOIN employees e2 ON (',' || c.rung || ',') LIKE '%,' || e2.id || ',%' WHERE c.status = 'missed' AND c.employee_id IS NULL) k
+        JOIN employees e ON e.id = k.who WHERE ${ld('k.started_at')} BETWEEN ? AND ? AND k.status <> 'failed' GROUP BY e.id ORDER BY e.full_name`, [c.from, c.to])
+        .map((r): Cell[] => [r.name, r.outgoing, r.reached, pct(r.reached, r.outgoing), r.incoming, r.missed, Math.round(r.secs / 60), r.reached + r.incoming ? r1(r.secs / 60 / (r.reached + r.incoming)) : null]);
+      return { columns: [{ header: 'Person' }, { header: 'Calls made', fmt: 'int' }, { header: 'Reached', fmt: 'int' }, { header: 'Reached %', fmt: 'pct' }, { header: 'Incoming answered', fmt: 'int' }, { header: 'Missed', fmt: 'int' }, { header: 'Minutes talking', fmt: 'int' }, { header: 'Average minutes a call', fmt: 'num' }], rows,
+        totals: ['Total', sum(rows, 1), sum(rows, 2), pct(sum(rows, 2), sum(rows, 1)), sum(rows, 4), sum(rows, 5), sum(rows, 6), null] };
+    } },
+  { key: 'calls-missed', module: 'support', title: 'Missed calls and ring-backs', about: 'Every incoming call nobody answered in the period, whether someone rang back, who, and how long the customer waited.', filters: [], allowed: callsLead,
+    run(app, c) {
+      const rows = app.db.all<{ at: string; number: string; cid: string | null; cname: string | null; lname: string | null; back: string | null; who: string | null }>(`SELECT k.started_at AS at, k.number, k.customer_id AS cid, cu.name AS cname, l.name AS lname, k.returned_at AS back, r.full_name AS who
+        FROM calls k LEFT JOIN customers cu ON cu.id = k.customer_id LEFT JOIN leads l ON l.id = k.lead_id LEFT JOIN employees r ON r.id = k.returned_by WHERE k.status = 'missed' AND ${ld('k.started_at')} BETWEEN ? AND ? ORDER BY k.started_at DESC`, [c.from, c.to]);
+      const out = rows.map((r): Cell[] => [r.at.slice(0, 10), r.number, r.cid ? link(r.cname, `/customers/${r.cid}`) : r.lname || 'Not in LoyalFlow', r.back ? 'Rung back' : 'Waiting', r.who || '', r.back ? Math.max(0, Math.round((Date.parse(r.back) - Date.parse(r.at)) / 60000)) : null]);
+      const done = rows.filter((r) => r.back).length;
+      return { columns: [{ header: 'Date', fmt: 'date' }, { header: 'Number' }, { header: 'Customer or lead', fmt: 'link' }, { header: 'Ring-back' }, { header: 'By' }, { header: 'Minutes waited', fmt: 'int' }], rows: out,
+        totals: [`${rows.length} missed`, null, null, `${done} rung back${rows.length ? ` (${pct(done, rows.length)}%)` : ''}`, null, null] };
     } },
   { key: 'support-by-type', module: 'support', title: 'Tickets by type and priority', about: 'Tickets raised in the period, by type and priority, with how many were resolved in time.', filters: [], allowed: desk,
     run(app, c) {

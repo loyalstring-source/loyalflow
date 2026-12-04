@@ -207,3 +207,11 @@ table th{font-weight:600;color:var(--muted);font-size:12px;letter-spacing:.01em;
 .who-key{display:inline-block;width:11px;height:11px;border-radius:50%;vertical-align:-1px}.who-key-seen{background:var(--accent)}.who-key-plan{border:2px dashed var(--coral)}
 .trips{margin-top:6px}.trip{align-items:flex-start;gap:10px;flex-wrap:wrap}.trip-off{opacity:.6}
 .trip-stop{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,1fr);gap:6px;margin-top:6px}@media (max-width:560px){.trip-stop{grid-template-columns:1fr 1fr}.trip-stop input:first-child{grid-column:1/-1}}
+
+/* A call that is ringing or in progress */
+.call-pop{position:fixed;right:24px;bottom:24px;z-index:70;width:320px;max-width:calc(100vw - 32px);background:var(--surface,#fff);color:var(--ink);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:var(--radius);box-shadow:var(--shadow-lg);padding:14px 16px;display:flex;flex-direction:column;gap:2px;animation:lf-toast .3s ease}
+.call-pop-head{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600;color:var(--accent);text-transform:uppercase;letter-spacing:.04em}.call-pop-head span{flex:1}
+.call-pop-x{border:0;background:none;font-size:20px;line-height:1;color:var(--muted);cursor:pointer;padding:0 4px}
+.call-pop-name{font-size:17px;margin-top:6px}.call-pop-num{font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums}
+.call-pop-list{display:flex;flex-direction:column;gap:2px;margin-top:8px;font-size:13px}.call-pop-list a{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:640px){.call-pop{right:16px;left:16px;bottom:76px;width:auto}}

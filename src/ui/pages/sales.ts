@@ -1,4 +1,6 @@
 import { dealEstimatesCard } from './estimates.ts';
+import { callButton, callsCard } from './calls.ts';
+import { callsOfCustomer } from '../../modules/telephony/service.ts';
 import type { Estimate } from '../../modules/sales/estimates.ts';
 import * as lists from '../../lib/lists.ts';
 import { html, when, type Raw } from '../../lib/html.ts';
@@ -124,10 +126,11 @@ export function customersPage(v: View, o: { customers: (Customer & { deals: numb
 }
 
 export function customerPage(v: View, o: { c: Customer; deals: Deal[]; tickets: TicketView[]; orders: WorkOrder[]; activities: Activity[] }): Raw {
-  return page(v, { title: o.c.name, subtitle: html`${[o.c.area, o.c.city, o.c.state, o.c.pincode].filter(Boolean).join(', ')} · ${o.c.segment || 'segment not set'} · ${o.c.contact_name} ${o.c.phone} ${o.c.email}`, actions: html`${button('Place', { modal: `/customers/${o.c.id}/place`, icon: 'pin' })}${when(o.c.lat != null, () => html`<a class="btn" href="https://www.google.com/maps/dir/?api=1&destination=${o.c.lat},${o.c.lng}" target="_blank" rel="noopener">Directions</a>`)}${button('Customers', { href: '/customers', kind: 'ghost' })}`,
+  return page(v, { title: o.c.name, subtitle: html`${[o.c.area, o.c.city, o.c.state, o.c.pincode].filter(Boolean).join(', ')} · ${o.c.segment || 'segment not set'} · ${o.c.contact_name} ${o.c.phone} ${o.c.email}`, actions: html`${callButton(v, o.c.phone, { customerId: o.c.id }, { size: '' })}${button('Place', { modal: `/customers/${o.c.id}/place`, icon: 'pin' })}${when(o.c.lat != null, () => html`<a class="btn" href="https://www.google.com/maps/dir/?api=1&destination=${o.c.lat},${o.c.lng}" target="_blank" rel="noopener">Directions</a>`)}${button('Customers', { href: '/customers', kind: 'ghost' })}`,
     body: html`<div class="cols"><div class="col-main">
       <section class="card"><h2>Deals</h2>${table(['Deal', 'Stage', 'Value', 'Owner', 'Updated'], o.deals.map((d) => [html`<a href="/deals/${d.id}">${d.title || d.id}</a>`, pill(STAGE_LABEL[d.stage], d.stage === 'won' ? 'good' : d.stage === 'lost' ? 'crit' : 'accent'), money(d.value, d.currency), d.owner_name, fmtDate(d.updated_at)]), { emptyText: 'No deals.' })}</section>
       <section class="card"><h2>Tickets</h2>${table(['Ticket', 'Subject', 'Priority', 'Status', 'Raised'], o.tickets.map((t) => [html`<a href="/tickets/${t.id}">${t.id}</a>`, t.subject, t.priority, t.status.replace('_', ' '), fmtDate(t.created_at)]), { emptyText: 'No tickets.' })}</section>
+      ${callsCard(v, callsOfCustomer(v.app, o.c.id))}
       <section class="card"><h2>Work orders</h2>${table(['Order', 'Product', 'Stage', 'Promised'], o.orders.map((w) => [html`<a href="/work-orders/${w.id}">${w.id}</a>`, `${w.product} × ${w.qty}`, w.stage.replace('_', ' '), fmtDate(w.promised_date)]), { emptyText: 'No orders.' })}</section>
     </div><div class="col-side"><section class="card"><h2>Recent activity</h2><div style="margin-top:8px">${timeline(o.activities.slice(0, 12).map((a) => ({ at: fmtDateTime(a.at), who: a.actor_name, text: `${a.kind}: ${a.notes}` })))}</div></section></div></div>` });
 }

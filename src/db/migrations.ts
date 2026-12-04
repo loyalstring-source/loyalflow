@@ -1760,5 +1760,21 @@ ALTER TABLE attendance ADD COLUMN out_site TEXT NOT NULL DEFAULT '';
 ALTER TABLE attendance ADD COLUMN out_dist INTEGER;
 UPDATE attendance SET work_mode = 'onsite' WHERE source = 'machine';
 `
+  },
+  {
+    // Phone calls through Tata Tele Smartflo: each call, who took it, the customer or lead it belongs to, and each person's Smartflo number.
+    id: '0048_calls',
+    sql: `
+ALTER TABLE employees ADD COLUMN smartflo_number TEXT NOT NULL DEFAULT '';
+CREATE TABLE calls (id INTEGER PRIMARY KEY AUTOINCREMENT, ext_id TEXT NOT NULL DEFAULT '', ref_id TEXT NOT NULL DEFAULT '', direction TEXT NOT NULL DEFAULT 'in', status TEXT NOT NULL DEFAULT 'ringing',
+  number TEXT NOT NULL DEFAULT '', employee_id TEXT REFERENCES employees(id), rung TEXT NOT NULL DEFAULT '', customer_id TEXT, lead_id TEXT, ticket_id TEXT,
+  started_at TEXT NOT NULL, answered_at TEXT, ended_at TEXT, seconds INTEGER NOT NULL DEFAULT 0, recording_url TEXT NOT NULL DEFAULT '',
+  returned_at TEXT, returned_by TEXT, note TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE INDEX idx_calls_ext ON calls (ext_id);
+CREATE INDEX idx_calls_ref ON calls (ref_id);
+CREATE INDEX idx_calls_emp ON calls (employee_id, started_at);
+CREATE INDEX idx_calls_number ON calls (number, started_at);
+CREATE INDEX idx_calls_ticket ON calls (ticket_id);
+`
   }
 ];

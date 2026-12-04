@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.60.0
+
+Phone calls through Tata Tele Smartflo, for Support and Pre-sales.
+
+- **Call from LoyalFlow.** A Call button beside the phone number on a ticket, a customer and a pre-sales lead. Pressing it rings the person's own Smartflo phone first; when they answer, Smartflo calls the customer. The voice stays in the Smartflo softphone.
+- **Incoming call card.** When Smartflo rings a person, a card appears on their LoyalFlow screen with the customer's name, open tickets, and buttons to open the customer or lead or raise a ticket.
+- **Phone calls page** (`/calls`). Each person sees the calls they made, took or missed; team leads of Support and Pre-sales and management see everyone's. Calls made from a ticket are listed on the ticket; calls also show on the customer and the lead.
+- **Missed calls** stay on a "to ring back" list, warn the people who were rung (or the Support leads), and count in "Waiting on me" for the Support lead until someone rings back.
+- **Recordings** stay with Tata. LoyalFlow keeps the link, and opens it only for the person who took the call, their team lead and management.
+- **Phone settings** (`/calls/settings`): management enters the Smartflo API key (stored encrypted, never shown again), the number the customer sees, and switches calling on. The page lists the webhook addresses to enter in the Smartflo portal. Team leads and management save each person's Smartflo number.
+- **Two reports** under Support: Phone calls by person, and Missed calls and ring-backs.
+- Database step 0048 (calls; each person's Smartflo number). No new server setting: the key is entered on the settings page.
+
 ## 1.59.0 — 4 Dec 2026
 
 **Punching from LoyalFlow with a photo and the position**

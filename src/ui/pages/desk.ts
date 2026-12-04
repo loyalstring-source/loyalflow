@@ -1,4 +1,6 @@
 import { kbSuggestCard } from './kb.ts';
+import { callButton, callsCard } from './calls.ts';
+import { callsOfTicket } from '../../modules/telephony/service.ts';
 import type { Hit } from '../../modules/kb/service.ts';
 import * as lists from '../../lib/lists.ts';
 import { html, when, type Raw } from '../../lib/html.ts';
@@ -68,8 +70,9 @@ function ticketBody(v: View, d: TicketDetail): Raw {
   const items = d.events.map((e) => ({ at: fmtDateTime(e.at), who: e.actor_name, text: e.text, tone: (e.kind === 'resolved' ? 'good' : e.kind === 'breach' || e.kind === 'reopened' ? 'crit' : e.kind === 'warning' ? 'warn' : e.kind === 'reply' || e.kind === 'escalated' ? 'accent' : undefined) as 'good' | 'crit' | 'warn' | 'accent' | undefined }));
   return html`
     <div class="row" style="gap:8px">${priorityPill(t.priority)}${pill(labelStatus(t.status), t.status === 'resolved' || t.status === 'closed' ? 'good' : t.status === 'waiting_dev' ? 'violet' : 'accent')}${t.type === 'implementation' && open ? implChip(t, d.now) : slaChip(s)}${when(t.reopen_count, pill(`Reopened ×${t.reopen_count}`, 'warn'))}${when(t.rating, pill(`★ ${t.rating} from customer`, 'good'))}</div>
-    <div class="kv"><div><span>Customer</span><b>${t.customer_name || 'Internal'}</b>${when(d.customer?.contact_name, () => html`<span class="small">${d.customer?.contact_name} · ${d.customer?.phone}</span>`)}</div><div><span>Assignee</span><b>${t.assignee_name || 'Unassigned'}</b></div><div><span>Raised</span><b>${fmtDateTime(t.created_at)}</b><span class="small">by ${t.channel}</span></div>
+    <div class="kv"><div><span>Customer</span><b>${t.customer_name || 'Internal'}</b>${when(d.customer?.contact_name, () => html`<span class="small">${d.customer?.contact_name} · ${d.customer?.phone}</span>`)}${callButton(v, d.customer?.phone || '', { ticketId: t.id, customerId: d.customer?.id })}</div><div><span>Assignee</span><b>${t.assignee_name || 'Unassigned'}</b></div><div><span>Raised</span><b>${fmtDateTime(t.created_at)}</b><span class="small">by ${t.channel}</span></div>
       <div><span>Response due</span><b>${fmtDateTime(t.response_due_at)}</b><span class="small">${t.first_response_at ? `answered in ${d.responseMinutes} min` : 'no response yet'}</span></div><div><span>Resolve due</span><b>${fmtDateTime(t.resolve_due_at)}</b></div><div><span>Type</span><b>${t.type}${when(t.impl_plan_days, () => html` · ${t.impl_plan_days} day plan`)}</b>${when(t.dev_issue_id, () => html`<span class="small"><a href="/dev#${t.dev_issue_id}">${t.dev_issue_id}</a> · ${(t.dev_status || '').replace('_', ' ')}</span>`)}</div></div>
+    ${callsCard(v, callsOfTicket(v.app, t.id))}
     ${when(t.description, () => html`<div><h3>Description</h3><p style="margin-top:6px;white-space:pre-wrap">${t.description}</p></div>`)}
     ${when(d.canWrite && open, () => html`
       <form class="form" data-ajax data-reset action="/tickets/${t.id}/reply"><h3>Reply or note</h3>

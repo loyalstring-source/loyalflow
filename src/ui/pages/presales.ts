@@ -1,4 +1,6 @@
 // Pre-sales pages: the lead list, the call screen, import, sharing leads out, and collateral.
+import { callButton, callsCard } from './calls.ts';
+import { canCall, callsOfLead } from '../../modules/telephony/service.ts';
 import { html, when, type Raw } from '../../lib/html.ts';
 import { page, modal, type View } from '../layout.ts';
 import { pill, field, input, textarea, select, button, chips, timeline, notice, empty, avatar, icon } from '../components.ts';
@@ -65,12 +67,13 @@ export function leadPage(v: View, d: LeadData): Raw {
     actions: html`${button('All leads', { href: '/presales' })}${button('Edit details', { modal: `/presales/lead/${l.id}/edit`, icon: 'edit' })}${when(d.next, () => button('Next lead', { href: `/presales/lead/${d.next}`, icon: 'arrow' }))}`,
     body: html`<div class="cols"><div class="col-main">
       <section class="card lead-call"><div class="lead-who"><div><span class="xs muted">${l.contact_name && l.contact_name !== l.name ? l.contact_name : 'Phone'}</span>${l.phone ? html`<a class="lead-num" href="tel:+91${l.phone}">${phone(l.phone)}</a>` : html`<span class="lead-num" style="color:var(--muted)">No phone number yet</span>`}${when(l.alt_phone, () => html`<a class="small" href="tel:+91${l.alt_phone}">Other: ${phone(l.alt_phone)}</a>`)}</div>
-        <div class="row" style="gap:8px;flex-wrap:wrap">${l.phone ? html`<a class="btn btn-primary btn-lg" href="tel:+91${l.phone}">${icon('phone', 16)}Call</a><a class="btn btn-lg" href="https://wa.me/91${l.phone}" target="_blank" rel="noopener">WhatsApp chat</a>` : button('Add the number', { modal: `/presales/lead/${l.id}/edit`, kind: 'primary' })}</div></div>
+        <div class="row" style="gap:8px;flex-wrap:wrap">${l.phone ? html`${canCall(v.app, v.user) ? callButton(v, l.phone, { leadId: l.id }, { size: 'lg', kind: 'primary' }) : html`<a class="btn btn-primary btn-lg" href="tel:+91${l.phone}">${icon('phone', 16)}Call</a>`}<a class="btn btn-lg" href="https://wa.me/91${l.phone}" target="_blank" rel="noopener">WhatsApp chat</a>` : button('Add the number', { modal: `/presales/lead/${l.id}/edit`, kind: 'primary' })}</div></div>
         <p class="small muted" style="margin:8px 0 0">${[[l.area, l.city].filter(Boolean).join(', '), l.state, l.language ? `speaks ${l.language}` : '', l.segment, l.interest ? `interested in ${l.interest}` : ''].filter(Boolean).join(' · ') || 'No other details on this lead.'}${when(l.calls, () => html` · called ${l.calls} time${l.calls === 1 ? '' : 's'}`)}${when(l.visits, () => html` · visited ${l.visits} time${l.visits === 1 ? '' : 's'}`)}</p></section>
 
       ${when(l.stage === 'handed', () => notice('good', html`Passed to <b>${l.handed_name || 'field sales'}</b> on ${fmtDate(l.handed_at)}. ${d.deal ? html`It is deal <a href="/deals/${d.deal.id}"><b>${d.deal.id}</b></a>, now at <b>${d.deal.stage}</b>.` : ''}`))}
       ${when(l.stage === 'closed', () => html`<section class="card"><div class="row between" style="flex-wrap:wrap;gap:8px"><span><b>Closed:</b> ${l.closed_reason || 'no reason written'}</span>${button('Open again', { post: `/presales/lead/${l.id}/reopen`, size: 'sm' })}</div></section>`)}
 
+      ${callsCard(v, callsOfLead(v.app, l.id), 'Calls through Smartflo')}
       ${when(open, () => html`
       <section class="card"><h2>1. After the call</h2>
         <form class="form" data-post="/presales/lead/${l.id}/call" style="margin-top:10px">

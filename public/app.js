@@ -155,6 +155,20 @@
   function closeModal() { if (!modalRoot) return; stopCamera(); modalSeq++; modalRoot.classList.remove('open'); modalRoot.setAttribute('aria-hidden', 'true'); }
 
   /* ---------- parts of a page that arrive a moment later (the written answer in the knowledge base) ---------- */
+  // ----- A call that is ringing or in progress: a small card in the corner, asked for every few seconds while the page is in front -----
+  if (document.body.hasAttribute('data-calls')) {
+    var callBox = document.createElement('div'); callBox.id = 'call-pop-root'; document.body.appendChild(callBox); var callLast = '';
+    var callHidden = function () { try { return sessionStorage.getItem('lf-call-hide') || ''; } catch (e) { return ''; } };
+    var callAsk = function () {
+      if (document.hidden) return;
+      fetch('/calls/live', { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
+        var m = /data-call="(\d+)"/.exec(t || ''); if (m && callHidden() === m[1]) t = '';
+        if (t !== callLast) { callLast = t; callBox.innerHTML = t || ''; }
+      }).catch(function () {});
+    };
+    callBox.addEventListener('click', function (ev) { var x = ev.target.closest ? ev.target.closest('[data-call-hide]') : null; if (!x) return; try { sessionStorage.setItem('lf-call-hide', x.getAttribute('data-call-hide')); } catch (e) {} callLast = ''; callBox.innerHTML = ''; });
+    callAsk(); setInterval(callAsk, 5000);
+  }
   $$('[data-load]').forEach(function (el) { fetch(el.getAttribute('data-load'), { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) { if (t.trim()) el.innerHTML = t; else el.remove(); }).catch(function () { el.remove(); }); });
 
   /* ---------- forms ---------- */

@@ -1,5 +1,6 @@
 // What is waiting, and on whom. One list worked out from the orders, payments, purchases and assets as they stand, so nobody
 // has to chase by hand: each person gets their own list every morning, and the COO and CEO get one summary of what is stuck.
+import { missedOpen as missedCalls, supportLeads as callLeads } from '../telephony/service.ts';
 import { dueCount as lateDue } from '../hr/discipline.ts';
 import { approvers as kbApprovers, waitingCount as kbWaiting, openFlags as kbOpenFlags } from '../kb/service.ts';
 import type { App } from '../../app.ts';
@@ -84,6 +85,7 @@ export function allWaiting(app: App, now = new Date()): (Waiting & { owners: str
     add(name(r.id), [r.id], `ack:${r.id}`, r.n, `${plural(r.n, 'asset')} given to you and not confirmed: press "I have received this"`, '/assets', 'accent');
 
   { const kbWait = kbWaiting(app); add('Support lead', kbApprovers(app), 'kb', kbWait, `${plural(kbWait, 'knowledge base entry', 'knowledge base entries')} waiting to be checked`, '/kb'); const kbWrong = kbOpenFlags(app).length; add('Support lead', kbApprovers(app), 'kb-wrong', kbWrong, `${plural(kbWrong, 'knowledge base answer')} reported as wrong`, '/kb'); }
+  { const missed = missedCalls(app); add('Support lead', callLeads(app), 'calls-missed', missed, `${plural(missed, 'missed call')} nobody has rung back`, '/calls?show=missed', 'crit'); }
   { const due = lateDue(app); add('HR', hrPeople(app), 'late-due', due, `${plural(due, 'person', 'people')} due a late-coming warning or plan`, '/attendance/late'); }
   // ----- approvals and tasks, so this one page is the whole list of what a person has to do -----
   for (const r of app.db.all<{ id: string; n: number; amount: number; oldest: string }>("SELECT assignee_id AS id, COUNT(*) AS n, COALESCE(SUM(amount), 0) AS amount, MIN(created_at) AS oldest FROM tasks WHERE kind = 'approval' AND status = 'open' AND assignee_id IS NOT NULL AND type NOT IN ('purchase') GROUP BY assignee_id"))

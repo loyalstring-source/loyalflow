@@ -12,6 +12,7 @@ import { fmtDateFull, fmtDate, localDateString } from '../lib/time.ts';
 import { buildWall } from '../modules/wins/service.ts';
 import { winsStrip } from './wins-strip.ts';
 import { canWork as canWorkLeads } from '../modules/presales/service.ts';
+import { onCallTeam, numberOf as smartfloNumber, watches as watchesCalls } from '../modules/telephony/service.ts';
 import { isTracked, hasAcked, watchable, canUseNear } from '../modules/geo/service.ts';
 
 /** Per-request view context handed to every page renderer. */
@@ -94,14 +95,14 @@ const HEAD = (title: string) => html`<meta charset="utf-8"><meta name="viewport"
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600&family=Inter:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="/static/theme.css?v=${ASSET_V}">`;
 
-export const ASSET_V = '60';
+export const ASSET_V = '61';
 
 /** The modules of the app, each with its own tabs. A person sees a module when their role lets them into at least one of its tabs. */
 interface ModuleDef { key: string; name: string; icon: string; tone: string; tabs: string[] }
 const MODULES: ModuleDef[] = [
-  { key: 'home', name: 'Home', icon: 'home', tone: 'blue', tabs: ['home', 'overview', 'today', 'near', 'track', 'trips', 'wins', 'dsr', 'approvals', 'tasks', 'waiting', 'leave', 'policies', 'kb', 'sales-docs', 'money', 'orders', 'stock', 'purchases', 'assets', 'notifications'] },
+  { key: 'home', name: 'Home', icon: 'home', tone: 'blue', tabs: ['home', 'overview', 'today', 'near', 'track', 'trips', 'wins', 'dsr', 'approvals', 'tasks', 'waiting', 'leave', 'policies', 'kb', 'calls', 'sales-docs', 'money', 'orders', 'stock', 'purchases', 'assets', 'notifications'] },
   { key: 'sales', name: 'Sales', icon: 'star', tone: 'orange', tabs: ['pipeline', 'orders', 'presales', 'estimates', 'products', 'customers', 'sales-docs', 'reports:sales'] },
-  { key: 'support', name: 'Support', icon: 'ticket', tone: 'blue', tabs: ['desk', 'kb', 'orders', 'reports:support'] },
+  { key: 'support', name: 'Support', icon: 'ticket', tone: 'blue', tabs: ['desk', 'calls', 'kb', 'orders', 'reports:support'] },
   { key: 'dev', name: 'Development', icon: 'code', tone: 'violet', tabs: ['dev', 'reports:dev'] },
   { key: 'production', name: 'Production', icon: 'factory', tone: 'grey', tabs: ['production', 'orders', 'procurement', 'reports:production'] },
   { key: 'people', name: 'People', icon: 'people', tone: 'green', tabs: ['people', 'attendance', 'appraisals', 'hire', 'payroll', 'reports:people'] },
@@ -120,6 +121,7 @@ export function modulesFor(v: View): ModuleNav[] {
   byKey.set('leave', { key: 'leave', label: 'My leave', href: '/leave', icon: 'calendar' });
   byKey.set('policies', { key: 'policies', label: 'Policies', href: '/policies', icon: 'file' });
   byKey.set('kb', { key: 'kb', label: 'Knowledge base', href: '/kb', icon: 'search' });
+  if (onCallTeam(v.app, v.user) || smartfloNumber(v.app, v.user.id)) byKey.set('calls', { key: 'calls', label: 'Phone calls', href: '/calls', icon: 'phone' });
   byKey.set('sales-docs', { key: 'sales-docs', label: 'Sales documents', href: '/sales-docs', icon: 'file' });
   if (canSeeOrders(v.app, v.user)) byKey.set('orders', { key: 'orders', label: 'Orders', href: '/orders', icon: 'checklist' });
   if (byKey.has('settings')) { byKey.set('lists', { key: 'lists', label: 'Lists and options', href: '/lists', icon: 'checklist' }); byKey.set('roles', { key: 'roles', label: 'Roles', href: '/roles', icon: 'user' }); }
@@ -197,7 +199,7 @@ export function page(v: View, o: PageOpts): Raw {
   // The left menu (computers only): the Home pages, always in view. The row of tabs above stays for the team areas.
   const homeMod = modules.find((m) => m.key === 'home'); const FIELD = new Set(['near', 'track', 'trips']);
   // Grouped under short headings, so a long menu reads as four small ones.
-  const GROUPS: [string, string[]][] = [['', ['home', 'overview', 'today', 'wins']], ['My work', ['waiting', 'tasks', 'dsr', 'approvals', 'leave', 'kb', 'sales-docs', 'notifications']], ['Money, orders and assets', ['money', 'orders', 'stock', 'purchases', 'assets']], ['Field', [...FIELD]]];
+  const GROUPS: [string, string[]][] = [['', ['home', 'overview', 'today', 'wins']], ['My work', ['waiting', 'tasks', 'dsr', 'approvals', 'leave', 'kb', 'calls', 'sales-docs', 'notifications']], ['Money, orders and assets', ['money', 'orders', 'stock', 'purchases', 'assets']], ['Field', [...FIELD]]];
   const homeTabs = homeMod?.tabs || []; const placed = new Set(GROUPS.flatMap((g) => g[1]));
   const sideGroups = [...GROUPS.map(([name, keys]) => ({ name, items: keys.map((k) => homeTabs.find((t) => t.key === k)).filter((t): t is NavItem => !!t) })), { name: 'More', items: homeTabs.filter((t) => !placed.has(t.key)) }].filter((g) => g.items.length);
   const sideLink = (t: NavItem): Raw => html`<a class="side-link ${t.key === tab ? 'on' : ''}" href="${t.href}" title="${t.label}"${when(t.key === tab, () => html` aria-current="page"`)}><span class="side-ico">${icon(t.icon, 18)}</span><span class="side-label">${t.label}</span>${when(t.badge, () => html`<span class="side-badge">${t.badge}</span>`)}</a>`;
@@ -205,7 +207,7 @@ export function page(v: View, o: PageOpts): Raw {
   const side = (o.wide || o.noRail || current?.key !== 'home') ? null : rail(v);
   const cfg = { user: { id: v.user.id, name: v.user.full_name, lang: v.lang, dept: v.deptCode }, csrf: v.csrf, track: acked };
   return html`<!doctype html><html lang="${v.lang}"><head>${HEAD(`${o.docTitle || o.title} · LoyalFlow`)}${o.headExtra}</head>
-<body data-path="${v.path}"${when(o.autoRefresh, () => html` data-autorefresh="${o.autoRefresh}"`)}>
+<body data-path="${v.path}"${when(watchesCalls(v.app, v.user), () => html` data-calls="1"`)}${when(o.autoRefresh, () => html` data-autorefresh="${o.autoRefresh}"`)}>
 <script>try{if(localStorage.getItem('lf-side')==='1')document.documentElement.classList.add('side-min')}catch(e){}</script>
 <div class="app">
   <header class="shellbar">
