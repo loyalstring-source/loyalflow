@@ -82,6 +82,15 @@ export function buildToday(app: App, me: Employee, deptCode: string, now = new D
   const tasks = listTasks(app, { assigneeId: me.id, kind: 'task', status: ['open', 'in_progress'], limit: 20 });
   const approvals = listTasks(app, { assigneeId: me.id, kind: 'approval', status: ['open'], limit: 20 });
   const myRequests = listTasks(app, { requesterId: me.id, kind: 'approval', limit: 5 }).filter((t) => t.created_at >= addDays(now, -30).toISOString());
+  // Support: one place on Home for tickets and tasks. A lead sees the team's and anything nobody owns yet; everyone else sees their own.
+  let desk: TodayData['desk'];
+  if (deptCode === 'SUP') {
+    const team = isManager; const ids = new Set(scope.people);
+    const rank = (t: ReturnType<typeof listTickets>[number]): number => ({ breach: 0, warn: 1, ok: 2, none: 3, met: 4, missed: 4 }[slaState(t, now).state]);
+    const all = (team ? listTickets(app, { status: 'open', limit: 500 }).filter((t) => t.type !== 'implementation' && (!t.assignee_id || ids.has(t.assignee_id))) : tickets).slice().sort((a, b) => rank(a) - rank(b) || (a.resolve_due_at || '9').localeCompare(b.resolve_due_at || '9'));
+    const allTasks = team ? listTasks(app, { kind: 'task', status: ['open', 'in_progress'], limit: 500 }).filter((t) => t.assignee_id && ids.has(t.assignee_id)) : tasks;
+    desk = { team, tickets: all.slice(0, 8), ticketTotal: all.length, unowned: all.filter((t) => !t.assignee_id).length, tasks: allTasks.slice(0, 8), taskTotal: allTasks.length };
+  }
   const notifications = unreadNotifications(app.db, me.id, 8).filter((n) => !n.read_at).slice(0, 5);
   const attendance = app.db.get<{ check_in: string | null; check_out: string | null; work_mode: string; break_seconds: number; break_count: number }>('SELECT check_in, check_out, work_mode, break_seconds, break_count FROM attendance WHERE employee_id = ? AND date = ?', [me.id, today]) || null;
   const myTiles = isManager ? [] : tilesFor(app, personKpis(deptCode), { type: 'employee', id: me.id }, now);
@@ -116,7 +125,7 @@ export function buildToday(app: App, me: Employee, deptCode: string, now = new D
   const oldApprovals = approvals.filter((t) => t.created_at < addDays(now, -2).toISOString());
   if (oldApprovals.length) alerts.push({ text: `${oldApprovals.length} approval${oldApprovals.length === 1 ? '' : 's'} waiting on you for more than 2 days`, href: '/approvals', tone: 'warn' });
 
-  return { now, runs, streak: onTimeStreak(app, me.id, now), tickets, issues, deals, overdueFollowups, orders, tasks, approvals, myRequests, notifications, attendance, myTiles, alerts, teamTiles, leave: leaveBalance(app, me.id, now), pwChanged: false };
+  return { now, runs, streak: onTimeStreak(app, me.id, now), tickets, issues, deals, overdueFollowups, orders, tasks, approvals, myRequests, notifications, attendance, desk, myTiles, alerts, teamTiles, leave: leaveBalance(app, me.id, now), pwChanged: false };
 }
 
 export function register(r: Router<Employee>, app: App): void {

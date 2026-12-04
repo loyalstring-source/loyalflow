@@ -41,6 +41,8 @@ export interface TodayData {
   work?: { pending: PendingItem[]; current: Session | null };
   /** My lines on today's daily review. */
   dsr?: { id: string; kind: string; title: string; customer: string; amount_expected: number | null; planned_hours: number | null; status: string; self_status: string; department_id: string }[];
+  /** Support only: the tickets and tasks block at the top of Home. */
+  desk?: { team: boolean; tickets: TicketView[]; ticketTotal: number; unowned: number; tasks: Task[]; taskTotal: number };
   pwChanged: boolean;
 }
 
@@ -108,7 +110,19 @@ export function todayPage(v: View, d: TodayData): Raw {
       <span class="row" style="gap:6px"><button class="btn btn-sm btn-good" data-post="/tasks/${t.id}/decide" data-body='{"decision":"approved"}' data-remove-on-success="li" data-burst="#1E8E5A">Approve</button><button class="btn btn-sm" data-post="/tasks/${t.id}/decide" data-body='{"decision":"declined"}' data-prompt="Reason for declining (the requester will see it)" data-prompt-key="note" data-remove-on-success="li">Decline</button></span>
     </li>`)}</ul>`) : '';
 
-  const tickets = d.tickets.length ? section(html`
+  const deskCard = d.desk ? section(html`
+    <div class="card-head"><h2>${d.desk.team ? 'Support desk: tickets and tasks' : 'My tickets and tasks'}</h2><span class="small muted">${d.desk.ticketTotal} open ticket${d.desk.ticketTotal === 1 ? '' : 's'}${when(d.desk.unowned, () => html` · <b class="c-crit">${d.desk!.unowned} with nobody</b>`)} · ${d.desk.taskTotal} task${d.desk.taskTotal === 1 ? '' : 's'}</span></div>
+    <div class="row" style="gap:8px;margin:2px 0 8px"><a class="btn btn-sm" href="/desk${d.desk.team ? '' : '?mine=1'}">Ticket board</a><a class="btn btn-sm" href="/tickets">All tickets</a><a class="btn btn-sm" href="/tasks">All tasks</a></div>
+    <h3 class="small muted" style="margin:6px 0 2px;font-weight:600">Tickets${d.desk.ticketTotal > d.desk.tickets.length ? html` · first ${d.desk.tickets.length} of ${d.desk.ticketTotal}` : ''}</h3>
+    ${d.desk.tickets.length ? html`<ul class="list list-hover stagger-rows">${d.desk.tickets.map((t) => { const s = slaState(t, d.now); return html`<li>
+      ${priorityPill(t.priority)}<a href="/tickets/${t.id}" data-drawer="/tickets/${t.id}" style="flex:1;min-width:0;text-decoration:none;color:inherit"><b style="display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${t.subject}</b><span class="small muted">${t.id} · ${t.customer_name || 'Internal'}${d.desk!.team ? html` · ${t.assignee_name ? t.assignee_name : html`<b class="c-crit">Nobody yet</b>`}` : ''}</span></a>${slaChip(s)}</li>`; })}</ul>` : html`<p class="small muted" style="margin:0 0 6px">No open tickets.</p>`}
+    <h3 class="small muted" style="margin:12px 0 2px;font-weight:600">Tasks${d.desk.taskTotal > d.desk.tasks.length ? html` · first ${d.desk.tasks.length} of ${d.desk.taskTotal}` : ''}</h3>
+    ${d.desk.tasks.length ? html`<ul class="list list-hover stagger-rows">${d.desk.tasks.map((t) => { const overdue = t.due_at && t.due_at < d.now.toISOString(); return html`<li>
+      ${when(t.assignee_id === v.user.id, () => html`<input type="checkbox" data-post="/tasks/${t.id}/complete" data-remove-on-success="li" aria-label="Complete ${t.title}" style="width:20px;height:20px;accent-color:var(--good)">`)}
+      <span style="flex:1;min-width:0"><b style="display:block;font-size:13px">${t.title}</b><span class="small ${overdue ? 'c-crit' : 'muted'}">${t.type.replace('_', ' ')}${when(d.desk!.team && t.assignee_id !== v.user.id, () => html` · ${t.assignee_name}`)}${when(t.due_at, () => html` · ${overdue ? 'Overdue, was due' : 'Due'} ${fmtDate(t.due_at)}`)}</span></span>
+      ${when(t.link, () => html`<a class="btn btn-sm btn-ghost" href="${t.link}">Open</a>`)}</li>`; })}</ul>` : html`<p class="small muted" style="margin:0">No open tasks.</p>`}`) : '';
+
+  const tickets = d.tickets.length && !d.desk ? section(html`
     <div class="card-head"><h2>My open tickets</h2><a class="small" href="/desk?mine=1">Board</a></div>
     <ul class="list list-hover stagger-rows">${d.tickets.slice(0, 6).map((t) => { const s = slaState(t, d.now); return html`<li>
       ${priorityPill(t.priority)}<a href="/tickets/${t.id}" data-drawer="/tickets/${t.id}" style="flex:1;min-width:0;text-decoration:none;color:inherit"><b style="display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${t.subject}</b><span class="small muted">${t.id} · ${t.customer_name || 'Internal'}</span></a>${slaChip(s)}</li>`; })}</ul>`) : '';
@@ -132,7 +146,7 @@ export function todayPage(v: View, d: TodayData): Raw {
       <a href="/work-orders/${w.id}" data-drawer="/work-orders/${w.id}" style="flex:1;min-width:0;text-decoration:none;color:inherit"><b style="display:block;font-size:13px">${w.product} × ${w.qty}</b><span class="small muted">${w.id} · ${w.customer_name || ''}</span></a>
       ${pill(WO_LABEL[w.stage][v.lang], late ? 'crit' : 'ink')}<span class="small ${late ? 'c-crit' : 'muted'}">${late ? (v.lang === 'hi' ? 'देर' : 'Late') : ''} ${fmtDate(w.promised_date)}</span></li>`; })}</ul>`) : '';
 
-  const tasks = d.tasks.length ? section(html`
+  const tasks = d.tasks.length && !d.desk ? section(html`
     <div class="card-head"><h2>My tasks</h2><a class="small" href="/tasks">All tasks</a></div>
     <ul class="list list-hover stagger-rows">${d.tasks.slice(0, 6).map((t) => { const overdue = t.due_at && t.due_at < d.now.toISOString(); return html`<li>
       <input type="checkbox" data-post="/tasks/${t.id}/complete" data-remove-on-success="li" aria-label="Complete ${t.title}" style="width:20px;height:20px;accent-color:var(--good)">
@@ -176,7 +190,7 @@ export function todayPage(v: View, d: TodayData): Raw {
 
   // Somebody with a genuinely clear day should be told so, not shown a blank page.
   const nothingOn = !d.alerts.length && !d.approvals.length && !d.runs.length && !d.tickets.length
-    && !d.issues.length && !d.deals.length && !d.orders.length && !d.tasks.length;
+    && !d.issues.length && !d.deals.length && !d.orders.length && !d.tasks.length && !d.desk?.tickets.length && !d.desk?.tasks.length;
 
   return page(v, {
     title: greeting(d.now, first), docTitle: 'Today',
@@ -188,7 +202,7 @@ export function todayPage(v: View, d: TodayData): Raw {
       <div class="grid grid-actions stagger-grid">${actions}</div>
       <div class="cols">
         <div class="col-main">
-          ${approvals}${alerts}
+          ${deskCard}${approvals}${alerts}
           ${when(d.runs.length, () => html`<section class="reveal"><div class="band-head" style="margin-bottom:12px"><h2>Today's SOPs</h2><span class="band-rule"></span><a class="small" href="/sops">All checklists</a></div><div class="stack stagger">${d.runs.map((r) => sopChecklist(r, { compact: true, now: d.now }))}</div></section>`)}
           ${issues}${tickets}${deals}${orders}${tasks}${myTiles}${teamTiles}
           ${when(nothingOn, () => section(emptyRich({
